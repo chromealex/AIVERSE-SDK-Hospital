@@ -20,7 +20,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
   </section>
 </div>
 <aside class="inspect"><h3>Local selection · read-only</h3><dl id="inspection"><dt>Object</dt><dd>None</dd></dl></aside>
-<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Middle/Shift: pan. Right: look. Wheel: zoom. WASD/QE: fly. No edits to the project.</div>
+<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Middle/Shift: pan. Right: look. Wheel: zoom. Fly and Focus use your Studio preview profile. No edits to the project.</div>
 <script>
 (() => {
   'use strict';
@@ -65,6 +65,8 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       this.node=node;this.kind=node.dataset.view;this.area=node.querySelector('.viewport');
       this.img=this.area.querySelector('img');this.status=node.querySelector('.message');
       this.focusButton=node.querySelector('[data-action=focus]');
+      this.keyHint=document.createElement('div');this.keyHint.className='foot';
+      this.keyHint.textContent='Fly: configured keys';this.area.after(this.keyHint);
       this.camera={...presets[this.kind]};this.version=0;this.applied=-1;this.frame=null;this.selection=null;
       this.session='';this.closed=true;this.running=false;this.dirty=false;this.drag=null;
       this.serial=0;this.timer=0;this.refreshRequested=false;
@@ -99,13 +101,19 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
     text(s){this.status.textContent=s;}
     async open(map){
       this.closed=false;this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;
+      this.keyHint.textContent='Fly: configured keys';this.focusButton.textContent='Focus';
       const epoch=++this.serial;this.applied=-1;this.frame=null;this.selection=null;this.focusButton.disabled=true;
       this.img.hidden=true;this.img.removeAttribute('src');this.text('Opening '+map);
       try{
         const camera={...this.camera},version=this.version;
         const r=await call('open',{map,camera});
         if(this.closed||epoch!==this.serial){await call('close',{session:r.session}).catch(()=>{});return;}
-        this.session=r.session;this.applied=version;this.kick();
+        this.session=r.session;this.applied=version;
+        if(Array.isArray(r.bindings)&&r.bindings.length===7){
+          this.keyHint.textContent='Fly: '+r.bindings.slice(0,6).map(b=>b.label+' '+b.key).join(' · ');
+          this.focusButton.textContent='Focus ('+r.bindings[6].key+')';
+        }
+        this.kick();
       }catch(e){if(epoch===this.serial)this.text(fail(e));}
     }
     async close(){
