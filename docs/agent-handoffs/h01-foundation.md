@@ -2,6 +2,14 @@
 
 **На рассмотрении владельца.** Визуальное совпадение с референсом 1 в 1 пока не достигнуто. До приёмки не переходить к H02, не публиковать релиз и не обновлять PACKAGES.
 
+## Тени в Studio и синхронизация окон
+
+SDK f618293db1879f16ecbdb3782bdff95a9d6c52db · AIVERSE 4552a04ca8df7a03a24c56e7a36630d8cccc761c.
+
+- engine.lock.json фиксирует исправление StudioScene.cpp. [Кадры Studio и плеера](../screenshots/h01/soft/README.md). На Metal у тени листьев 15 промежуточных пикселей на контрольной строке. Освещённая плитка сохранила яркость.
+- src/Plugin.cpp, panel/index.jsx и panel/style.css. [Два процесса и запись](../screenshots/h01/pair/README.md). Один локальный проект, две роли. Проверены встреча, прибытие, закрытие, новый прогон и скрытие маршрута. В tests/studio.jsx проверка встречи использует код зоны C1 в карточке и журнале.
+- tests/follow.py и tests/mcp.py прошли. Для 57 команд на macOS и Linux arm64 совпал SHA-256 ca38d0125efbd1aa61a6903b364c1844270fcb8cd61dbdce10e40a7d7bd9e206. Проверена читаемость видео, 15 кадров за 5,38 с. Следующий шаг — приёмка владельцем и проверка производительности теней на других GPU.
+
 ## Двери, перегородки и SSAO
 
 [SDK e5e15a462163c703170bda499180cb3f533ac157](https://github.com/chromealex/AIVERSE-SDK-Hospital/commit/e5e15a462163c703170bda499180cb3f533ac157) · [Движок 47b74db03c14e43a7d986f55ba7e4cf753d77e42](https://github.com/chromealex/AIVERSE/commit/47b74db03c14e43a7d986f55ba7e4cf753d77e42) · [Измерения, кадры и видео](../screenshots/h01/glass/README.md)
