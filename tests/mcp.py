@@ -42,4 +42,3 @@ with tempfile.TemporaryDirectory() as path:
     assert med not in run(current,project,[])[0]
     assert (project/'.hospital-demo/foundation.sqlite').exists()
     print('MCP start/read and dependency removal passed')
-

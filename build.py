@@ -40,4 +40,3 @@ info = {'id':'hospital-sdk', 'version':'0.1.0', 'abi':'aiverse-studio-1',
         'requires':json.loads((root / 'dependencies.json').read_text())['requires'],
         'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (module, js, js.with_suffix('.css'))}}
 (out / 'plugin.json').write_text(json.dumps(info,indent=2)+'\n')
-

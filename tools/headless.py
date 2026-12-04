@@ -57,4 +57,3 @@ if __name__ == '__main__':
             print(json.dumps(ward(json.loads(line)),ensure_ascii=False),flush=True)
         except ValueError as exc:
             print(json.dumps({'error':str(exc)}),flush=True)
-

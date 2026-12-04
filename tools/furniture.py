@@ -180,4 +180,3 @@ for fn,span in [(bed,320),(desk,660),(chair,235),(table,200),(wheelchair,240),(p
         with Image.open(sc.render.filepath) as im:im.save(str(stem)+'.webp',quality=91)
         Path(sc.render.filepath).unlink()
     for o in models:bpy.data.objects.remove(o,do_unlink=True)
-
