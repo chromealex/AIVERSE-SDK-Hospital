@@ -463,6 +463,41 @@ async function exercise() {
     button.click()
     await delay(380)
   }
+  if (phase === 'load100') {
+    await choose('Учебная больница · 100 коек')
+    await click('Сохранить')
+    await wait(()=>document.querySelector('.hf-note')?.innerText.includes('Черновик сохранён'),'Save 100-bed plan')
+    await click('Поиск по больнице')
+    const input=document.querySelector('input[aria-label="Код или название"]')
+    if(!input)throw Error('Missing global search')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'BED-100')
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+    await wait(()=>document.querySelector('.hf-search-results button')?.innerText.includes('BED-100'),'Find bed 100')
+    document.querySelector('.hf-search-results button').click()
+    await wait(()=>board().querySelector('[data-id="BED-100"]'),'Focus bed on fifth floor')
+    const summary=document.querySelector('details[data-occupancy-revision] summary')
+    await wait(()=>summary?.innerText.includes('100'),'100-bed summary')
+    summary.click()
+    const call=(action,args={})=>invoke('studio.op',{op:'hospital_foundation',expectedProject:path,
+      params:{action,role:'tester',...args}}).then(r=>r.result)
+    let data=await call('occupancy_read')
+    const latencies=[]
+    // Small native Studio DOM smoke; the 30-minute headless test is separate.
+    for(let i=0;i<10;i++){
+      const bed='BED-'+String(100-i).padStart(3,'0')
+      const at=performance.now()
+      data=await call('occupancy_set',{id:bed,status:'occupied',revision:data.draftRevision,
+        occupancyRevision:data.revision,commandId:'studio-load100-'+i})
+      await wait(()=>Number(document.querySelector('details[data-occupancy-revision]')?.dataset.occupancyRevision)>=data.revision,'Occupancy revision displayed')
+      latencies.push(performance.now()-at)
+    }
+    latencies.sort((a,b)=>a-b)
+    const p95=latencies[Math.ceil(latencies.length*.95)-1]
+    await send('load100-latency',JSON.stringify({samples:latencies.length,p95Ms:p95}))
+    if(p95>2000)throw Error('Studio occupancy p95 > 2 seconds')
+    await frame('load100-search-and-occupancy')
+    return
+  }
   if (phase === 'incomplete') {
     await choose('С нуля')
     await wait(() => find('Нужны палата и коридор'), 'Missing room issue')

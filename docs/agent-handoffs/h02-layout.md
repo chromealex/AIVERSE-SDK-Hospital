@@ -1,5 +1,24 @@
 # Hospital SDK · H02 · Редактор планов
 
+## H02.10 · 100 коек и нагрузочная проверка
+
+База: [5802fc14](https://github.com/chromealex/AIVERSE-SDK-Hospital/commit/5802fc14d3b99a509555d9d10761a3e0953090ce).
+
+- `panel/hospitals.js`, `examples/hospital100.json`, `panel/index.jsx`: синтетический пресет 100 коек, 50 двухместных палат, 5 коридоров, 5 площадок одного лифта, 330 объектов, 59 рёбер связности. Код BED-001…BED-100 уникален. Пресет доступен в Studio; его можно редактировать и сохранять.
+- `src/Occupancy.h`: предварительный расчёт Box и индекс комнат по корпусу/этажу. `src/Plugin.cpp`: условное чтение занятости по двум ревизиям (sinceOccupancyRevision, sinceDraftRevision), без полной выдачи при неизменном состоянии. Панель опрашивает через 500 мс с одним запросом в полёте; при ошибке очищает кеш.
+- `tests/hospital100.mjs`: геометрия, код каждой койки, граф и соответствие JSON. Выполнено 1326 проверок прямым исполнением JS, включая Valley и Ocean, без Node runner.
+- `tests/load100.py`: реальный нативный сценарий в одноразовом проекте, 10 команд/с, 1800 с, 18 000 команд, отдельный наблюдатель проверяет статус каждой койки; отчёт о p95 сервиса и наблюдателя, проверка SQLite и восстановления. `tests/studio.jsx`, phase load100: поиск койки на пятом этаже, 10 изменений через нативный API, p95 появления ревизии в DOM. Это короткий UI smoke, не 30-минутный UI benchmark.
+
+Команды для приёмки:
+
+```sh
+node --test tests/geometry.mjs tests/underlay.mjs tests/occupancy.mjs tests/revisions.mjs tests/hospital100.mjs
+python3 tests/load100.py "$AIVERSE_STUDIO_PLUGIN_HOME" --seconds 10
+python3 tests/load100.py "$AIVERSE_STUDIO_PLUGIN_HOME"
+```
+
+Нативная сборка, 30-минутный тест, Studio/Metal не запускались в текущем окружении. Не считать подготовленный сценарий подтверждением 18 000 событий или SLA. Живой viewport, прямой импорт PDF и полная визуальная приёмка остаются открытыми. Для H02 также нужен непрерывный UI benchmark с реальным окном Studio.
+
 ## H02.9b · Устойчивые ID карты и контроль целостности
 
 База: [4b005334](https://github.com/chromealex/AIVERSE-SDK-Hospital/commit/4b005334f8e040b908b61f28fdde609a6fb0802a).

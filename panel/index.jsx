@@ -66,7 +66,7 @@ import {
   inside,
   boundary,
 } from './plan'
-import { valley, ocean } from './hospitals'
+import { valley, ocean, hospital100 } from './hospitals'
 import { Revisions } from './Revisions.jsx'
 import { NativeScene } from './NativeScene.jsx'
 import { bedStatuses,bedRoom,searchObjects,occupiedConflict } from './occupancy.js'
@@ -384,7 +384,7 @@ function floorOf(plan, level = 1, building = mainBuilding) {
   return { ...plan, items: plan.items.filter((o) => buildingOf(o)===building && (o.level ?? 1) === level) }
 }
 function Presets({ choose, close, doc }) {
-  const samples = React.useMemo(() => [valley(), ocean()], [])
+  const samples = React.useMemo(() => [valley(), ocean(), hospital100()], [])
   return (
     <div className="hf-backdrop" onClick={close}>
       <section role="dialog" aria-label="Пресеты" onClick={(e) => e.stopPropagation()}>
@@ -402,6 +402,7 @@ function Presets({ choose, close, doc }) {
             [preset(true), 'Мини-отделение'],
             [samples[0], 'Valley · вся больница'],
             [samples[1], 'Ocean · блок B'],
+            [samples[2], 'Учебная больница · 100 коек'],
             [doc.template, 'Мой шаблон'],
             [doc.draft?.plan, 'Открыть сохранённый'],
           ].map(
@@ -423,7 +424,7 @@ function Presets({ choose, close, doc }) {
                           ? 'Два уровня · главный вход и ER'
                           : i === 4
                             ? '12 одноместных палат'
-                            : 'Редактирование'}
+                            : i === 5 ? '5 этажей · 50 палат' : 'Редактирование'}
                   </small>
                 </B>
               ),
@@ -475,7 +476,7 @@ function OccupancyPanel({data,selected,plan,disabled,change,refresh}) {
   const bed=plan.items.find(o=>o.id===selected&&o.kind==='bed')
   const entry=bed && data?.beds && Object.hasOwn(data.beds,bed.id) ? data.beds[bed.id] : null
   const eligible=entry?.eligible && bedRoom(plan,bed)?.id===entry.roomId
-  return <details className="hf-occupancy">
+  return <details className="hf-occupancy" data-occupancy-revision={data?.revision} data-draft-revision={data?.draftRevision}>
     <summary>Койки · {summary?.total ?? '—'}</summary>
     <div className="hf-extra">
       <small>Занятость сохранённого плана</small>
@@ -538,7 +539,9 @@ function App({ api }) {
     board = useRef(),
     context = useRef(),
     upload = useRef(),
-    occupancyTicket=useRef(0)
+    occupancyTicket=useRef(0),
+    occupancyCache=useRef(null),
+    occupancyInFlight=useRef(false)
   const [size, resize] = useState([1200, 740]),
     [view, pan] = useState(null)
   const state = shift ? doc.state : null,
@@ -559,16 +562,26 @@ function App({ api }) {
     error = ghost ? position(ghost, plan.items) : ''
   context.current = {plan,building,level,shift}
   async function refreshOccupancy() {
-    if(busy.current) return
+    if(busy.current||occupancyInFlight.current) return
+    occupancyInFlight.current=true
     const ticket=++occupancyTicket.current
+    const previous=occupancyCache.current
     try {
-      const result=await api({action:'occupancy_read',role})
-      if(ticket===occupancyTicket.current) setOccupancy(result)
-    } catch {if(ticket===occupancyTicket.current) setOccupancy(null)}
+      const result=await api({action:'occupancy_read',role,...(previous?{
+        sinceOccupancyRevision:previous.revision,sinceDraftRevision:previous.draftRevision}:{})})
+      if(ticket===occupancyTicket.current && !result.unchanged) {
+        occupancyCache.current=result
+        setOccupancy(result)
+      }
+    } catch {
+      if(ticket===occupancyTicket.current){occupancyCache.current=null;setOccupancy(null)}
+    } finally {occupancyInFlight.current=false}
   }
   useEffect(()=>{
+    occupancyCache.current=null
+    setOccupancy(null)
     refreshOccupancy()
-    const timer=setInterval(refreshOccupancy,1500)
+    const timer=setInterval(refreshOccupancy,500)
     return ()=>{++occupancyTicket.current;clearInterval(timer)}
   },[role])
   async function changeBedStatus(id,status) {
@@ -579,8 +592,9 @@ function App({ api }) {
     try {
       const result=await api({action:'occupancy_set',role,id,status,revision:occupancy.draftRevision,
         occupancyRevision:occupancy.revision,commandId:uid()})
+      occupancyCache.current=result
       setOccupancy(result)
-    } catch(e) {setOccupancy(null);flash(e.message)}
+    } catch(e) {occupancyCache.current=null;setOccupancy(null);flash(e.message)}
     finally {busy.current=false;setPending(false)}
   }
   const assetId = underlay?.assetId
