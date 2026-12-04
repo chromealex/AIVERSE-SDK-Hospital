@@ -11,7 +11,7 @@ Gêmeo digital de um hospital para simular chamados, movimentação de equipamen
 
 Ainda não há versão instalável. A primeira demonstração foi planejada para uso offline com dados fictícios.
 
-**[Dependência](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[Dependência](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · Primeiro cenário
 

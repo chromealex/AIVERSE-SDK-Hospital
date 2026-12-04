@@ -11,7 +11,7 @@ A hospital digital twin for simulating ward calls, equipment tracking and shift 
 
 No installable release yet. The first demo uses fictional data and runs offline.
 
-**[Dependency](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[Dependency](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · First scenario
 

@@ -11,7 +11,7 @@
 
 Установочного архива пока нет. Первая демонстрация рассчитана на автономную работу с вымышленными данными.
 
-**[Зависимость](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[Зависимость](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · Первый сценарий
 

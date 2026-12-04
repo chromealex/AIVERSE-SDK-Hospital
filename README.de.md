@@ -11,7 +11,7 @@ Ein digitaler Zwilling des Krankenhauses zur Simulation von Stationsrufen, Gerä
 
 Noch kein Installationspaket verfügbar. Die erste Demo ist für den Offlinebetrieb mit fiktiven Daten vorgesehen.
 
-**[Abhängigkeit](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[Abhängigkeit](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · Erstes Szenario
 

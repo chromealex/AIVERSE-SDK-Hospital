@@ -11,7 +11,7 @@ Jumeau numérique d’un hôpital pour simuler les appels, les déplacements du 
 
 Aucune version installable pour le moment. La première démonstration est prévue hors ligne avec des données fictives.
 
-**[Dépendance](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[Dépendance](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · Premier scénario
 

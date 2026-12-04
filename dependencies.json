@@ -5,7 +5,7 @@
     {
       "id": "medical-sdk",
       "repository": "https://github.com/chromealex/AIVERSE-SDK-Medical",
-      "baseline": "1.5.2",
+      "baseline": "1.5.3",
       "abi": "aiverse-medical-1"
     }
   ]

@@ -11,7 +11,7 @@
 
 インストール可能な版はまだありません。最初のデモは架空のデータを使い、オフラインで動作する予定です。
 
-**[依存関係](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[依存関係](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · 最初のシナリオ
 

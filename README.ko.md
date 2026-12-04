@@ -11,7 +11,7 @@
 
 아직 설치 가능한 버전은 없습니다. 첫 데모는 가상 데이터를 사용하며 오프라인으로 동작하도록 설계됩니다.
 
-**[의존성](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+**[의존성](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
 ## H01 · 첫 시나리오
 
