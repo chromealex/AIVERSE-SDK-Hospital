@@ -662,6 +662,15 @@
   }
 }
 
+.hf .hf-task > .au-button {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.hf-task > .au-button span:last-child {
+  white-space: nowrap;
+}
 .hf-task:has(button[aria-pressed='true']) {
   border-color: var(--au-accent);
   box-shadow: inset 3px 0 var(--au-accent);

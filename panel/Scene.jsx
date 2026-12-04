@@ -646,6 +646,7 @@ export function Scene({
     rooms = items.filter((o) => o.kind === 'room'),
     objects = items.filter(solid),
     sel = items.find((o) => o.id === selected)
+  const invalidSelection = sel && issues.some((e) => e.id === sel.id)
   const vb = cam.x + ' ' + cam.y + ' ' + cam.w + ' ' + cam.h
   return (
     <svg className="hf-scene" ref={svgRef} viewBox={vb} {...events} aria-label="План этажа">
@@ -815,7 +816,12 @@ export function Scene({
           ))}
       {sel && !ghost && !mini && (
         <g pointerEvents="none">
-          <polygon points={footprint(sel)} fill="#12e3d916" stroke="#12d7c9" strokeWidth={3 * unit} />
+          <polygon
+            points={footprint(sel)}
+            fill={invalidSelection ? '#fc6b451f' : '#12e3d916'}
+            stroke={invalidSelection ? '#ff7954' : '#12d7c9'}
+            strokeWidth={3 * unit}
+          />
           {!state && <Dims o={sel} unit={unit} />}
         </g>
       )}

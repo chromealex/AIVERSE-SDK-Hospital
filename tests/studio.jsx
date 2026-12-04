@@ -54,12 +54,25 @@ async function frame(name) {
   const el = document.querySelector('.hf')
   const controls = [
     ...el.querySelectorAll('aside input,aside select,aside button,.hf-dock button,.hf-dock label'),
-  ].filter((x) => x.offsetWidth)
+  ]
+    .filter((x) => x.offsetWidth)
+    .map((x) => {
+      const box = x.getBoundingClientRect()
+      const clip = x.closest('aside')?.getBoundingClientRect()
+      if (!clip) return box
+      return {
+        left: box.left,
+        right: box.right,
+        top: Math.max(box.top, clip.top),
+        bottom: Math.min(box.bottom, clip.bottom),
+      }
+    })
+    .filter((box) => box.bottom > box.top)
   const gaps = []
   for (let i = 0; i < controls.length; i++)
     for (let j = 0; j < i; j++) {
-      const a = controls[i].getBoundingClientRect(),
-        b = controls[j].getBoundingClientRect()
+      const a = controls[i],
+        b = controls[j]
       if (Math.max(a.top - b.bottom, b.top - a.bottom, a.left - b.right, b.left - a.right) < 7.95)
         gaps.push([i, j])
     }
@@ -73,6 +86,197 @@ async function frame(name) {
     }),
   )
 }
+async function scratchWard(reopen) {
+  const part = (id) => board().querySelector('[data-id="' + id + '"]')
+  const field = (title) =>
+    [...document.querySelectorAll('.hf aside label')]
+      .find((l) => l.textContent.trim() === title)
+      ?.querySelector('input')
+  async function write(title, value) {
+    const input = field(title)
+    if (!input || input.readOnly) throw Error('Cannot edit ' + title)
+    input.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await delay(70)
+    input.blur()
+    await delay(240)
+  }
+  async function drag(x, y, X, Y, target) {
+    await pointer('down', x, y, target)
+    await pointer('move', X, Y, board())
+    await pointer('up', X, Y, board())
+  }
+  async function place(label, x, y) {
+    await click(label)
+    await pointer('move', x, y)
+    await pointer('down', x, y)
+    await pointer('up', x, y, board())
+  }
+  const issue = (text) => document.querySelector('.hf-issues')?.innerText.includes(text)
+  const width = () => Number(part('R204')?.querySelector('rect')?.getAttribute('width'))
+  if (!reopen) {
+    await click('Пресеты')
+    const empty = [...document.querySelectorAll('.hf-options button')].find((b) =>
+      b.innerText.includes('С нуля'),
+    )
+    if (!empty) throw Error('Missing empty plan')
+    empty.click()
+    await delay(300)
+    await click('Стена')
+    await drag(0, 0, 450, 0)
+    await wait(() => issue('Замкните контур'), 'Open contour')
+    document.querySelector('.hf-issues')?.scrollIntoView({ block: 'nearest' })
+    await frame('open-wall')
+    await drag(450, 0, 450, 375)
+    await drag(450, 375, 0, 375)
+    await drag(0, 375, 0, 0)
+    if (width() !== 450 || part('WALL-1')) throw Error('Contour did not form room')
+    await drag(450, 175, 500, 175, board().querySelector('[data-id="R204"][data-edge="1"]'))
+    if (width() !== 500) throw Error('Wall drag')
+    await write('Ширина', '5,25')
+    if (width() !== 525) throw Error('Metric resize')
+    await frame('resize')
+    await click('Комната')
+    await drag(0, 375, 525, 575)
+    const purpose = document.querySelector('.hf aside select')
+    if (!purpose) throw Error('Room purpose')
+    purpose.value = 'hall'
+    purpose.dispatchEvent(new Event('change', { bubbles: true }))
+    await delay(150)
+    await write('Название', 'Коридор')
+    await write('Код', 'R204')
+    await wait(() => issue('уникальный код'), 'Duplicate room code')
+    document.querySelector('.hf-issues')?.scrollIntoView({ block: 'nearest' })
+    await frame('duplicate-code')
+    await write('Код', 'C1')
+    await place('Дверь', 375, 375)
+    await place('Кровать', 150, 150)
+    for (const [x, why, shot] of [
+      [0, 'за стену', 'boundary'],
+      [150, 'занято', 'occupied'],
+    ]) {
+      await place('Кровать', x, 150)
+      if (!document.querySelector('.hf-note.bad')?.innerText.includes(why)) throw Error(shot)
+      await frame(shot)
+      await click('Выбрать')
+      if (part('BED-2')) throw Error('Rejected bed persisted')
+      if (document.querySelector('.hf-note')) throw Error('Stale placement error')
+    }
+    await place('Кресло', 425, 125)
+    await place('Шлюз', 50, 300)
+    await place('Шлюз', 50, 475)
+    await click('Выбрать')
+    await pointer('down', 375, 375, part('DOOR-1'))
+    await pointer('up', 375, 375, board())
+    await click('Удалить')
+    await wait(() => issue('Нет прохода из коридора'), 'Last door')
+    await click('Нет прохода из коридора')
+    if (field('Код')?.value !== 'R204') throw Error('Issue did not select inaccessible ward')
+    document.querySelector('.hf-issues')?.scrollIntoView({ block: 'nearest' })
+    if (!board().querySelector('polygon[stroke="#ff7954"]')) throw Error('Selected error lost highlight')
+    await frame('blocked')
+    await click('Отменить')
+  }
+  await wait(
+    () => width() === 525 && part('DOOR-1') && part('R205') && !document.querySelector('.hf-issues'),
+    'Valid custom plan',
+  )
+  for (const [id, x, y] of [
+    ['BED-1', 92, 40],
+    ['CHAIR-1', 383, 84],
+    ['HUB-1', 37, 287],
+    ['HUB-2', 37, 462],
+  ]) {
+    const rect = part(id)?.querySelector('rect')
+    if (!rect || Number(rect.getAttribute('x')) !== x - 3 || Number(rect.getAttribute('y')) !== y + 2)
+      throw Error('Position ' + id)
+  }
+  await click('Выбрать')
+  await click('Этаж 1')
+  await pointer('down', 250, 475, part('R205'))
+  await pointer('up', 250, 475, board())
+  if (field('Код')?.value !== 'C1' || document.querySelector('.hf aside select')?.value !== 'hall')
+    throw Error('Hall persistence')
+  await click('Выбрать')
+  if (!reopen) {
+    await click('Сохранить')
+    await wait(() => document.querySelector('.hf-note')?.innerText.includes('Черновик сохранён'), 'Save')
+    await frame('saved')
+    return
+  }
+  const expectText = (...values) => {
+    const text = document.querySelector('.hf aside').innerText
+    for (const label of values) if (!text.includes(label)) throw Error('Missing shift evidence: ' + label)
+  }
+  await frame('video-start')
+  await frame('reopened')
+  // The bottom toolbar changes height. Compare the actual screen placement,
+  // including scale, instead of requiring identical viewport bounds.
+  const corners = () => {
+    const rect = part('R204').querySelector('rect').getBoundingClientRect()
+    return [rect.left, rect.top, rect.right, rect.bottom]
+  }
+  const camera = corners()
+  async function sameCamera() {
+    await delay(350)
+    if (corners().some((v, i) => Math.abs(v - camera[i]) > 1))
+      throw Error('Camera moved ' + camera + ' -> ' + corners())
+  }
+  await click('Смена')
+  await wait(() => find('Вызов'), 'Custom shift')
+  await sameCamera()
+  await frame('custom-shift')
+  await click('Вызов')
+  await click('Доставить')
+  await click('Повтор пакета')
+  await click('Вызов')
+  await click('Принять с Badge')
+  await click('В палату')
+  await click('+5 с')
+  expectText(
+    'Вызовы · 1',
+    'Нажатий · 2',
+    'staff-01',
+    'Прибытие 00:05',
+    'На месте · открыт',
+    'Повтор · без изменений',
+  )
+  await frame('custom-accepted')
+  await click('Отключить шлюзы')
+  await click('+19 с')
+  await click('Шаг')
+  expectText('Badge · Неизвестно', 'Последняя зона · R204 в 00:05', '00:25', 'На месте · открыт')
+  await frame('custom-lost')
+  await click('Старый пакет')
+  await click('Включить шлюзы')
+  await click('Сигнал')
+  await click('+5 с')
+  expectText('Badge · Подтверждено', 'Зона · R204 в 00:30', 'Поздний пакет')
+  await frame('custom-recovered')
+  await click('Завершить')
+  await click('Строить')
+  await sameCamera()
+  await pointer('down', 200, 200, part('R204'))
+  await pointer('up', 200, 200, board())
+  await write('Ширина', '5,5')
+  if (width() !== 550) throw Error('Draft edit')
+  await click('Сохранить')
+  const resume = [...document.querySelectorAll('.hf aside button')].find((b) =>
+    b.textContent.includes('Вернуться к смене'),
+  )
+  if (!resume) throw Error('No archived run')
+  resume.click()
+  await wait(() => find('Вызов') && width() === 525, 'Run geometry mutated')
+  expectText('Завершено вручную · T1', 'Закрыт 00:30')
+  await frame('archived')
+  await click('Строить')
+  if (document.querySelector('.hf-note')) throw Error('Shift notice leaked into draft')
+  if (width() !== 550) throw Error('Returning to build lost edits')
+  await frame('edited-draft')
+  await frame('video-end')
+}
+
 async function exercise() {
   let path = ''
   for (let i = 0; i < 120 && !path; i++) {
@@ -88,7 +292,9 @@ async function exercise() {
   await wait(board, 'Plugin mount')
   await delay(800)
   await wait(idle, 'Initial project read')
-  if (location.search.includes('restore') || (await (await fetch('/phase')).text()) === 'restore') {
+  const phase = await (await fetch('/phase')).text()
+  if (phase === 'scratch' || phase === 'reopen') return scratchWard(phase === 'reopen')
+  if (location.search.includes('restore') || phase === 'restore') {
     const resume = [...document.querySelectorAll('button')].find((b) =>
       b.textContent.includes('Вернуться к смене'),
     )
@@ -160,7 +366,7 @@ async function exercise() {
     button.click()
     await delay(380)
   }
-  if ((await (await fetch('/phase')).text()) === 'hospital') {
+  if (phase === 'hospital') {
     const onPlan = (id) => board().querySelector('[data-id="' + id + '"]')
     await choose('Valley · вся больница')
     await wait(() => onPlan('LOBBY') && onPlan('CHECK') && onPlan('ENTRY'), 'Main entrance and reception')

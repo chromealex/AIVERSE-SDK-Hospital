@@ -32,7 +32,8 @@
     "Whole hospital teaching layout · main and lower levels, public and emergency entrances",
     "Valley · specialty equipment in the catalogue, editable plan and both native projects",
     "Valley · waiting, lounge, office and dining furniture with photo-referenced finishes",
-    "H01 · close wall returns at room corners without narrowing openings"
+    "H01 · close wall returns at room corners without narrowing openings",
+    "F1 and F3 · build a ward from scratch, repair errors and reopen the saved plan in Studio"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

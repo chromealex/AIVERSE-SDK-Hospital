@@ -209,7 +209,10 @@ export function Monitor({
               select(s.plan.items.find((o) => o.code === t.zone)?.id)
             }}
           >
-            {t.id} · {t.zone}　 Нажатий · {t.count}
+            <span>
+              {t.id} · {t.zone}
+            </span>
+            <span>Нажатий · {t.count}</span>
           </B>
           <strong>{stages[t.stage]}</strong>
           {tasks.length > 1 && <small>{t.episode}</small>}

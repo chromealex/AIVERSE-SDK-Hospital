@@ -496,6 +496,8 @@ function App({ api }) {
     }
   }, [plan, shift])
   function clear() {
+    clearTimeout(timer.current)
+    notice('')
     preview(null)
     drag.current = null
     clipboard.current = null
@@ -583,6 +585,7 @@ function App({ api }) {
     } else if (obj) patch({ angle: (obj.angle + 1) % 4, w: obj.d, d: obj.w })
   }
   function focus(id) {
+    clear()
     const o = plan.items.find((q) => q.id === id)
     if (!o) return
     setLevel(o.level ?? 1)
@@ -862,6 +865,7 @@ function App({ api }) {
           <B
             aria-pressed={!shift}
             onClick={() => {
+              if (shift) clear()
               mode(false)
               rate(0)
             }}
