@@ -105,7 +105,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
         if(pad){
           this.padIndex=pad.index;
           this.enqueue(0,0,0,dt,false,undefined,undefined,{connected:true,axes:pad.axes.slice(0,4),buttons:pad.buttons.slice(0,17).map(b=>b.value)});
-        }else if(this.keys.size)this.enqueue(0,0,0,dt);
+        }else if(!this.inputs.some(s=>s.nativePad))this.enqueue(0,0,0,dt,false,undefined,undefined,undefined,true);
       },50);
     }
     text(s){this.status.textContent=s;}
@@ -223,14 +223,14 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
     }
     // Only physical input capture; navigation mappings and math live in
     // the engine's per-session InputFlow. No SDK-side camera resolver.
-    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false,pick,touch,pad){
+    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false,pick,touch,pad,nativePad=false){
       if(this.closed||!this.session)return;
       const keys=[...this.keys];
       if(shift&&!keys.includes('ShiftLeft')&&!keys.includes('ShiftRight'))keys.push('ShiftLeft');
       const bounded=(n,limit)=>clamp(Number.isFinite(n)?n:0,-limit,limit);
       if(this.inputs.length>=64){this.cancelInput();return;}
       this.inputs.push({cancel:false,buttons:this.buttons,keys,dx:bounded(dx,4096),dy:bounded(dy,4096),
-        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1),pick,touch,pad});
+        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1),pick,touch,pad,nativePad:nativePad||undefined});
       this.kick(false);
     }
     cancelInput(){
