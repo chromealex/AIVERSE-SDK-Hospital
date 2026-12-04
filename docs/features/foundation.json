@@ -1,0 +1,1 @@
+{"schema":1,"id":"hospital-foundation","owner":"Hospital SDK","status":"in-progress","project":1,"seed":204,"entry":"hospital_foundation","requires":{"medical-sdk":"1.5.3","operation":"anatomy_atlas_preview"},"acceptance":["F1","F2","F3","F4","C1","C2","C3"],"tests":"NOT RUN"}
