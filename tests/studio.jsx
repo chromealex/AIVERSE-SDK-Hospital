@@ -24,10 +24,12 @@ async function wait(fn, why) {
   }
   throw Error(why + ' · ' + (document.querySelector('[role=status]')?.textContent || ''))
 }
+const idle = () => !document.querySelector('.hf[aria-busy="true"]')
 async function click(label) {
-  await wait(() => find(label) && !find(label).disabled, label)
+  await wait(() => idle() && find(label) && !find(label).matches(':disabled'), label)
   find(label).click()
-  await delay(270)
+  await delay(100)
+  await wait(idle, 'Waiting for ' + label)
 }
 const board = () => document.querySelector('.hf-board>.hf-scene')
 async function pointer(type, x, y, target) {
@@ -85,6 +87,7 @@ async function exercise() {
   await click('Open Hospital SDK')
   await wait(board, 'Plugin mount')
   await delay(800)
+  await wait(idle, 'Initial project read')
   if (location.search.includes('restore') || (await (await fetch('/phase')).text()) === 'restore') {
     const resume = [...document.querySelectorAll('button')].find((b) =>
       b.textContent.includes('Вернуться к смене'),
@@ -92,9 +95,59 @@ async function exercise() {
     if (!resume) throw Error('No saved shift')
     resume.click()
     await wait(() => find('Проверить повтор'), 'restore')
+    const journal = () => document.querySelector('.hf-journal')?.innerText || ''
+    if (
+      !journal().includes('Завершено вручную · T1') ||
+      !journal().includes('00:25') ||
+      !journal().includes('00:30')
+    )
+      throw Error('Missing persistent journal')
     await click('Проверить повтор')
     await delay(4400)
     await frame('07')
+    const change = async (el, value) => {
+      el.value = value
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+      await delay(120)
+      await wait(idle, 'Role or device change')
+    }
+    await click('Вызов')
+    const details = document.querySelector('.hf aside details')
+    details.open = true
+    await change(details.querySelector('select'), 'Band')
+    await click('Выдать / заменить')
+    details.open = false
+    await click('Вызов')
+    const ticket = (id) => document.querySelector('[data-task="' + id + '"]')
+    await wait(() => ticket('T3'), 'second active call')
+    const select = async (id) => {
+      ticket(id).querySelector('button').click()
+      await delay(250)
+      if (!board().textContent.includes(id)) throw Error('Wrong room label ' + id)
+    }
+    await select('T2')
+    await click('Доставить')
+    await select('T3')
+    await click('Доставить')
+    await click('Принять с Badge')
+    if (!ticket('T3').innerText.includes('staff-01') || !ticket('T2').innerText.includes('ждёт принятия'))
+      throw Error('Crossed task actions')
+    await click('+5 с')
+    await frame('queue')
+    await click('Завершить')
+    if (
+      !ticket('T3').innerText.includes('Завершён вручную') ||
+      !ticket('T2').innerText.includes('ждёт принятия')
+    )
+      throw Error('Closed wrong call')
+    const role = document.querySelector('select[aria-label="Режим"]')
+    await change(role, 'coordinator')
+    if (journal() || find('Вызов') || document.querySelector('.hf aside details'))
+      throw Error('Tester controls leaked')
+    await frame('coordinator')
+    await change(role, 'tester')
+    if (!journal().includes('Завершено вручную · T3')) throw Error('Role return lost history')
+    await frame('tester')
     return
   }
   await click('Пресеты')

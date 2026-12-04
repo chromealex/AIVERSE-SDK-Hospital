@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "hospital-foundation",
   "owner": "Hospital SDK",
-  "status": "owner-review",
+  "status": "verification",
   "project": 1,
   "seed": 204,
   "entry": "hospital_foundation",
@@ -21,5 +21,9 @@
   ],
   "tests": "docs/screenshots/README.md",
   "nativeProject": "examples/Foundation",
-  "engine": "engine.lock.json"
+  "engine": "engine.lock.json",
+  "followup": [
+    "H01.2 restore journal",
+    "H01.6 target selected task by ID"
+  ]
 }

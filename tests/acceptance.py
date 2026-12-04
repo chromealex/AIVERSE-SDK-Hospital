@@ -120,6 +120,16 @@ assert call('close',taskId='T1',commandId='complete')['duplicate']
 assert Ward(profile,project)({'action':'read','role':'tester'})['state']==close['state']
 history=call('replay')
 assert history['state']==close['state']
+restored = Ward(profile,project)({'action':'read','role':'tester'})
+recent = restored['recent']
+assert len(recent)==10 and recent[0]['taskId']=='T1'
+assert [(r['seq'],r['tick'],r['action']) for r in recent] == [
+    (r['seq'],r['tick'],r['command']['action']) for r in history['history'][:-11:-1]]
+for role in ('coordinator','observer'):
+    assert 'recent' not in service({'action':'read','role':role})
+assert any(e.get('late') for e in recent)
+assert all('plan' not in e and 'value' not in e for e in recent)
+print('Journal restored with sequence and virtual times, tester only')
 sequence=[(row['tick'],row['command'].get('action'),row['command'].get('event',{}).get('type')) for row in history['history']]
 print('Trace SHA256',hashlib.sha256(json.dumps([sequence,history['state']],sort_keys=True).encode()).hexdigest())
 assert call('save',plan=mini,revision=2)['state']==close['state']
@@ -149,6 +159,7 @@ expect('expired',send,event('Badge','device.health',1,34,dict(online=True,batter
 assert call('replay')['state']==read()
 assert call('start',plan=mini,revision=3)['run']==2
 assert call('history',run=1)['state']['plan']==fixture
+assert call('read')['recent']==[]
 print('F4 archived runs, replay, gaps, access, rollback and restart')
 print('Commands',len(timings),'median ms',round(statistics.median(timings),2),'p95 ms',round(sorted(timings)[int(.95*len(timings))],2))
 

@@ -425,6 +425,7 @@ export function Scene({
   svgRef,
   issues = [],
   state,
+  task,
   mini = false,
 }) {
   const items = plan.items,
@@ -432,7 +433,6 @@ export function Scene({
     objects = items.filter(solid),
     sel = items.find((o) => o.id === selected)
   const vb = cam.x + ' ' + cam.y + ' ' + cam.w + ' ' + cam.h
-  const task = Object.values(state?.tasks || {}).find((t) => t.stage !== 'closed')
   return (
     <svg className="hf-scene" ref={svgRef} viewBox={vb} {...events} aria-label="План этажа">
       <g transform={matrix}>
@@ -570,6 +570,9 @@ export function Scene({
                 <Badge
                   x={r.x + r.w / 2}
                   y={r.y + r.d * 0.6 + 45 * unit}
+                  alert={
+                    !!task?.staff && task.staff === state.devices.Badge.owner && labels.includes('Badge')
+                  }
                   label={labels.join(' · ')}
                   unit={unit}
                 />

@@ -166,6 +166,34 @@ J execute(const S &project, const J &args) {
                 result.set("receivedAt", str(received));
             }
         }
+        // The checkpoint and this bounded tail are read in the same transaction.
+        // Only step advances the clock. Walk backwards without replaying a long shift.
+        if (tester && op == "read") {
+            J recent = J::array();
+            auto tick = data.getInt("tick");
+            for (int i = seq; i > 0 && i > seq - 10; --i) {
+                auto cmd = J::parse(db.query("SELECT body FROM events WHERE run=? AND seq=?",
+                                             {run, std::to_string(i)}));
+                auto entry = put(J::object(), "seq", n(i), "tick", n(tick), "action", cmd["action"]);
+                if (cmd.getStr("action") == "event") {
+                    const auto &ev = cmd["event"];
+                    put(entry, "type", ev["type"], "id", ev["id"]);
+                    for (auto key : {"taskId", "online", "zone"})
+                        if (ev["value"].has(key))
+                            entry.set(key, ev["value"][key]);
+                    if (ev.getStr("type") == "rtls.zone" && tick - eventTick(ev.getStr("occurredAt")) >= 20)
+                        entry.set("late", flag(true));
+                } else {
+                    for (auto key : {"seconds", "id", "taskId", "zone", "enabled"})
+                        if (cmd.has(key))
+                            entry.set(key, cmd[key]);
+                    if (cmd.getStr("action") == "step")
+                        tick -= cmd.getInt("seconds");
+                }
+                recent.push(entry);
+            }
+            result.set("recent", recent);
+        }
         Shift view(data);
         put(result, "state", view.snapshot(false, tester), "run", n(std::stoi(run)), "seq", n(seq));
     } else

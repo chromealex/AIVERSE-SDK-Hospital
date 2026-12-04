@@ -42,7 +42,7 @@ import {
   boundary,
 } from './plan'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
-import { Controls, Monitor } from './Shift'
+import { Controls, Monitor, journalRows } from './Shift'
 import './style.css'
 
 const icon = 16
@@ -56,7 +56,7 @@ function Field({ title, val, change, metric = false, locked = false }) {
       set(metric ? metres(val) : val)
       return
     }
-    if (value !== val) change?.(value)
+    if (value !== val && change?.(value) === false) value = val
     set(metric ? metres(value) : value)
   }
   return (
@@ -229,8 +229,10 @@ function App({ api }) {
     [msg, notice] = useState(''),
     [inspect, display] = useState(true),
     [speed, rate] = useState(0),
+    [pending, setPending] = useState(false),
     [role, as] = useState('tester'),
     [log, setLog] = useState([]),
+    [chosenTask, selectTask] = useState(''),
     [latency, setLatency] = useState(0)
   const svg = useRef(),
     drag = useRef(),
@@ -246,6 +248,8 @@ function App({ api }) {
   const [size, resize] = useState([1200, 740]),
     [view, pan] = useState(null)
   const state = shift ? doc.state : null,
+    openTasks = Object.values(state?.tasks || {}).filter((t) => t.stage !== 'closed'),
+    task = openTasks.find((t) => t.id === chosenTask) || openTasks[0],
     active = state?.plan || plan,
     ratio = size[0] / size[1],
     base = fit(active, ratio)
@@ -269,17 +273,30 @@ function App({ api }) {
     setDoc(d)
   }
   async function read(initial = false) {
+    if (busy.current) return
+    busy.current = true
+    setPending(true)
     try {
       const d = await request({ action: 'read', role })
       update(d)
       if (initial && d.draft) choose(d.draft.plan)
       if (!initial && d.state) {
+        setLog(journalRows(d.recent))
+        if (doc.run !== d.run) {
+          selectTask('')
+          last.current = null
+        }
+        clear()
+        pick('select')
         mode(true)
         select(d.state.plan.items.find((o) => o.code === d.state.ward)?.id)
         flash('Смена восстановлена')
       }
     } catch (e) {
       flash(e.message)
+    } finally {
+      busy.current = false
+      setPending(false)
     }
   }
   useEffect(() => {
@@ -352,7 +369,7 @@ function App({ api }) {
     const why = position(o, plan.items)
     if (why) {
       flash(why)
-      return
+      return false
     }
     const items = plan.items.some((a) => a.id === o.id)
       ? plan.items.map((a) => (a.id === o.id ? o : a))
@@ -360,9 +377,10 @@ function App({ api }) {
     const closed = o.kind === 'wall' && loop(items)
     edit(closed || items, closed ? closed.at(-1).id : o.id)
     if (o.kind !== 'wall' || closed) pick('select')
+    return true
   }
   function patch(values) {
-    if (obj) commit({ ...obj, ...values })
+    return obj ? commit({ ...obj, ...values }) : false
   }
   function remove() {
     if (obj) edit(plan.items.filter((q) => q.id !== selected))
@@ -528,6 +546,7 @@ function App({ api }) {
   async function save(action) {
     if (busy.current) return
     busy.current = true
+    setPending(true)
     try {
       if (action === 'start') {
         const data = await api({ action: 'validate', plan })
@@ -546,6 +565,7 @@ function App({ api }) {
         rate(0)
         clear()
         setLog([])
+        selectTask('')
         last.current = null
         pick('select')
       } else flash(action === 'save' ? 'Черновик сохранён' : 'Шаблон сохранён')
@@ -553,11 +573,13 @@ function App({ api }) {
       flash(e.message)
     } finally {
       busy.current = false
+      setPending(false)
     }
   }
   async function run(actions) {
     if (busy.current) return
     busy.current = true
+    setPending(true)
     try {
       for (const cmd of [].concat(actions)) {
         const d = live.current,
@@ -582,11 +604,17 @@ function App({ api }) {
                   .replace('.000Z', 'Z'),
               }
           if (!event) continue
-          if (id === 'Band' && type === 'device.button') last.current = event
           c = { action: 'event', event }
         } else c.commandId = uid()
         const next = await request({ ...c, run: d.run, seq: d.seq, role })
         update(next)
+        if (c.event?.id === 'Band' && c.event.type === 'device.button' && !next.duplicate) {
+          last.current = c.event
+          const ticket = Object.values(next.state.tasks).find(
+            (t) => t.stage !== 'closed' && t.episode === next.state.devices.Band.owner,
+          )
+          if (ticket) selectTask(ticket.id)
+        }
         const note = next.duplicate ? 'Повтор · без изменений' : cmd.note || cmd.type || cmd.action
         setLog((l) => [[next.state.tick, note], ...l].slice(0, 10))
         if (next.history) flash('Повтор совпал · ' + next.history.length + ' событий')
@@ -596,6 +624,7 @@ function App({ api }) {
       rate(0)
     } finally {
       busy.current = false
+      setPending(false)
     }
   }
   useEffect(() => {
@@ -604,14 +633,21 @@ function App({ api }) {
     return () => clearInterval(t)
   }, [speed, shift, role])
   async function changeRole(r) {
+    if (busy.current) return
+    busy.current = true
+    setPending(true)
     rate(0)
     try {
       const next = await request({ action: 'read', role: r })
       update(next)
       as(r)
-      setLog([])
+      last.current = null
+      setLog(journalRows(next.recent))
     } catch (e) {
       flash(e.message)
+    } finally {
+      busy.current = false
+      setPending(false)
     }
   }
   const events = {
@@ -632,6 +668,7 @@ function App({ api }) {
   return (
     <section
       className="clinical-workspace hf"
+      aria-busy={pending}
       data-mac-window={!!window.webkit?.messageHandlers?.aiverse || undefined}
     >
       {/* Keep one paint server across preset mounts. WebKit discards duplicate SVG resources. */}
@@ -650,7 +687,7 @@ function App({ api }) {
           >
             Строить
           </B>
-          <B aria-pressed={shift} onClick={() => !shift && save('start')}>
+          <B disabled={pending} aria-pressed={shift} onClick={() => !shift && save('start')}>
             Смена
           </B>
         </div>
@@ -670,7 +707,7 @@ function App({ api }) {
               <B aria-label="Открыть проект" onClick={() => show(true)}>
                 <FolderOpen />
               </B>
-              <B className="hf-primary" onClick={() => save('save')}>
+              <B className="hf-primary" disabled={pending} onClick={() => save('save')}>
                 Сохранить
               </B>
             </>
@@ -695,6 +732,7 @@ function App({ api }) {
             events={events}
             issues={shift ? [] : issues}
             state={state}
+            task={task}
           />
           <div className="hf-zoom">
             <B onClick={() => pan(null)} title="Уместить этаж">
@@ -722,7 +760,11 @@ function App({ api }) {
         {inspect && (
           <aside className="medical-fields">
             {state ? (
-              <Monitor {...{ state, selected, select, role, changeRole, run, log, latency, doc }} />
+              <fieldset className="hf-command-group" disabled={pending}>
+                <Monitor
+                  {...{ state, selected, select, role, changeRole, run, log, latency, doc, task, selectTask }}
+                />
+              </fieldset>
             ) : (
               <>
                 <Inspector
@@ -741,8 +783,14 @@ function App({ api }) {
                 />
                 {!ghost && (
                   <div className="hf-extra">
-                    <B onClick={() => save('template')}>Сохранить как шаблон</B>
-                    {doc.state && <B onClick={() => read(false)}>Вернуться к смене №{doc.run}</B>}
+                    <B disabled={pending} onClick={() => save('template')}>
+                      Сохранить как шаблон
+                    </B>
+                    {doc.state && (
+                      <B disabled={pending} onClick={() => read(false)}>
+                        Вернуться к смене №{doc.run}
+                      </B>
+                    )}
                   </div>
                 )}
               </>
@@ -751,9 +799,11 @@ function App({ api }) {
         )}
       </div>
       {state ? (
-        <Controls
-          {...{ state, speed, rate, run, role, reset: () => save('start'), repeat: !!last.current }}
-        />
+        <fieldset className="hf-command-group" disabled={pending}>
+          <Controls
+            {...{ state, task, speed, rate, run, role, reset: () => save('start'), repeat: !!last.current }}
+          />
+        </fieldset>
       ) : (
         <footer className="hf-shelf">
           <div className="hf-library">

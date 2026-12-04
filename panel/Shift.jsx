@@ -21,9 +21,27 @@ const status = {
   uncertain: 'Зона уточняется',
   hidden: 'Вне смены',
 }
-export function Controls({ state: s, speed, rate, run, role, reset, repeat }) {
-  const tasks = Object.values(s.tasks),
-    t = tasks.find((t) => t.stage !== 'closed')
+export function journalRows(recent = []) {
+  return recent.map((e) => {
+    const label = {
+      step: '+' + e.seconds + ' с',
+      move: e.id + ' → ' + e.zone,
+      route: 'Маршрут ' + e.id,
+      bind: 'Выдача ' + e.id,
+      revoke: 'Отзыв ' + e.id,
+      sample: 'Сигнал ' + e.id,
+      close: 'Завершено вручную · ' + e.taskId,
+      meeting: 'Встреча · ' + e.zone,
+      duty: e.enabled ? 'Начало дежурства' : 'Конец дежурства',
+      'device.health': e.id + (e.online ? ' · в сети' : ' · отключён'),
+      'device.receipt': 'Доставка ' + e.taskId,
+      'device.button': e.taskId ? 'Принятие ' + e.taskId : 'Нажатие ' + e.id,
+      'rtls.zone': e.late ? 'Поздний пакет' : e.id + ' · ' + e.zone,
+    }
+    return [e.tick, label[e.type || e.action] || e.action]
+  })
+}
+export function Controls({ state: s, task: t, speed, rate, run, role, reset, repeat }) {
   const hubs = Object.keys(s.devices).filter((id) => s.devices[id].kind === 'Hub')
   const offline = hubs.every((id) => !s.devices[id].online)
   const zone = s.devices.Badge.truth
@@ -64,6 +82,11 @@ export function Controls({ state: s, speed, rate, run, role, reset, repeat }) {
         )}
       </div>
       <div className="hf-row">
+        {t && Object.values(s.tasks).filter((q) => q.stage !== 'closed').length > 1 && (
+          <strong>
+            {t.id} · {t.zone}
+          </strong>
+        )}
         {role === 'tester' && (
           <>
             <B
@@ -130,11 +153,23 @@ export function Controls({ state: s, speed, rate, run, role, reset, repeat }) {
     </footer>
   )
 }
-export function Monitor({ state: s, selected, select, role, changeRole, run, log, latency, doc }) {
+export function Monitor({
+  state: s,
+  selected,
+  select,
+  role,
+  changeRole,
+  run,
+  log,
+  latency,
+  doc,
+  task,
+  selectTask,
+}) {
   const [id, device] = useState('Badge'),
     d = s.devices[id]
   const room = s.plan.items.find((o) => o.id === selected && o.kind === 'room')
-  const tasks = Object.values(s.tasks).reverse()
+  const tasks = Object.values(s.tasks).sort((a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)))
   const [owner, bind] = useState('staff-02')
   const stamp = s.devices.Badge
   return (
@@ -165,11 +200,18 @@ export function Monitor({ state: s, selected, select, role, changeRole, run, log
       <h3>Вызовы · {tasks.filter((t) => t.stage !== 'closed').length}</h3>
       {!tasks.length && <p>Ожидание нажатия Band</p>}
       {tasks.map((t) => (
-        <section key={t.id} className={'hf-task ' + t.stage}>
-          <B onClick={() => select(s.plan.items.find((o) => o.code === t.zone)?.id)}>
+        <section key={t.id} data-task={t.id} className={'hf-task ' + t.stage}>
+          <B
+            aria-pressed={task?.id === t.id}
+            onClick={() => {
+              if (t.stage !== 'closed') selectTask(t.id)
+              select(s.plan.items.find((o) => o.code === t.zone)?.id)
+            }}
+          >
             {t.id} · {t.zone}　 Нажатий · {t.count}
           </B>
           <strong>{stages[t.stage]}</strong>
+          {tasks.length > 1 && <small>{t.episode}</small>}
           <small>{t.staff || 'Исполнитель не назначен'}</small>
           <small>
             {[
@@ -199,6 +241,11 @@ export function Monitor({ state: s, selected, select, role, changeRole, run, log
         <h3>
           <Radio size={16} /> Badge · {status[stamp.status]}
         </h3>
+        {task?.staff && (
+          <small>
+            {task.id} · {task.staff === stamp.owner ? 'Бейдж исполнителя' : 'Бейдж исполнителя не привязан'}
+          </small>
+        )}
         {stamp.zone && (
           <span>
             {stamp.current ? 'Зона' : 'Последняя зона'} · {stamp.zone} в {time(stamp.last)}

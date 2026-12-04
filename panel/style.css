@@ -533,3 +533,24 @@
     padding-block: 6px;
   }
 }
+
+.hf-task:has(button[aria-pressed='true']) {
+  border-color: var(--au-accent);
+  box-shadow: inset 3px 0 var(--au-accent);
+}
+.hf-task button[aria-pressed='true'] {
+  color: var(--au-accent);
+}
+.hf-journal div {
+  overflow-wrap: anywhere;
+}
+
+.hf .hf-command-group {
+  display: contents;
+}
+.hf[aria-busy='true'] .hf-command-group button {
+  cursor: progress;
+}
+.hf .hf-main > aside > .hf-command-group > * {
+  flex-shrink: 0;
+}
