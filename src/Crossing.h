@@ -44,8 +44,11 @@ inline J crossing(const J &info, const S &from, const S &to, const S &door) {
         check(distance >= 20, "У двери недостаточно места для прохода");
         return put(J::object(), "x", n(x + distance * dx), "y", n(y + distance * dy), "zone", str(code));
     };
-    return put(J::object(), "door", str(door), "level", n(gate.level), "start", point(from), "end",
-               point(to), "gate", put(J::object(), "x", n(x), "y", n(y)), "elapsed", n(0));
+    auto walk = put(J::object(), "door", str(door), "level", n(gate.level), "start", point(from), "end",
+                    point(to), "gate", put(J::object(), "x", n(x), "y", n(y)), "elapsed", n(0));
+    if (gate.building != "main")
+        walk.set("building", str(gate.building));
+    return walk;
 }
 
 inline void positionCrossing(J &device, int elapsed) {

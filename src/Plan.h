@@ -75,11 +75,13 @@ inline bool route(const J &a, const J &b, const J &door, const S &project) {
     return J::parse(reply.result)["route"].getBool("reachable");
 }
 
+inline S buildingOf(const J &o) { return o.has("building") ? label(o, "building") : "main"; }
 struct Box {
     int x, y, w, d, level;
+    S building;
     explicit Box(const J &o)
         : x(integer(o, "x", -50000, 50000)), y(integer(o, "y", -50000, 50000)), w(integer(o, "w", 0, 5000)),
-          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 31) : 1) {
+          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 31) : 1), building(buildingOf(o)) {
         // Keep the model pivot from the saved plan. Match panel/plan.js placementBox.
         const auto kind = o.getStr("kind");
         if (w && d && (kind == "desk" || kind == "reception")) {
@@ -91,21 +93,44 @@ struct Box {
             d = depth + d % 2;
         }
     }
-    bool contains(Box b) const { return level == b.level && b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.d <= y + d; }
+    bool contains(Box b) const { return building == b.building && level == b.level && b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.d <= y + d; }
     bool touches(Box b) const {
         return contains(b) && ((!b.w && (b.x == x || b.x == x + w)) || (!b.d && (b.y == y || b.y == y + d)));
     }
-    bool overlaps(Box b) const { return level == b.level && x < b.x + b.w && b.x < x + w && y < b.y + b.d && b.y < y + d; }
+    bool overlaps(Box b) const { return building == b.building && level == b.level && x < b.x + b.w && b.x < x + w && y < b.y + b.d && b.y < y + d; }
 };
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
     check(plan["items"].isArray() && plan["items"].size() <= 768, "Invalid floor");
+    std::set<S> buildings{"main"}, explicitBuildings;
+    if (plan.has("buildings")) {
+        check(plan["buildings"].isArray() && plan["buildings"].size() <= 16, "Invalid buildings");
+        for (auto &entry : plan["buildings"].items()) {
+            auto id = label(entry, "id");
+            label(entry, "name");
+            check(explicitBuildings.insert(id).second, "Repeated building");
+            buildings.insert(id);
+        }
+        check(buildings.size() <= 16, "Too many buildings");
+    }
+    std::map<S,S> departments;
+    if (plan.has("departments")) {
+        check(plan["departments"].isArray() && plan["departments"].size() <= 128, "Invalid departments");
+        for (auto &entry : plan["departments"].items()) {
+            auto id = label(entry, "id"), building = label(entry, "building");
+            label(entry, "name");
+            check(buildings.count(building) && departments.emplace(id, building).second, "Invalid department reference");
+        }
+    }
     if (plan.has("levels")) {
-        check(plan["levels"].isArray() && plan["levels"].size() <= 32, "Invalid levels");
-        std::set<int> levels;
-        for (auto &entry : plan["levels"].items())
-            check(levels.insert(integer(entry, "level", 0, 31)).second, "Repeated level");
+        check(plan["levels"].isArray() && plan["levels"].size() <= 512, "Invalid levels");
+        std::set<std::pair<S,int>> levels;
+        for (auto &entry : plan["levels"].items()) {
+            auto building = buildingOf(entry);
+            check(buildings.count(building), "Unknown building");
+            check(levels.emplace(building, integer(entry, "level", 0, 31)).second, "Repeated level");
+        }
     }
     std::set<S> ids;
     for (auto &p : plan["items"].items()) {
@@ -119,6 +144,15 @@ inline void shape(const J &plan) {
         auto k = label(p, "kind");
         check(kinds.count(k), "Unknown item");
         Box b(p);
+        check(buildings.count(b.building), "Unknown building");
+        if (p.has("departmentId")) {
+            auto department = departments.find(label(p, "departmentId"));
+            check(k == "room" && department != departments.end() && department->second == b.building, "Invalid room department");
+        }
+        if (p.has("passageId")) {
+            check(k == "room", "Passage requires a room");
+            label(p, "passageId");
+        }
         integer(p, "angle", 0, 3);
         bool line = k == "door" || k == "entrance" || k == "window" || k == "wall";
         check(line ? ((b.w == 0) != (b.d == 0)) : (b.w && b.d), "Invalid footprint");
@@ -221,7 +255,7 @@ struct Floor {
                 if (q == p)
                     break;
                 Box a(*q);
-                if (a.level != b.level) continue;
+                if (a.building != b.building || a.level != b.level) continue;
                 if ((b.w && a.w && a.y == b.y && a.x < b.x + b.w && b.x < a.x + a.w) ||
                     (b.d && a.d && a.x == b.x && a.y < b.y + b.d && b.y < a.y + a.d))
                     error(*p, "Проёмы пересекаются");
@@ -254,7 +288,7 @@ struct Floor {
         }
         // A named shaft has one landing per served level. Legacy unnamed pairs
         // retain their original ordering and link representation for replay.
-        std::map<std::pair<S, S>, std::vector<const J *>> landings;
+        std::map<S, std::map<std::pair<S, S>, std::vector<const J *>>> shafts;
         for (auto r : rooms) {
             if (!r->has("connector")) {
                 if (r->has("connectorId"))
@@ -263,8 +297,9 @@ struct Floor {
             }
             const auto kind = label(*r, "connector");
             const auto id = r->has("connectorId") ? label(*r, "connectorId") : S{};
-            landings[{kind, id}].push_back(r);
+            shafts[buildingOf(*r)][{kind, id}].push_back(r);
         }
+        for (auto &[building, landings] : shafts)
         for (auto &[key, ends] : landings) {
             const auto &[kind, id] = key;
             if ((kind != "lift" && kind != "stairs") || ends.size() < 2 ||
@@ -290,8 +325,24 @@ struct Floor {
                 auto link = put(J::object(), "from", (*ends[i - 1])["code"], "to", (*ends[i])["code"], "kind", str(kind));
                 if (!id.empty())
                     link.set("connectorId", str(id));
+                if (building != "main")
+                    link.set("building", str(building));
                 links.push(link);
             }
+        }
+        // Campus connections are explicit: one named endpoint in each of two
+        // different buildings. Coincident coordinates never imply a passage.
+        std::map<S, std::vector<const J *>> passages;
+        for (auto r : rooms)
+            if (r->has("passageId"))
+                passages[label(*r, "passageId")].push_back(r);
+        for (auto &[id, ends] : passages) {
+            if (ends.size() != 2 || buildingOf(*ends[0]) == buildingOf(*ends[1])) {
+                error(*ends.front(), "Проверьте переход между корпусами");
+                continue;
+            }
+            links.push(put(J::object(), "from", (*ends[0])["code"], "to", (*ends[1])["code"],
+                           "kind", str("passage"), "passageId", str(id)));
         }
         for (size_t step = 0; step < rooms.size(); ++step)
             for (auto &e : links.items()) {
