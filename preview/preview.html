@@ -1,0 +1,217 @@
+<style>
+:root{color-scheme:dark;font:13px system-ui;color:#d9e3f2;background:#111720}
+*{box-sizing:border-box}body{margin:0}button,select{font:inherit;color:inherit;background:#253246;border:1px solid #40516b;border-radius:6px;padding:7px 10px}button:disabled{opacity:.45}button:focus-visible,select:focus-visible,.viewport:focus-visible{outline:2px solid #5ccbbb;outline-offset:2px}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;border-bottom:1px solid #334155}header strong{font-size:15px;flex:1}header label{display:flex;align-items:center;gap:6px}select{max-width:100%}.note{color:#93a6bc;padding:8px 12px;margin:0;font-size:12px}
+.workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:10px;padding:10px}.panel{min-width:0;border:1px solid #344256;border-radius:8px;background:#1a2330;overflow:hidden}.bar{display:flex;align-items:center;gap:6px;padding:8px;flex-wrap:wrap}.bar b{flex:1}.viewport{position:relative;min-height:180px;aspect-ratio:4/3;background:#101721;touch-action:none;overflow:hidden}.viewport img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;pointer-events:none}.message{min-height:34px;padding:8px;color:#a8bed0;overflow-wrap:anywhere}.inspect{margin:0 10px 10px;padding:10px;border:1px solid #344256;border-radius:8px;background:#1a2330}.inspect h3{margin:0 0 8px;font-size:14px}.inspect dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0}.inspect dd{margin:0;overflow-wrap:anywhere}.inspect dt{color:#9aaec2}.foot{padding:0 12px 12px;color:#96abc1;font-size:12px}
+@media(max-width:680px){.workspace{grid-template-columns:minmax(0,1fr)}.viewport{min-height:180px}header strong{flex-basis:100%}}
+</style>
+<header><strong>Hospital SDK · H01</strong><label>Saved map <select id="maps" aria-label="Approved saved map"></select></label><button id="reload" type="button" disabled>Reload map</button></header>
+<p class="note">Development integration · read-only · fictional maps only. No live shift, construction or patient data.</p>
+<div class="workspace" id="workspace">
+  <section class="panel" data-view="plan">
+    <div class="bar"><b>Floor overview</b><button data-action="reset" type="button">Reset</button><button data-action="focus" type="button" disabled>Focus</button><button data-action="refresh" type="button">Refresh</button></div>
+    <div class="viewport" tabindex="0" aria-label="Floor overview camera"><img alt="Native floor overview" draggable="false" hidden></div>
+    <div class="message" role="status">Waiting for native renderer</div>
+  </section>
+  <section class="panel" data-view="detail">
+    <div class="bar"><b>Detail camera</b><button data-action="reset" type="button">Reset</button><button data-action="focus" type="button" disabled>Focus</button><button data-action="refresh" type="button">Refresh</button></div>
+    <div class="viewport" tabindex="0" aria-label="Detail camera"><img alt="Native detail view" draggable="false" hidden></div>
+    <div class="message" role="status">Waiting for native renderer</div>
+  </section>
+</div>
+<aside class="inspect"><h3>Local selection · read-only</h3><dl id="inspection"><dt>Object</dt><dd>None</dd></dl></aside>
+<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Wheel: zoom. No edits to the project.</div>
+<script>
+(() => {
+  'use strict';
+  const byId=id=>document.getElementById(id);
+  const grant=window.__aiversePreviewGrant;
+  const channel=window.__aiverseLinux ?? window.webkit?.messageHandlers?.aiverse ?? window.chrome?.webview;
+  const mapPicker=byId('maps'),reload=byId('reload'),inspector=byId('inspection');
+  let sequence=0, switching=false, disposed=false;
+  const pending=new Map(), pause=ms=>new Promise(r=>setTimeout(r,ms));
+  const fail=e=>e instanceof Error?e.message:String(e);
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  window.__aiverseReceive=reply=>{
+    const p=pending.get(reply.id);if(!p)return;
+    pending.delete(reply.id);clearTimeout(p.timer);
+    if(reply.error)p.reject(new Error(reply.error));else p.resolve(reply.result);
+  };
+  function call(action,params={}){
+    if(!channel)return Promise.reject(new Error('Native Studio preview bridge unavailable'));
+    return new Promise((resolve,reject)=>{
+      const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(new Error('Native preview timed out'));},40000);
+      pending.set(id,{resolve,reject,timer});
+      try{channel.postMessage({id,method:'studio.previewSession.'+action,params});}
+      catch(e){pending.delete(id);clearTimeout(timer);reject(e);}
+    });
+  }
+  function inspect(view,result){
+    inspector.replaceChildren();
+    const row=(name,value)=>{const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=String(value??'—');inspector.append(dt,dd);};
+    row('Camera',view);row('Object',result?.objectId||'None');
+    if(result?.entityId)row('Entity',result.entityId);
+    if(result?.inspector){
+      const i=result.inspector;row('Type',i.type);row('Asset',i.asset);row('Position X / Z',i.x+', '+i.z);row('Components',i.components?.join(', ')||'—');
+    }
+    if(result?.revision)row('Revision',result.revision);
+  }
+  const presets={
+    plan:{x:4,y:0,z:4,distance:16,yaw:0,pitch:89,ortho:true},
+    detail:{x:4,y:1,z:4,distance:10,yaw:35,pitch:45,ortho:false}
+  };
+  class View {
+    constructor(node){
+      this.node=node;this.kind=node.dataset.view;this.area=node.querySelector('.viewport');
+      this.img=this.area.querySelector('img');this.status=node.querySelector('.message');
+      this.focusButton=node.querySelector('[data-action=focus]');
+      this.camera={...presets[this.kind]};this.version=0;this.applied=-1;this.frame=null;this.selection=null;
+      this.session='';this.closed=true;this.running=false;this.dirty=false;this.drag=null;
+      this.serial=0;this.timer=0;this.pickBusy=false;
+      node.querySelector('[data-action=reset]').onclick=()=>this.change({...presets[this.kind]});
+      node.querySelector('[data-action=refresh]').onclick=()=>this.kick();
+      this.focusButton.onclick=()=>this.focus();
+      this.area.addEventListener('pointerdown',e=>this.down(e));
+      this.area.addEventListener('pointermove',e=>this.move(e));
+      this.area.addEventListener('pointerup',e=>this.up(e));
+      this.area.addEventListener('pointercancel',()=>{this.drag=null;});
+      this.area.addEventListener('lostpointercapture',()=>{this.drag=null;});
+      this.area.addEventListener('wheel',e=>{e.preventDefault();this.change({...this.camera,distance:clamp(this.camera.distance*Math.exp(clamp(e.deltaY*.0015,-2,2)),.1,1e6)});},{passive:false});
+      this.area.addEventListener('keydown',e=>{if(e.code==='KeyF'){e.preventDefault();this.focus();}});
+    }
+    text(s){this.status.textContent=s;}
+    async open(map){
+      this.closed=false;const epoch=++this.serial;this.applied=-1;this.frame=null;this.selection=null;this.focusButton.disabled=true;
+      this.img.hidden=true;this.img.removeAttribute('src');this.text('Opening '+map);
+      try{
+        const camera={...this.camera},version=this.version;
+        const r=await call('open',{map,camera});
+        if(this.closed||epoch!==this.serial){await call('close',{session:r.session}).catch(()=>{});return;}
+        this.session=r.session;this.applied=version;this.kick();
+      }catch(e){if(epoch===this.serial)this.text(fail(e));}
+    }
+    async close(){
+      this.closed=true;++this.serial;clearTimeout(this.timer);this.dirty=false;this.frame=null;this.selection=null;
+      this.focusButton.disabled=true;this.img.hidden=true;this.img.removeAttribute('src');
+      const id=this.session;this.session='';if(id)await call('close',{session:id}).catch(()=>{});
+    }
+    change(camera){
+      if(this.closed)return;
+      this.camera={...camera,x:clamp(camera.x,-1e6,1e6),y:clamp(camera.y,-1e6,1e6),z:clamp(camera.z,-1e6,1e6)};
+      this.version++;this.kick();
+    }
+    extent(){
+      const r=this.area.getBoundingClientRect(),w=Math.max(2,r.width),h=Math.max(2,r.height);
+      const moving=!!this.drag,side=moving?256:512,area=moving?192**2:384**2;
+      const scale=Math.min(1,side/Math.max(w,h),Math.sqrt(area/(w*h)));
+      return {width:Math.max(2,Math.floor(w*scale)),height:Math.max(2,Math.floor(h*scale))};
+    }
+    kick(){
+      if(this.closed||!this.session)return;
+      this.dirty=true;if(this.running||this.pickBusy)return;
+      clearTimeout(this.timer);this.timer=setTimeout(()=>void this.render(),30);
+    }
+    async render(){
+      if(this.closed||!this.session||this.running||this.pickBusy)return;
+      this.running=true;this.dirty=false;const id=this.session,epoch=this.serial;
+      const alive=()=>!this.closed&&this.serial===epoch&&this.session===id;
+      try{
+        const version=this.version;
+        if(this.applied!==version){
+          await call('update',{session:id,camera:{...this.camera}});
+          if(!alive())return;this.applied=version;
+        }
+        const extent=this.extent(),deadline=performance.now()+40000;
+        let ticket='';
+        this.frame=null; // resident geometry may be reused at the next submission
+        while(alive()&&performance.now()<deadline&&!ticket){
+          const r=await call('submit',{session:id,...extent});
+          if(r.accepted)ticket=r.ticket;else await pause(100);
+        }
+        if(!alive())return;if(!ticket)throw new Error('Frame not admitted');
+        while(alive()&&performance.now()<deadline){
+          const frame=await call('poll',{session:id});
+          if(!alive())return;
+          if(frame.ready){
+            if(frame.error||frame.ticket!==ticket||!frame.url?.startsWith('data:image/png;base64,')||
+               frame.width!==extent.width||frame.height!==extent.height)
+              throw new Error(frame.error||'Unexpected native frame');
+            this.img.src=frame.url;this.img.hidden=false;
+            this.frame={...frame,version};
+            if(this.selection?.objectId!==frame.selection){this.selection=null;this.focusButton.disabled=true;}
+            this.text('Native frame '+frame.ticket+' · '+frame.width+' × '+frame.height);
+            return;
+          }
+          if(!frame.pending)throw new Error('Frame retired; refresh to retry');
+          await pause(80);
+        }
+        if(alive())throw new Error('Frame did not complete');
+      }catch(e){if(alive())this.text(fail(e));}
+      finally{
+        this.running=false;
+        if(!this.closed&&this.dirty)this.kick();
+      }
+    }
+    down(e){
+      if(e.button!==0||this.closed)return;
+      this.area.focus({preventScroll:true});this.area.setPointerCapture(e.pointerId);
+      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+    }
+    move(e){
+      const d=this.drag;if(!d||d.id!==e.pointerId)return;
+      const dx=e.clientX-d.x,dy=e.clientY-d.y;
+      d.x=e.clientX;d.y=e.clientY;d.travel+=Math.hypot(dx,dy);if(d.travel<4)return;
+      const c=this.camera;
+      if(this.kind==='plan'){
+        const speed=2*c.distance*Math.tan(.75/2)/Math.max(2,this.area.clientHeight);
+        this.change({...c,x:c.x-dx*speed,z:c.z-dy*speed});
+      }else this.change({...c,yaw:((c.yaw-dx*.35)%360+360)%360,pitch:clamp(c.pitch-dy*.35,-89,89)});
+    }
+    up(e){
+      const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;
+      if(d.travel<4)void this.pick(e.clientX,e.clientY);else this.kick();
+    }
+    async pick(x,y){
+      if(!grant?.picking){this.text('Picking not granted');return;}
+      const frame=this.frame,id=this.session,epoch=this.serial;
+      if(this.running||this.pickBusy||!frame||frame.version!==this.version)return;
+      const rect=this.area.getBoundingClientRect(),scale=Math.min(rect.width/frame.width,rect.height/frame.height);
+      const w=frame.width*scale,h=frame.height*scale,u=(x-rect.left-(rect.width-w)/2)/w,v=(y-rect.top-(rect.height-h)/2)/h;
+      if(u<0||u>=1||v<0||v>=1)return;
+      this.pickBusy=true;
+      try{
+        const result=await call('pick',{session:id,ticket:frame.ticket,generation:frame.generation,u,v});
+        if(this.closed||epoch!==this.serial||this.version!==frame.version)return;
+        if(!result.available){this.text('Frame no longer resident; refreshing');this.frame=null;this.dirty=true;return;}
+        this.selection=result.hit?result:null;this.focusButton.disabled=!result.focus;
+        inspect(this.kind,result);this.frame=null;this.dirty=true;
+      }catch(e){if(epoch===this.serial)this.text(fail(e));}
+      finally{this.pickBusy=false;if(!this.closed&&this.dirty)this.kick();}
+    }
+    focus(){
+      const b=this.selection?.focus;if(!b)return;
+      const aspect=Math.min(1,this.area.clientWidth/Math.max(2,this.area.clientHeight));
+      this.change({...this.camera,x:b.x,y:b.y,z:b.z,distance:clamp(b.radius*1.25/Math.sin(Math.atan(Math.tan(.75/2)*aspect)),.1,1e6)});
+    }
+  }
+  const views=Array.from(document.querySelectorAll('[data-view]'),node=>new View(node));
+  async function switchMap(){
+    if(switching||disposed||!mapPicker.value)return;
+    switching=true;mapPicker.disabled=true;reload.disabled=true;
+    try{
+      await Promise.all(views.map(v=>v.close()));
+      inspect('—',null);
+      if(!disposed)await Promise.all(views.map(v=>v.open(mapPicker.value)));
+    }finally{switching=false;mapPicker.disabled=disposed;reload.disabled=disposed;}
+  }
+  if(!channel||!Array.isArray(grant?.maps)||!grant.maps.length){
+    views.forEach(v=>v.text('Requires an approved native Studio package grant'));return;
+  }
+  for(const name of grant.maps){const option=document.createElement('option');option.value=name;option.textContent=name;mapPicker.append(option);}
+  mapPicker.onchange=switchMap;reload.onclick=switchMap;
+  const observer=new ResizeObserver(()=>views.forEach(v=>v.kick()));
+  views.forEach(v=>observer.observe(v.area));
+  window.addEventListener('pagehide',()=>{disposed=true;observer.disconnect();views.forEach(v=>void v.close());});
+  void switchMap();
+})();
+</script>

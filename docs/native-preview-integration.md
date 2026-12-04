@@ -1,0 +1,29 @@
+# Hospital SDK native preview — development integration
+
+This is a read-only H01 Foundation integration slice. It is not a Hospital SDK release, medical workflow implementation, or acceptance of the approved construction design.
+
+- The two panels use the real AIVERSE private renderer through the installed-preview contract. Floor overview is orthographic; detail is an independent perspective camera. Both use the same explicitly approved saved map. Map changes close both sessions and open new ones. Mouse pan/orbit, wheel zoom, frame-bound picking, focus and read-only inspector are presentation only.
+- The native host owns project data and authorization. The panel cannot create or edit authored objects, run a shift, change map history, or use Medical native operations. No fictional data is automatically fabricated and no real patient/facility data should be used.
+- Candidate host implementation: AIVERSE feature/studio-preview-sessions at ac9c8c72832f5f6cf1fadd6e10e91f03cedd1372. This is a development reference, NOT an engine compatibility pin. Medical dependency remains 1.5.3 baseline in dependencies.json. Actual Medical runtime/dependency resolution is not connected to this preview-only artifact.
+
+## Stage a development artifact
+
+Run from the Hospital repository root:
+
+```sh
+python3 tools/stage_preview.py --output "$PREVIEW_STAGING"
+python3 tests/test_preview_package.py
+```
+
+The staging tool writes hospital-sdk/plugin.json and the exact hashed preview.html body, refuses an existing directory, and does not install or update any package. The artifact is intentionally preview-only and not a complete manager/release package.
+
+For a **separate disposable development profile** only, launch a compatible native Studio build with AIVERSE_STUDIO_PLUGIN_HOME set to the absolute staging directory. Open a project containing a synthetic saved map. In Extensions → Installed SDK preview, enter hospital-sdk, enter the saved map path (maps/...json), optionally approve picking, then confirm the native permission dialog. No real patient or facility data. The fixed default cameras are illustrative for an origin-near demo; pan/zoom as needed. Native host must be compiled and tested first.
+
+## Acceptance
+
+1. Confirm denial leaves no window or preview sessions.
+2. Approve a synthetic map, obtain both real native images, verify cameras are independently controlled and main Scene/history remain unchanged.
+3. Pick an object with permission granted; repeat with permission denied. Close/reopen, change project, and inspect retirement. No stale tickets or cross-panel images.
+4. Repeat on supported desktop hosts with actual GPU captures and inspect narrow layout. No screenshot is included until captured from the running native renderer.
+
+Actual native build, GPU acceptance, JS/WebView interaction, dependency manager integration and Hospital Foundation acceptance have not been performed. The staged artifact does not satisfy the dependency contract for a release. Do not update engine.lock, publish a catalog download, or merge to main on this evidence.
