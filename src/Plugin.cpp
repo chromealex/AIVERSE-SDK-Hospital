@@ -41,7 +41,13 @@ struct Db {
         auto text = sqlite3_column_text(p, 0);
         return text ? reinterpret_cast<const char *>(text) : "";
     }
-    void open() {
+    void open(bool reading) {
+        // Readers of an initialized store need a consistent snapshot, not a
+        // reserved writer lock. First use still runs the schema transaction.
+        if (reading && query("PRAGMA user_version") == "1") {
+            query("BEGIN");
+            return;
+        }
         query("BEGIN IMMEDIATE");
         query("CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,data TEXT NOT NULL)");
         query("CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY,state TEXT NOT NULL,seq INTEGER NOT "
@@ -79,9 +85,18 @@ J execute(const S &project, const J &args) {
         return put(J::object(), "issues", floor.issues, "links", floor.links);
     }
     Db db(project);
-    db.open();
+    db.open(reading);
     auto result = J::object();
     S run = db.query("SELECT max(id) FROM runs");
+    if (op == "read" && args.has("since")) {
+        const int expected = integer(args, "run", 1, 10000000);
+        const int since = integer(args, "since", 0, 10000000);
+        if (run == std::to_string(expected) &&
+            db.query("SELECT seq FROM runs WHERE id=?", {run}) == std::to_string(since)) {
+            db.query("COMMIT");
+            return put(J::object(), "unchanged", flag(true), "run", n(expected), "seq", n(since));
+        }
+    }
     auto draft = db.query("SELECT data FROM documents WHERE id='draft'");
     int revision = draft.empty() ? 0 : int(J::parse(draft).getInt("revision"));
     if (op == "save" || op == "start" || op == "template") {
@@ -215,7 +230,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay or template.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay or template.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

@@ -708,3 +708,9 @@
   background: #7042b8;
   border: 2px solid white;
 }
+
+.hf-offline {
+  color: #ffbe92;
+  font-weight: 600;
+  white-space: normal;
+}

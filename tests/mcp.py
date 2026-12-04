@@ -41,6 +41,11 @@ with tempfile.TemporaryDirectory() as path:
     assert 'walk' not in states[2]['state']['devices']['Badge']
     assert states[3]['state']==states[1]['state']
     print('MCP door walk at 5 s, coordinator view and replay passed')
+    _,changes=run(current,project,[(op,dict(action='read',role='coordinator',run=1,since=2)),
+                                   (op,dict(action='read',role='coordinator',run=1,since=1))])
+    assert changes[0]==dict(unchanged=True,run=1,seq=2)
+    assert changes[1]==states[2]
+    print('MCP conditional polling and full refresh passed')
     def manage(action):
         return subprocess.run([sys.executable,engine/'tools/medical-sdk/manager.py','--json',action],
             capture_output=True,text=True,env={**os.environ,'AIVERSE_STUDIO_PLUGIN_HOME':str(current)})

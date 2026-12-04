@@ -293,6 +293,50 @@ async function exercise() {
   await delay(800)
   await wait(idle, 'Initial project read')
   const phase = await (await fetch('/phase')).text()
+  const paired = async (name) => {
+    for (let i = 0; i < 180; i++) {
+      if ((await (await fetch('/pair/' + name, { cache: 'no-store' })).text()) === 'yes') return
+      await delay(200)
+    }
+    throw Error('Missing peer frame ' + name)
+  }
+  const ticket = () => document.querySelector('[data-task="T1"]')?.innerText || ''
+  const coordinatorOnly = () => {
+    if (
+      document.querySelector('select[aria-label="Режим"]')?.value !== 'coordinator' ||
+      find('Шаг') ||
+      find('Вызов') ||
+      document.querySelector('.hf-journal,.hf-walk,[data-walk]')
+    )
+      throw Error('Coordinator role isolation')
+  }
+  if (phase === 'pair-coordinator') {
+    await click('Войти координатором')
+    await wait(() => find('Инспектор') && document.querySelector('.hf-controls'), 'Join live run')
+    coordinatorOnly()
+    await frame('desk-ready')
+    await wait(
+      () =>
+        ticket().includes('staff-01') &&
+        document.querySelector('.hf-signal')?.innerText.includes('Зона уточняется'),
+      'Live acceptance',
+    )
+    coordinatorOnly()
+    await frame('desk-accepted')
+    await click('Встреча в коридоре')
+    await wait(() => ticket().includes('На месте') && find('Завершить'), 'Live arrival')
+    await frame('desk-arrived')
+    await click('Завершить')
+    await wait(() => ticket().includes('Завершён вручную'), 'Local close')
+    await frame('desk-closed')
+    await wait(
+      () => document.querySelector('.hf aside h2')?.textContent.includes('№2') && !ticket(),
+      'Follow new run',
+    )
+    coordinatorOnly()
+    await frame('desk-new')
+    return
+  }
   if (phase === 'scratch' || phase === 'reopen') return scratchWard(phase === 'reopen')
   if (location.search.includes('restore') || phase === 'restore') {
     const resume = [...document.querySelectorAll('button')].find((b) =>
@@ -365,6 +409,45 @@ async function exercise() {
     if (!button) throw Error(title)
     button.click()
     await delay(380)
+  }
+  if (phase === 'pair-tester') {
+    await choose('Палата 204')
+    await click('Смена')
+    await wait(() => find('Вызов'), 'Start paired run')
+    await frame('operator-ready')
+    await paired('desk-ready')
+    await frame('video-start')
+    await click('Вызов')
+    await click('Доставить')
+    await click('Принять с Badge')
+    const details = document.querySelector('.hf aside details')
+    details.open = true
+    await click('Туда и обратно · R204')
+    details.open = false
+    document.querySelector('.hf aside').scrollTop = 0
+    await click('+5 с')
+    await wait(() => document.querySelector('[data-walk]')?.dataset.elapsed === '5', 'Operator position')
+    await frame('operator-accepted')
+    await wait(
+      () =>
+        ticket().includes('Встреча · C1') &&
+        document.querySelector('.hf-journal')?.innerText.includes('Встреча · C1'),
+      'Meeting from coordinator',
+    )
+    await frame('operator-meeting')
+    await click('+5 с')
+    await wait(
+      () =>
+        ticket().includes('Завершён вручную') &&
+        document.querySelector('.hf-journal')?.innerText.includes('Завершено вручную · T1'),
+      'Remote close',
+    )
+    await frame('operator-closed')
+    await frame('video-end')
+    await paired('desk-closed')
+    await click('Сброс')
+    await paired('desk-new')
+    return
   }
   if (phase === 'glazing') {
     await choose('Мини-отделение')

@@ -1,5 +1,9 @@
 # H01 · Foundation · owner review
 
+[H01.6 · Два окна Studio и одна локальная смена](screenshots/h01/pair/README.md)
+
+[H01 · тени от цветов и стойки в Studio и плеере](screenshots/h01/soft/README.md)
+
 [Прозрачные двери и затенение · проверка в Studio и плеере](screenshots/h01/glass/README.md)
 
 [Проход через дверь · испытатель и координатор в Studio](screenshots/h01/walk/README.md)

@@ -383,6 +383,7 @@ function App({ api }) {
     [inspect, display] = useState(true),
     [speed, rate] = useState(0),
     [pending, setPending] = useState(false),
+    [offline, lost] = useState(false),
     [role, as] = useState('tester'),
     [log, setLog] = useState([]),
     [chosenTask, selectTask] = useState(''),
@@ -395,6 +396,7 @@ function App({ api }) {
     angle = useRef(0),
     busy = useRef(false),
     live = useRef({}),
+    draftRevision = useRef(0),
     timer = useRef(),
     last = useRef(),
     board = useRef()
@@ -427,15 +429,22 @@ function App({ api }) {
     live.current = d
     setDoc(d)
   }
-  async function read(initial = false) {
+  async function read(initial = false, reader = role) {
     if (busy.current) return
     busy.current = true
     setPending(true)
     try {
-      const d = await request({ action: 'read', role })
+      const d = await request({ action: 'read', role: reader })
       update(d)
-      if (initial && d.draft) choose(d.draft.plan)
+      if (initial && d.draft) {
+        draftRevision.current = d.draft.revision
+        choose(d.draft.plan)
+      }
+      if (!initial && !d.state) flash('Сначала запустите смену в окне испытателя')
       if (!initial && d.state) {
+        as(reader)
+        lost(false)
+        if (reader !== role) last.current = null
         setLog(journalRows(d.recent))
         if (doc.run !== d.run) {
           selectTask('')
@@ -459,9 +468,50 @@ function App({ api }) {
     }
   }
   useEffect(() => {
-    read(true)
+    read(true, 'coordinator')
     return () => clearTimeout(timer.current)
   }, [])
+  useEffect(() => {
+    if (!shift) return
+    let active = true
+    let timer
+    async function follow() {
+      const base = live.current
+      const valid = () => active && !busy.current && live.current === base
+      try {
+        if (!valid()) return
+        const reply = await api({ action: 'read', role, run: base.run, since: base.seq })
+        if (!valid()) return
+        if (!reply.unchanged && !reply.state) throw Error('Нет смены')
+        lost(false)
+        if (reply.unchanged) return
+        if (reply.run !== base.run) {
+          // Do not advance a replacement run on the previous clock.
+          rate(0)
+          selectTask('')
+          select('')
+          setLevel(1)
+          pan(null)
+          last.current = null
+          flash('Открыта новая смена №' + reply.run)
+        }
+        update(reply)
+        setLog(journalRows(reply.recent))
+      } catch {
+        if (valid()) {
+          lost(true)
+          rate(0)
+        }
+      } finally {
+        if (active) timer = setTimeout(follow, 600)
+      }
+    }
+    timer = setTimeout(follow, 600)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [shift, role, api])
   useLayoutEffect(() => {
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
@@ -513,6 +563,7 @@ function App({ api }) {
     pan(null)
   }
   function choose(p) {
+    if (p === doc.draft?.plan) draftRevision.current = doc.draft.revision
     setLevel(1)
     setPlan(p)
     mode(false)
@@ -764,9 +815,11 @@ function App({ api }) {
           return
         }
       }
-      const next = await request({ action, role, plan, revision: doc.draft?.revision || 0 })
+      const next = await request({ action, role, plan, revision: draftRevision.current })
       update(next)
+      if (action !== 'template') draftRevision.current = next.draft.revision
       if (action === 'start') {
+        lost(false)
         pan(cam)
         mode(true)
         rate(0)
@@ -784,7 +837,7 @@ function App({ api }) {
     }
   }
   async function run(actions) {
-    if (busy.current) return
+    if (busy.current || offline || live.current.run !== doc.run) return
     busy.current = true
     setPending(true)
     try {
@@ -838,7 +891,7 @@ function App({ api }) {
     if (!shift || !speed) return
     const t = setInterval(() => run({ action: 'step', seconds: speed, note: 'Ход смены' }), 1000)
     return () => clearInterval(t)
-  }, [speed, shift, role])
+  }, [speed, shift, role, doc.run, offline])
   async function changeRole(r) {
     if (busy.current) return
     busy.current = true
@@ -848,6 +901,7 @@ function App({ api }) {
       const next = await request({ action: 'read', role: r })
       update(next)
       as(r)
+      lost(false)
       last.current = null
       setLog(journalRows(next.recent))
     } catch (e) {
@@ -921,7 +975,9 @@ function App({ api }) {
               </B>
             </>
           ) : (
-            <span className="hf-online">● Автономно</span>
+            <span role="status" className={offline ? 'hf-offline' : 'hf-online'}>
+              {offline ? 'Нет связи · данные устарели' : '● Автономно'}
+            </span>
           )}
           <B aria-label="Инспектор" aria-expanded={inspect} onClick={() => display(!inspect)}>
             <PanelRight />
@@ -1000,7 +1056,7 @@ function App({ api }) {
         {inspect && (
           <aside className="medical-fields">
             {state ? (
-              <fieldset className="hf-command-group" disabled={pending}>
+              <fieldset className="hf-command-group" disabled={pending || offline}>
                 <Monitor
                   {...{
                     state,
@@ -1039,6 +1095,9 @@ function App({ api }) {
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>
+                    <B disabled={pending} onClick={() => read(false, 'coordinator')}>
+                      Войти координатором
+                    </B>
                     {doc.state && (
                       <B disabled={pending} onClick={() => read(false)}>
                         Вернуться к смене №{doc.run}
@@ -1052,7 +1111,7 @@ function App({ api }) {
         )}
       </div>
       {state ? (
-        <fieldset className="hf-command-group" disabled={pending}>
+        <fieldset className="hf-command-group" disabled={pending || offline}>
           <Controls
             {...{ state, task, speed, rate, run, role, reset: () => save('start'), repeat: !!last.current }}
           />
