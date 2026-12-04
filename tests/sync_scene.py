@@ -10,6 +10,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 import sync_scene
+from scene_ids import entity_id
 
 class SyncSceneTest(unittest.TestCase):
     def setUp(self):
@@ -47,11 +48,13 @@ class SyncSceneTest(unittest.TestCase):
             key=f'part{i:03}'
             pos=[o['x']/100,o['y']/100]
             asset='content/a.glb'
-            rows.append(dict(planId=o['id'],part=o['kind'],entityIndex=i,type=key,asset=asset,pos=pos))
-            entities.append(dict(type=key,pos=pos,components=dict(StaticModel=dict(asset=asset))))
+            part='floor' if o['kind']=='room' else o['kind']
+            native_id=entity_id(o['id'],part)
+            rows.append(dict(planId=o['id'],part=part,entityId=native_id,entityIndex=i,type=key,asset=asset,pos=pos))
+            entities.append(dict(id=native_id,type=key,pos=pos,components=dict(StaticModel=dict(asset=asset))))
             types[key]=dict(view=dict(model=asset))
         def write(p,v): (project/p).write_text(json.dumps(v))
-        write('hospital-scene-bindings.json',dict(schema=1,map='maps/floor.json',entities=rows))
+        write('hospital-scene-bindings.json',dict(schema=2,map='maps/floor.json',entities=rows))
         write('game.json',dict(maps=[dict(file='maps/floor.json')]))
         write('rules.json',dict(types=types))
         write('maps/floor.json',dict(entities=entities))
@@ -70,6 +73,22 @@ class SyncSceneTest(unittest.TestCase):
         self.assertTrue(path.is_dir())
         self.assertEqual(sync_scene.sync(self.project,revision=1,runner=self.fake_export)[0],a)
         self.assertEqual(self.calls,2)
+
+    def test_stable_ids_and_checksum_tamper(self):
+        _,a,_=sync_scene.sync(self.project,runner=self.fake_export)
+        changed=json.loads(json.dumps(self.plan))
+        bed=next(o for o in changed['items'] if o['kind']=='bed')
+        bed['code']='RENAMED'
+        changed['items'].reverse()
+        self.save(2,changed)
+        _,b,_=sync_scene.sync(self.project,runner=self.fake_export)
+        def ids(folder):
+            rows=json.loads((folder/'Foundation/hospital-scene-bindings.json').read_text())['entities']
+            return {r['planId']:r['entityId'] for r in rows}
+        self.assertEqual(ids(a),ids(b))
+        self.assertEqual(ids(b)[bed['id']],entity_id(bed['id'],'bed'))
+        (b/'Foundation/content/a.glb').write_bytes(b'glTFtampered')
+        with self.assertRaises(ValueError): sync_scene.sync(self.project,runner=self.fake_export)
 
     def test_failure_does_not_publish(self):
         def fail(*a,**kw): raise RuntimeError('failed renderer')

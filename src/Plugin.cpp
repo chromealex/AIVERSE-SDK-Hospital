@@ -1,5 +1,6 @@
 #include "Shift.h"
 #include "Occupancy.h"
+#include "engine/pack/Sha256.h"
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -259,6 +260,37 @@ J layoutOperation(Db &db,const S &project,const S &op,const J &args,const J &dra
     return put(J::object(),"publishedRevision",n(current),"currentRevision",n(current));
 }
 // Only inspect the fixed revision cache, never a caller-provided path.
+S readSceneFile(const fs::path &path,size_t limit) {
+    check(!fs::is_symlink(path)&&fs::is_regular_file(path)&&fs::file_size(path)<=limit,"Invalid scene file");
+    std::ifstream in(path,std::ios::binary);
+    check(bool(in),"Cannot read scene file");
+    return S((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+}
+fs::path sceneFile(const fs::path &dir,const S &name) {
+    const fs::path relative(name);
+    check(!relative.empty()&&!relative.is_absolute()&&name.find_first_of("\\:\0")==S::npos,"Invalid scene file path");
+    auto path=dir;
+    for(const auto &part:relative) {
+        check(part!=".."&&part!="."&&!part.empty(),"Invalid scene file path");
+        path/=part;
+        check(!fs::is_symlink(path),"Invalid scene file path");
+    }
+    check(fs::is_regular_file(path),"Missing scene file");
+    return path;
+}
+S sceneFileHash(const fs::path &file) {
+    aiverse::pack::Sha256 sha;
+    std::ifstream in(file,std::ios::binary);
+    check(bool(in),"Cannot read scene file");
+    std::array<char,65536> bytes;
+    while(in) {
+        in.read(bytes.data(),bytes.size());
+        sha.update(bytes.data(),size_t(in.gcount()));
+    }
+    check(in.eof()&&!in.bad(),"Cannot read scene file");
+    auto digest=sha.finish();
+    return aiverse::pack::toHex(digest.data(),digest.size());
+}
 J sceneStatus(const S &project, const J &args, const J &draft) {
     const auto building=label(args,"building");
     const int level=integer(args,"level",0,31);
@@ -274,26 +306,46 @@ J sceneStatus(const S &project, const J &args, const J &draft) {
         encoded+="0123456789abcdef"[c&15];
     }
     const fs::path root=fs::path(project);
-    const fs::path relative=fs::path(".hospital-demo")/"scene-cache"/("r"+std::to_string(revision))/encoded/("f"+std::to_string(level));
+    const fs::path relative=fs::path(".hospital-demo")/"scene-cache"/"v2"/("r"+std::to_string(revision))/encoded/("f"+std::to_string(level));
     auto dir=root;
     for(const auto &part:relative) {
         dir/=part;
         if(fs::is_symlink(dir)||!fs::is_directory(dir)) return result;
     }
     const auto file=dir/"ready.json", native=dir/"Foundation";
-    if(fs::is_symlink(file)||!fs::is_regular_file(file)||fs::file_size(file)>4096||
-       fs::is_symlink(native)||!fs::is_directory(native)) return result;
-    for(auto name:{"Foundation.aiverse","hospital-scene-bindings.json"})
-        if(fs::is_symlink(native/name)||!fs::is_regular_file(native/name)) return result;
-    std::ifstream in(file,std::ios::binary);
-    S bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
     try {
-        auto marker=J::parse(bytes);
-        if(marker.getInt("schema")!=1||marker.getInt("exporterVersion")!=1||
+        check(!fs::is_symlink(native)&&fs::is_directory(native),"Invalid native project");
+        auto marker=J::parse(readSceneFile(file,1024*1024));
+        if(marker.getInt("schema")!=2||marker.getInt("exporterVersion")!=2||
            marker.getInt("revision")!=revision||marker.getStr("building")!=building||
            marker.getInt("level")!=level||marker.getInt("entities")<=0||
            marker.getStr("projectFile")!="Foundation/Foundation.aiverse") return result;
+        auto source=J::parse(readSceneFile(sceneFile(dir,"Foundation/hospital-source-floor.json"),512*1024));
+        auto expected=J::array();
+        for(auto &o:draft["plan"]["items"].items())
+            if(buildingOf(o)==building && Box(o).level==level) expected.push(o);
+        check(canonical(source).dump(-1)==canonical(expected).dump(-1),"Scene source differs");
+        const auto &files=marker["files"];
+        check(files.isObject()&&files.size()>=6&&files.size()<=8192,"Invalid scene file list");
+        for(auto name:{"Foundation/Foundation.aiverse","Foundation/hospital-source-floor.json",
+                       "Foundation/hospital-scene-bindings.json","Foundation/game.json",
+                       "Foundation/rules.json","Foundation/maps/floor.json"})
+            check(files.has(name),"Missing scene manifest entry");
+        const bool verify=args.getBool("verify");
+        for(auto &[name,hash]:files.members()) {
+            check(name.rfind("Foundation/",0)==0&&hash.isString()&&hash.str().size()==64,"Invalid scene manifest entry");
+            auto path=sceneFile(dir,name);
+            if(verify) check(sceneFileHash(path)==hash.str(),"Scene checksum mismatch");
+        }
+        auto bindings=J::parse(readSceneFile(sceneFile(dir,"Foundation/hospital-scene-bindings.json"),4*1024*1024));
+        check(bindings.getInt("schema")==2&&int64_t(bindings["entities"].size())==marker.getInt("entities"),"Invalid scene bindings");
+        const auto selected=args.getStr("id");
+        auto ids=J::array();
+        for(auto &row:bindings["entities"].items())
+            if(!selected.empty()&&row.getStr("planId")==selected) ids.push(row["entityId"]);
         result.set("ready",flag(true));
+        result.set("integrityChecked",flag(verify));
+        result.set("selectedEntityIds",ids);
         result.set("entities",marker["entities"]);
         result.set("projectFile",str((relative/"Foundation/Foundation.aiverse").generic_string()));
     } catch(const std::exception &) {}
@@ -482,7 +534,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

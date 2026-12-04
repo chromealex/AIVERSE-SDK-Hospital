@@ -24,7 +24,7 @@ if not opt.panel_only:
     flags = ['-std=c++20', '-fPIC', '-shared', '-O2', '-fvisibility=hidden', '-I', engine,
              *[f'-ffile-prefix-map={folder}=.' for folder in (root, engine, out, Path.home())]]
     subprocess.run([os.environ.get('CXX', 'c++'), *flags, root / 'src/Plugin.cpp',
-                    engine / 'engine/data/Json.cpp', engine / 'engine/core/Fixed.cpp',
+                    engine / 'engine/data/Json.cpp', engine / 'engine/core/Fixed.cpp', engine / 'engine/pack/Sha256.cpp',
                     '-lsqlite3', '-o', module], check=True)
     if sys.platform == 'darwin':
         subprocess.run(['strip', '-x', module], check=True)
