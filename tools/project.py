@@ -6,6 +6,7 @@ import struct
 import sys
 from copy import deepcopy
 from finish import apply_contact, apply_floor
+from scene_ids import entity_id
 
 
 def write(path, data):
@@ -146,6 +147,7 @@ def publish(path, folder, items=(), *, bindings=None):
     oz=round(32-(min(p[2] for p in models)+max(p[2] for p in models))/2,3)
     types,entities,lights,volumes={ },[],[],[]
     linked=[]
+    entity_ids=set()
     floors=[i for i,(name,*_) in enumerate(models) if name.endswith('.Floor')]
     if len(floors)<2: raise ValueError('The playable floor needs at least two rooms')
     if bindings is not None and set(bindings)!={name for name,*_ in models}:
@@ -161,7 +163,12 @@ def publish(path, folder, items=(), *, bindings=None):
         types[key]=dict(name=name,view=dict(model=asset,scale=1,forward='-z',center=False,fit=False,team='none'),sight=24)
         entities.append(dict(type=key,owner=1 if i==floors[0] else 2 if i==floors[1] else 0,pos=[x,z],components=dict(Transform=dict(y=0,scale=1),StaticModel=dict(asset=asset))))
         if bindings is not None:
-            linked.append(dict(**bindings[name],entityIndex=i,type=key,name=name,asset=asset,pos=[x,z]))
+            binding=bindings[name]
+            native_id=entity_id(binding['planId'],binding['part'])
+            if native_id in entity_ids: raise ValueError('Duplicate stable native entity ID')
+            entity_ids.add(native_id)
+            entities[-1]['id']=native_id
+            linked.append(dict(**binding,entityId=native_id,entityIndex=i,type=key,name=name,asset=asset,pos=[x,z]))
         if name in windows or (not items and name.startswith('WINDOW-')):
             turn=windows.get(name,{}).get('angle',0)
             dx,dz=[(0,1),(-1,0),(0,-1),(1,0)][turn]
@@ -197,7 +204,7 @@ def publish(path, folder, items=(), *, bindings=None):
     write(folder/'maps/floor.json',dict(name='Foundation',size=[64,64],players=[dict(name='Demo',team=1),dict(name='Staff',team=2)],terrain=dict(rows=['.'*64]*64),entities=entities,lights=lights,
         lighting=dict(time=.5, sunDir=[.65, 1, -.22])))
     if bindings is not None:
-        write(folder/'hospital-scene-bindings.json',dict(schema=1,origin=[ox,oz],units='metres',map='maps/floor.json',entities=linked))
+        write(folder/'hospital-scene-bindings.json',dict(schema=2,origin=[ox,oz],units='metres',map='maps/floor.json',entities=linked))
 
 
 if __name__=='__main__':

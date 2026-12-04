@@ -1366,7 +1366,7 @@ function App({ api }) {
         {inspect && (
           <aside className="medical-fields">
             {!shift&&<NativeScene api={api} role={role} building={building} level={level} plan={plan}
-              saved={draftBase.current} revision={draftRevision.current}/>}
+              saved={draftBase.current} revision={draftRevision.current} selected={selected}/>}
             <OccupancyPanel data={occupancy} selected={selected} plan={whole} disabled={pending||offline||role==='observer'} change={changeBedStatus} refresh={refreshOccupancy}/>
             {state ? (
               <fieldset className="hf-command-group" disabled={pending || offline}>

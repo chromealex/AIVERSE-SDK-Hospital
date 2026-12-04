@@ -203,12 +203,14 @@ def corner_return(point,vertical):
 
 room_ids={r['code']:r['id'] for r in rooms}
 for vertical,constant,a,b,owner,ends in runs:
+    # Topology-derived wall identity is independent of the display room code.
+    wall_part=f'wall:{int(vertical)}:{constant}:{a}:{b}'
     a-=corner_return(ends[0],vertical)
     b+=corner_return(ends[1],vertical)
     middle=(a+b)/2
     x,y=(constant,middle) if vertical else (middle,constant)
     color=accents[owner[3]] if vertical else 'c8bcaf'
-    place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0,source_id=room_ids[owner[3]],part='wall')
+    place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part)
 if len(items)<=75:
     for obj in items:furnish(obj)
 

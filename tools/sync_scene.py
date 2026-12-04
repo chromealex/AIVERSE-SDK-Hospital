@@ -15,7 +15,8 @@ import tempfile
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
-EXPORTER_VERSION=1
+from scene_ids import entity_id
+EXPORTER_VERSION=2
 
 def read_snapshot(project,revision=None,published=False):
     db=project/'.hospital-demo/foundation.sqlite'
@@ -60,7 +61,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
 def target_dir(project,revision,building,level):
-    return project/'.hospital-demo'/'scene-cache'/f'r{revision}'/('b'+building.encode('utf-8').hex())/f'f{level}'
+    return project/'.hospital-demo'/'scene-cache'/f'v{EXPORTER_VERSION}'/f'r{revision}'/('b'+building.encode('utf-8').hex())/f'f{level}'
 
 def check_path(project,path):
     # Reject symlinks inside the owned cache, including components not yet created.
@@ -68,6 +69,21 @@ def check_path(project,path):
         if p==project: return
         if p.is_symlink(): raise ValueError('Symlink in scene cache')
     raise ValueError('Scene cache outside project')
+
+def file_sha256(path):
+    h=hashlib.sha256()
+    with path.open('rb') as src:
+        for chunk in iter(lambda:src.read(1024*1024),b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+def export_hashes(folder):
+    files={}
+    for path in sorted((folder/'Foundation').rglob('*')):
+        check_path(folder,path)
+        if path.is_file():
+            files[path.relative_to(folder).as_posix()]=file_sha256(path)
+    return files
 
 def verify_export(folder,items):
     project=folder/'Foundation'
@@ -78,14 +94,24 @@ def verify_export(folder,items):
     actual=scene['entities']
     expected={o['id'] for o in items}
     rows=manifest['entities']
-    if manifest['schema']!=1 or manifest['map']!='maps/floor.json' or len(rows)!=len(actual):
+    if manifest['schema']!=2 or manifest['map']!='maps/floor.json' or len(rows)!=len(actual):
         raise ValueError('Invalid native scene bindings')
     if {r['planId'] for r in rows}!=expected or {r['entityIndex'] for r in rows}!=set(range(len(actual))):
         raise ValueError('Missing or duplicated plan-to-entity bindings')
     checked=set()
+    native_ids=set()
+    primary=set()
+    kinds={o['id']:o['kind'] for o in items}
     for r in rows:
         entity=actual[r['entityIndex']]
         asset=r['asset']
+        native_id=entity_id(r['planId'],r['part'])
+        if r['entityId']!=native_id or entity.get('id')!=native_id or native_id in native_ids:
+            raise ValueError('Invalid native entity ID')
+        native_ids.add(native_id)
+        if r['part']==('floor' if kinds[r['planId']]=='room' else kinds[r['planId']]):
+            if r['planId'] in primary: raise ValueError('Duplicate primary assembly')
+            primary.add(r['planId'])
         if entity['type']!=r['type'] or entity['pos']!=r['pos'] or rules['types'][r['type']]['view']['model']!=asset or entity['components']['StaticModel']['asset']!=asset:
             raise ValueError('Binding disagrees with native map')
         path=project/asset
@@ -95,9 +121,15 @@ def verify_export(folder,items):
             with path.open('rb') as f:
                 if f.read(4)!=b'glTF': raise ValueError('Invalid GLB asset')
             checked.add(asset)
+    if primary!=expected: raise ValueError('Missing primary native assembly')
     if not (project/'Foundation.aiverse').is_file() or game['maps'][0]['file']!='maps/floor.json':
         raise ValueError('Invalid native project')
     return len(rows)
+
+def read_marker(project,target):
+    path=target/'ready.json'
+    check_path(project,path)
+    return path.read_text()
 
 def sync(project,building='main',level=1,revision=None,published=False,*,runner=subprocess.run):
     project=project.resolve()
@@ -107,12 +139,18 @@ def sync(project,building='main',level=1,revision=None,published=False,*,runner=
     target=target_dir(project,rev,building,level)
     check_path(project,target)
     fingerprint=digest(items)
-    def marker(count):
-        return dict(schema=1,exporterVersion=EXPORTER_VERSION,revision=rev,building=building,level=level,
-                    floorSha256=fingerprint,entities=count,projectFile='Foundation/Foundation.aiverse')
+    def marker(count,folder):
+        return dict(schema=2,exporterVersion=EXPORTER_VERSION,revision=rev,building=building,level=level,
+                    floorSha256=fingerprint,entities=count,projectFile='Foundation/Foundation.aiverse',
+                    files=export_hashes(folder))
+    def verify_cache(folder):
+        source=folder/'Foundation/hospital-source-floor.json'
+        check_path(folder,source)
+        if json.loads(source.read_text())!=items: raise ValueError('Source floor changed')
+        return marker(verify_export(folder,items),folder)
     if target.exists():
-        saved=json.loads((target/'ready.json').read_text())
-        if saved!=marker(verify_export(target,items)):
+        saved=json.loads(read_marker(project,target))
+        if saved!=verify_cache(target):
             raise ValueError('Existing cache does not match the saved revision')
         return saved, target, False
     target.parent.mkdir(parents=True,exist_ok=True)
@@ -123,7 +161,8 @@ def sync(project,building='main',level=1,revision=None,published=False,*,runner=
         source=Path(tmp)/'snapshot.json'
         source.write_text(json.dumps(plan,ensure_ascii=False))
         runner([sys.executable,str(ROOT/'tools/model.py'),str(source),str(stage),str(level),building],check=True)
-        record=marker(verify_export(stage,items))
+        (stage/'Foundation/hospital-source-floor.json').write_text(json.dumps(items,ensure_ascii=False,separators=(',',':'))+'\n')
+        record=verify_cache(stage)
         # The intermediate GLB is not required by the native project.
         (stage/'ward.glb').unlink(missing_ok=True)
         (stage/'ready.json').write_text(json.dumps(record,ensure_ascii=False)+'\n')
@@ -132,8 +171,8 @@ def sync(project,building='main',level=1,revision=None,published=False,*,runner=
             stage.rename(target)
         except OSError:
             if not target.is_dir(): raise
-            saved=json.loads((target/'ready.json').read_text())
-            if saved!=marker(verify_export(target,items)): raise ValueError('Concurrent export mismatch')
+            saved=json.loads(read_marker(project,target))
+            if saved!=verify_cache(target): raise ValueError('Concurrent export mismatch')
             return saved,target,False
     return record,target,True
 
@@ -154,7 +193,7 @@ def main():
             try:
                 record,target,built=sync(args.project,args.building,args.level,args.revision,args.published)
                 if record['revision']!=last:
-                    print(json.dumps({**record,'built':built,'relativeProject':str((target/record['projectFile']).relative_to(args.project.resolve()))},ensure_ascii=False),flush=True)
+                    print(json.dumps({**{k:v for k,v in record.items() if k!='files'},'built':built,'relativeProject':str((target/record['projectFile']).relative_to(args.project.resolve()))},ensure_ascii=False),flush=True)
                     last=record['revision']
             except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as e:
                 if not args.watch: raise SystemExit('Native scene export failed') from None
