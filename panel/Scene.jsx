@@ -1,6 +1,7 @@
 import React from 'react'
 import { boundary, line, solid, metres, names, roomLayers } from './plan'
 import art from './art'
+import shadows from './shadows'
 
 export function xy(x, y, z = 0) {
   return [0.9915 * x + 0.1305 * y, 0.679 * y - 0.0894 * x - 0.73 * z]
@@ -345,89 +346,110 @@ function perimeter(r, edge, items) {
 }
 // Architectural plan only. The exported scene uses the engine's PRISMA passes.
 function FloorLight({ room, items, objects }) {
-  if (room.finish === 'carpet') return null
   const id = React.useId().replace(/:/g, '')
   const windows = items.filter((o) => o.kind === 'window' && boundary(room, o))
-  const reflected = objects.filter((o) => o.kind !== 'hub' && insideRoom(room, o))
+  const casters = objects.filter((o) => insideRoom(room, o))
+  const reflected = casters.filter((o) => o.kind !== 'hub')
   return (
     <g pointerEvents="none" data-floor-light={room.id}>
       <clipPath id={id}>
         <polygon points={footprint(room)} />
       </clipPath>
       <g clipPath={'url(#' + id + ')'}>
-        <rect
-          transform={matrix}
-          x={room.x + room.w - 10}
-          y={room.y}
-          width={20}
-          height={room.d}
-          fill="#574439"
-          opacity=".25"
-          filter="url(#hblur)"
-        />
-        {windows.map((o) => {
-          const length = o.w || o.d
-          // Local +Y always points into the room, including side windows.
-          const dir = o.w ? (o.y === room.y ? 1 : -1) : o.x === room.x ? 1 : -1
-          const axis = o.w ? 'matrix(1 0 0 ' + dir + ' 0 0)' : 'matrix(0 1 ' + dir + ' 0 0 0)'
-          const depth = Math.min(o.w ? room.d : room.w, 420)
-          return (
-            <g
-              key={o.id}
-              transform={matrix + ' translate(' + o.x + ' ' + o.y + ') ' + axis}
-              data-daylight={o.id}
-            >
-              <g transform="skewX(-14)" filter="url(#hblur)">
-                <rect width={length} height={depth} fill="url(#hsunbeam)" />
-                {[0, 1, 2].map((i) => (
-                  <rect
-                    key={i}
-                    x={(i * length) / 3 + 3}
-                    y={depth * 0.32}
-                    width={Math.max(1, length / 3 - 7)}
-                    height={depth * 0.62}
-                    fill="url(#hsunpatch)"
-                  />
-                ))}
-              </g>
-              <g transform="skewX(-7)" filter="url(#hpolish)">
-                {[0, 1, 2].map((i) => (
-                  <g key={i}>
-                    {[0, 1].map((j) => (
+        {room.finish !== 'carpet' && (
+          <>
+            <rect
+              transform={matrix}
+              x={room.x + room.w - 10}
+              y={room.y}
+              width={20}
+              height={room.d}
+              fill="#574439"
+              opacity=".25"
+              filter="url(#hblur)"
+            />
+            {windows.map((o) => {
+              const length = o.w || o.d
+              // Local +Y always points into the room, including side windows.
+              const dir = o.w ? (o.y === room.y ? 1 : -1) : o.x === room.x ? 1 : -1
+              const axis = o.w ? 'matrix(1 0 0 ' + dir + ' 0 0)' : 'matrix(0 1 ' + dir + ' 0 0 0)'
+              const depth = Math.min(o.w ? room.d : room.w, 420)
+              return (
+                <g
+                  key={o.id}
+                  transform={matrix + ' translate(' + o.x + ' ' + o.y + ') ' + axis}
+                  data-daylight={o.id}
+                >
+                  <g transform="skewX(-14)" filter="url(#hblur)">
+                    <rect width={length} height={depth} fill="url(#hsunbeam)" />
+                    {[0, 1, 2].map((i) => (
                       <rect
-                        key={j}
-                        x={(i * length) / 3 + 4}
-                        y={76 + j * 64}
-                        width={Math.max(1, length / 3 - 8)}
-                        height={58}
-                        fill="#fffef1"
-                        opacity={j ? 0.32 : 0.42}
+                        key={i}
+                        x={(i * length) / 3 + 3}
+                        y={depth * 0.32}
+                        width={Math.max(1, length / 3 - 7)}
+                        height={depth * 0.62}
+                        fill="url(#hsunpatch)"
                       />
                     ))}
                   </g>
-                ))}
-              </g>
+                  <g transform="skewX(-7)" filter="url(#hpolish)">
+                    {[0, 1, 2].map((i) => (
+                      <g key={i}>
+                        {[0, 1].map((j) => (
+                          <rect
+                            key={j}
+                            x={(i * length) / 3 + 4}
+                            y={76 + j * 64}
+                            width={Math.max(1, length / 3 - 8)}
+                            height={58}
+                            fill="#fffef1"
+                            opacity={j ? 0.32 : 0.42}
+                          />
+                        ))}
+                      </g>
+                    ))}
+                  </g>
+                </g>
+              )
+            })}
+            <g opacity=".2" filter="url(#hpolish)">
+              {reflected.map((o) => {
+                const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
+                const span = spans[o.kind]
+                return (
+                  <image
+                    key={o.id}
+                    data-reflection={o.id}
+                    href={art[o.kind + o.angle] || art[o.kind + '0']}
+                    transform={'translate(' + x + ' ' + (y + o.d * 0.32) + ') scale(1 -.56)'}
+                    x={-span / 2}
+                    y={-span / 2}
+                    width={span}
+                    height={span}
+                  />
+                )
+              })}
             </g>
+          </>
+        )}
+        {casters.map((o) => {
+          const sprite = shadows[o.kind + o.angle] || shadows[o.kind + '0']
+          if (!sprite) return null
+          const [href, dx, dy, width, height] = sprite
+          const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
+          return (
+            <image
+              key={o.id}
+              data-shadow={o.id}
+              href={href}
+              x={x + dx}
+              y={y + dy}
+              width={width}
+              height={height}
+            />
           )
         })}
-        <g opacity=".2" filter="url(#hpolish)">
-          {reflected.map((o) => {
-            const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
-            const span = spans[o.kind]
-            return (
-              <image
-                key={o.id}
-                data-reflection={o.id}
-                href={art[o.kind + o.angle] || art[o.kind + '0']}
-                transform={'translate(' + x + ' ' + (y + o.d * 0.32) + ') scale(1 -.56)'}
-                x={-span / 2}
-                y={-span / 2}
-                width={span}
-                height={span}
-              />
-            )
-          })}
-        </g>
       </g>
     </g>
   )
@@ -453,18 +475,6 @@ function Furniture({ o }) {
     span = spans[o.kind]
   return (
     <g data-id={o.id}>
-      <g transform={matrix}>
-        <rect
-          x={o.x - 3}
-          y={o.y + 2}
-          width={o.w}
-          height={o.d}
-          rx={Math.min(16, o.w * 0.25)}
-          fill="#261808"
-          opacity=".4"
-          filter="url(#hblur)"
-        />
-      </g>
       <image
         x={cx - span / 2}
         y={cy - span / 2}
@@ -473,7 +483,7 @@ function Furniture({ o }) {
         href={art[o.kind + o.angle] || art[o.kind + '0']}
         pointerEvents="none"
       />
-      <polygon points={footprint(o)} fill="transparent" />
+      <rect transform={matrix} x={o.x} y={o.y} width={o.w} height={o.d} fill="transparent" />
     </g>
   )
 }

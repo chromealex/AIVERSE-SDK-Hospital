@@ -189,7 +189,7 @@ async function scratchWard(reopen) {
     ['HUB-2', 37, 462],
   ]) {
     const rect = part(id)?.querySelector('rect')
-    if (!rect || Number(rect.getAttribute('x')) !== x - 3 || Number(rect.getAttribute('y')) !== y + 2)
+    if (!rect || Number(rect.getAttribute('x')) !== x || Number(rect.getAttribute('y')) !== y)
       throw Error('Position ' + id)
   }
   await click('Выбрать')
@@ -409,6 +409,35 @@ async function exercise() {
     if (!button) throw Error(title)
     button.click()
     await delay(380)
+  }
+  if (phase === 'reconnect') {
+    // tests/reconnect.py briefly holds a real exclusive lock after the first frame.
+    await choose('Палата 204')
+    await click('Смена')
+    await click('Вызов')
+    await click('Доставить')
+    await click('Принять с Badge')
+    const clock = () => document.querySelector('.hf-controls strong')?.textContent
+    const stale = () => document.querySelector('.hf-offline')
+    await click('Пуск')
+    await wait(() => clock() === '00:01', 'Clock did not start')
+    await frame('lock-start')
+    await wait(stale, 'Missing stale data warning')
+    await wait(idle, 'Pending write')
+    if (!find('Пуск') || !ticket().includes('staff-01')) throw Error('Lost snapshot or running clock')
+    for (const label of ['Шаг', 'Пуск', 'Вызов', 'Сброс'])
+      if (!find(label)?.matches(':disabled')) throw Error('Enabled during outage: ' + label)
+    const frozen = clock()
+    await frame('lock-offline')
+    await wait(() => !stale() && !find('Шаг')?.matches(':disabled'), 'No reconnect')
+    await delay(1600)
+    if (clock() !== frozen || !find('Пуск') || !ticket().includes('staff-01'))
+      throw Error('Unexpected clock advance or state loss')
+    await click('Шаг')
+    if (clock() !== '00:' + String(Number(frozen.slice(-2)) + 1).padStart(2, '0'))
+      throw Error('Expected just one explicit step')
+    await frame('lock-recovered')
+    return
   }
   if (phase === 'pair-tester') {
     await choose('Палата 204')
@@ -658,11 +687,15 @@ async function exercise() {
   await click('Все')
   const piece = (id) => board().querySelector('[data-id="' + id + '"]')
   const deskX = () => Number(piece('DESK-1').querySelector('rect').getAttribute('x'))
+  const shadow = (id) => board().querySelector('[data-shadow="' + id + '"]')
+  const originalY = Number(shadow('DESK-1')?.getAttribute('y'))
+  if (!shadow('PLANT-1')?.closest('[clip-path]') || !shadow('PLANT-2')?.closest('[clip-path]'))
+    throw Error('Missing floor-clipped plant shadows')
   const initial = deskX()
   await pointer('down', 400, 750, piece('DESK-1'))
   await pointer('move', 400, 675, board())
   await pointer('up', 400, 675, board())
-  if (deskX() !== initial || Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 587)
+  if (deskX() !== initial || Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 585)
     throw Error('Desk move')
   await pointer('down', 200, 150, piece('BED-1'))
   await pointer('up', 200, 150, board())
@@ -678,13 +711,16 @@ async function exercise() {
   const reflectedDesk = board().querySelector('[data-reflection="DESK-1"]')?.getAttribute('transform')
   if (!reflectedDesk || board().querySelectorAll('[data-daylight]').length !== 2)
     throw Error('Missing plan light')
+  if (Math.abs(originalY - Number(shadow('DESK-1')?.getAttribute('y')) - 75 * .679) > .01)
+    throw Error('Shadow did not follow the desk')
   await frame('moved')
   await click('Пресеты')
   await choose('Мини-отделение')
   if (
     piece('BED-3') ||
+    Number(shadow('DESK-1')?.getAttribute('y')) !== originalY ||
     deskX() !== initial ||
-    Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 662
+    Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 660
   )
     throw Error('Edited source preset')
   if (board().querySelector('[data-reflection="DESK-1"]')?.getAttribute('transform') === reflectedDesk)

@@ -720,7 +720,7 @@ def sanitary():
 def hub():
     cyl(0,0,3,25,6,ivory,2);cyl(0,0,6,20,5,linen,2);cyl(0,0,9,7,2,green)
     for i in range(18):cyl(8*cos(i*.349),8*sin(i*.349),9,1.3,1,iron)
-if __name__=='__main__':
+def catalogue():
     for fn,span in [(sofa,300),(visitor,188),(berry,188),(dining,194),(coffee,165),(stool,164),(swivel,190),(workdesk,250),(meeting,390),(cafe,465),(mri,510),(xray,455),(couch,285),(labbench,420),(dispensary,430),(treadmill,320),(galley,400),(utility,400),(lift,380),(stairs,490),(scanner,425),(therapy,290),(entrance,360),(reception,660),(sanitary,235),(desk,660),(bed,320),(chair,235),(table,200),(wheelchair,240),(plant,270),(cabinet,390),(iv,360),(hub,48),(door,260),(window,330),(rail,210),(stand,140),(picture,200)]:
         if os.environ.get('MODEL') and fn.__name__ not in os.environ['MODEL'].split(','):continue
         before=set(sc.objects);fn()
@@ -732,11 +732,17 @@ if __name__=='__main__':
         turns=2 if fn in (window,door) else 1 if fn in (plant,hub,iv,rail,picture) else 4
         for i in range(turns):
             for o,m in zip(models,basis):o.matrix_world=Matrix.Rotation(-pi*i/2,4,'Z')@m
-            sc.render.resolution_x=sc.render.resolution_y=max(240,int(span*1.65))
-            camera.data.ortho_scale=span
-            stem=output/(fn.__name__+str(i))
-            sc.render.filepath=str(stem)+'.png'
-            bpy.ops.render.render(write_still=True)
-            with Image.open(sc.render.filepath) as im:im.save(str(stem)+'.webp',quality=91)
-            Path(sc.render.filepath).unlink()
+            bpy.context.view_layer.update()
+            yield fn.__name__+str(i), span, models
         for o in models:bpy.data.objects.remove(o,do_unlink=True)
+
+
+if __name__=='__main__':
+    for name,span,models in catalogue():
+        sc.render.resolution_x=sc.render.resolution_y=max(240,int(span*1.65))
+        camera.data.ortho_scale=span
+        stem=output/name
+        sc.render.filepath=str(stem)+'.png'
+        bpy.ops.render.render(write_still=True)
+        with Image.open(sc.render.filepath) as im:im.save(str(stem)+'.webp',quality=91)
+        Path(sc.render.filepath).unlink()

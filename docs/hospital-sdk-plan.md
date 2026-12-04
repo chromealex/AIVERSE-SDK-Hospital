@@ -1,5 +1,9 @@
 # Hospital SDK · план цифрового двойника больницы
 
+[H01 · тени мебели и растений в редактируемом плане](screenshots/h01/approved.png)
+
+[H01.6 · временная недоступность хранилища и восстановление смены](screenshots/h01/reconnect/README.md)
+
 [H01.6 · Два окна Studio и одна локальная смена](screenshots/h01/pair/README.md)
 
 [H01 · тени от цветов и стойки в Studio и плеере](screenshots/h01/soft/README.md)

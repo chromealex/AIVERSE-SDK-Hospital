@@ -41,7 +41,9 @@
     "H01 · double-sided vision panels and glazed entrance sidelights in the catalogue and player",
     "H01 · uninterrupted matching wall runs and a fixed-camera AO comparison",
     "H01.6 · two Studio processes following the same local shift with independent role views",
-    "H01 · check cast shadows at the planter and counter in Scene and player"
+    "H01 · check cast shadows at the planter and counter in Scene and player",
+    "H01.6 · pause on storage outage, resume observation without replaying missed ticks",
+    "H01 · floor-clipped catalogue shadows from model geometry in the editable plan"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"
