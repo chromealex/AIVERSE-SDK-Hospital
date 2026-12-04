@@ -20,7 +20,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
   </section>
 </div>
 <aside class="inspect"><h3>Local selection · read-only</h3><dl id="inspection"><dt>Object</dt><dd>None</dd></dl></aside>
-<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Middle/Shift: pan. Right: look. Wheel: zoom. Touch: drag / pinch. Standard gamepad: sticks / triggers. Fly and Focus use your Studio preview profile. No edits to the project.</div>
+<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Mouse, keyboard and standard gamepad use your Studio camera profile. Wheel: zoom. Touch: drag / pinch. No edits to the project.</div>
 <script>
 (() => {
   'use strict';
@@ -122,6 +122,12 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
         if(Array.isArray(r.bindings)&&r.bindings.length===7){
           this.keyHint.textContent='Fly: '+r.bindings.slice(0,6).map(b=>b.label+' '+b.key).join(' · ');
           this.focusButton.textContent='Focus ('+r.bindings[6].key+')';
+        }
+        if(r.devices){
+          const d=r.devices,buttons=['A','B','X','Y','LB','RB','Back','Start','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right','Guide'];
+          this.keyHint.textContent+=' · '+(d.swapMouse?'Right':'Middle')+' pan / '+(d.swapMouse?'Middle':'Right')+' look';
+          this.keyHint.textContent+=' · Pad: '+(d.swapSticks?'right move / left look':'left move / right look')+' · '+(d.swapTriggers?'RT out / LT in':'LT out / RT in');
+          if(Array.isArray(d.padButtons)&&d.padButtons.length===3)this.keyHint.textContent+=' · '+d.padButtons.map((b,i)=>['Up','Down','Focus'][i]+' '+(buttons[b]??'?')).join(' / ');
         }
         this.kick();
       }catch(e){if(epoch===this.serial)this.text(fail(e));}
