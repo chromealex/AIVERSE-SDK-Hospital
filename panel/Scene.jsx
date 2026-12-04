@@ -20,6 +20,7 @@ const corners = ({ x, y, w, d }, h = 0) => [
 const footprint = (o, h = 0) => pts(corners(o, h))
 const matrix = 'matrix(.9915 -.0894 .1305 .679 0 0)'
 const spans = {
+  stand: 140,
   bed: 320,
   chair: 235,
   desk: 660,
@@ -31,14 +32,14 @@ const spans = {
   plant: 270,
 }
 const colors = {
-  stone: ['#b2a697', '#e7ddce', '#c1b5a6'],
-  floor: ['#f3ece3', '#ded5c9', '#bfb7aa'],
+  stone: ['#b1a394', '#d5c9bb', '#b8ada1'],
+  floor: ['#ede5db', '#d7cec5', '#b9aea4'],
   sky: ['#bfdae6', '#f1f0d1', '#95ac79'],
   side: ['#887c73', '#c3b9ad', '#ab9f94'],
   teal: ['#22efd7', '#158c82', '#115055'],
   door: ['#d3ddbf', '#a6af96', '#838d78'],
 }
-function Defs() {
+export function Defs() {
   return (
     <defs>
       {Object.entries(colors).map(([id, c]) => (
@@ -62,7 +63,7 @@ function Defs() {
         <path d="M63 0H0V63" fill="none" stroke="#988f80" strokeWidth="1" opacity=".17" />
       </pattern>
       <filter id="hblur" x="-50%" y="-80%" width="200%" height="280%">
-        <feGaussianBlur stdDeviation="8" />
+        <feGaussianBlur stdDeviation="6" />
       </filter>
       <filter id="hglow" x="-100%" y="-600%" width="300%" height="1300%">
         <feGaussianBlur stdDeviation="11" />
@@ -121,6 +122,34 @@ function Opening({ o, h }) {
     L = w || d,
     window = o.kind === 'window',
     a = xy(x, y)
+  if (w) {
+    const [cx, cy] = xy(x + L / 2, y)
+    const span = window ? 330 : 260
+    const width = (span * L) / (window ? 180 : 110)
+    const height = (span * h) / (window ? 192 : 132)
+    return (
+      <g>
+        <image
+          href={window ? art.window0 : art.door0}
+          x={cx - width / 2}
+          y={cy - height / 2}
+          width={width}
+          height={height}
+          preserveAspectRatio="none"
+          pointerEvents="none"
+        />
+        <polygon
+          points={pts([
+            [x, y],
+            [x + w, y],
+            [x + w, y, h],
+            [x, y, h],
+          ])}
+          fill="transparent"
+        />
+      </g>
+    )
+  }
   const tr = 'matrix(' + (w ? '.9915 -.0894' : '.1305 .679') + ' 0 1 ' + a.join(' ') + ')'
   const height = h * 0.73
   return (
@@ -273,7 +302,7 @@ function Furniture({ o }) {
           height={o.d}
           rx={Math.min(16, o.w * 0.25)}
           fill="#261808"
-          opacity=".27"
+          opacity=".4"
           filter="url(#hblur)"
         />
       </g>
@@ -289,24 +318,32 @@ function Furniture({ o }) {
     </g>
   )
 }
-function Fittings({ r }) {
+function Fittings({ r, items }) {
+  const [px, py] = xy(r.x + r.w - 10, r.y + 133, 106)
+  const hasFrame =
+    r.d >= 270 &&
+    !items.some(
+      (q) =>
+        ['window', 'door'].includes(q.kind) &&
+        !q.w &&
+        q.x === r.x + r.w &&
+        q.y < r.y + 176 &&
+        q.y + q.d > r.y + 90,
+    )
   const [x, y] = xy(r.x + r.w * 0.38, r.y)
   return (
     <g pointerEvents="none">
-      <g transform={'translate(' + x + ' ' + y + ') skewY(-5.15)'} filter="url(#hdrops)">
-        <rect x="-93" y="-88" width="186" height="18" rx="3" fill="#8b9b97" />
-        <rect x="-90" y="-86" width="180" height="12" fill="#dfdacf" />
-        {Array.from({ length: 12 }, (_, i) => (
-          <circle key={i} cx={-79 + i * 14} cy="-80" r="3" fill={['#8c9696', '#b06b51', '#52696e'][i % 3]} />
-        ))}
-        <rect x="-57" width="114" height="10" y="-115" fill="#ffe3ac" filter="url(#hglow)" />
-        <rect x="-48" width="96" height="7" rx="3" y="-115" fill="#fffefa" />
-      </g>
+      {hasFrame && <image href={art.picture0} x={px - 100} y={py - 100} width="200" height="200" />}
+      <rect x={x - 52} y={y - 112} width="105" height="14" fill="#fff0cc" filter="url(#hglow)" />
+      <image href={art.rail0} x={x - 105} y={y - 187} width="210" height="210" filter="url(#hdrops)" />
     </g>
   )
 }
-function Dims({ o, unit }) {
-  const corners2 = corners(o).map((p) => xy(...p))
+function outline(o, raised) {
+  return corners(o).map(([x, y], i) => xy(x, y, raised ? (i < 2 ? 110 : 32) : 0))
+}
+function Dims({ o, unit, raised }) {
+  const corners2 = outline(o, raised)
   if (o.w && o.d && Math.min(o.w, o.d * 0.68) < 62 * unit) {
     return (
       <Badge
@@ -398,7 +435,6 @@ export function Scene({
   const task = Object.values(state?.tasks || {}).find((t) => t.stage !== 'closed')
   return (
     <svg className="hf-scene" ref={svgRef} viewBox={vb} {...events} aria-label="План этажа">
-      <Defs />
       <g transform={matrix}>
         <rect x="-12000" y="-12000" width="24000" height="24000" fill="url(#hbig)" />
       </g>
@@ -433,7 +469,7 @@ export function Scene({
             items
               .filter((q) => q.kind === 'window' && boundary(r, q) && q.y === r.y)
               .map((q) => (
-                <g key={q.id} opacity=".42" filter="url(#hblur)">
+                <g key={q.id} opacity=".56" filter="url(#hblur)">
                   {[0, 1, 2].map((i) => (
                     <rect
                       key={i}
@@ -464,7 +500,7 @@ export function Scene({
                 return null
               return perimeter(r, edge, items)
             })}
-            {r.use === 'ward' && r.w >= 370 && <Fittings r={r} />}
+            {r.use === 'ward' && r.w >= 370 && <Fittings r={r} items={items} />}
             {objects
               .filter((o) => insideRoom(r, o))
               .sort((a, b) => a.y + a.d - b.y - b.d)
@@ -569,16 +605,18 @@ export function Scene({
               <Furniture o={ghost} />
             </g>
           ) : ghost.kind === 'room' ? (
-            <g opacity=".6">
+            <g opacity=".82">
               {[0, 3, 1, 2].map((i) => (
-                <Wall key={i} o={side(ghost, i)} h={i === 0 ? 115 : 35} ghost />
+                <Wall key={i} o={side(ghost, i)} h={i === 0 ? 110 : 32} ghost />
               ))}
             </g>
           ) : (
             <Opening o={ghost} h={130} />
           )}
           <polygon
-            points={footprint(ghost)}
+            points={outline(ghost, ghost.kind === 'room')
+              .map((p) => p.join(','))
+              .join(' ')}
             fill={error ? '#ff643961' : '#26edcc61'}
             stroke={error ? '#ff6545' : '#4fffee'}
             strokeWidth={3 * unit}
@@ -593,7 +631,7 @@ export function Scene({
               fill="url(#hactive)"
             />
           )}
-          <Dims o={ghost} unit={unit} />
+          <Dims o={ghost} unit={unit} raised={ghost.kind === 'room'} />
         </g>
       )}
     </svg>
@@ -610,14 +648,13 @@ export function Thumb({ kind }) {
     return (
       <img
         alt=""
-        src={art[kind + '0']}
-        style={{ width: (kind === 'desk' ? 124 : 112) + '%', height: (kind === 'desk' ? 156 : 125) + '%' }}
+        src={art[kind + (kind === 'bed' || kind === 'chair' ? '1' : '0')]}
+        style={{ width: (kind === 'desk' ? 128 : 119) + '%', height: (kind === 'desk' ? 158 : 138) + '%' }}
       />
     )
   const o = { x: 0, y: 0, w: 155, d: 0, kind }
   return (
     <svg viewBox="-20 -170 205 245">
-      <Defs />
       {kind === 'wall' ? (
         <Wall o={o} h={200} />
       ) : kind === 'room' ? (

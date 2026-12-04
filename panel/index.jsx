@@ -41,7 +41,7 @@ import {
   inside,
   boundary,
 } from './plan'
-import { Scene, Thumb, xy, inverse } from './Scene'
+import { Defs, Scene, Thumb, xy, inverse } from './Scene'
 import { Controls, Monitor } from './Shift'
 import './style.css'
 
@@ -206,10 +206,11 @@ function fit(plan, ratio, mini = false) {
   ])
   const xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1])
-  const l = Math.min(...xs) - (wide && !mini && Math.min(...xs) > -1 ? 480 : 75),
-    r = Math.max(...xs) + 54,
-    t = Math.min(...ys) - 36,
-    b = Math.max(...ys) + 35
+  const building = wide && !mini && Math.min(...xs) > -1
+  const l = Math.min(...xs) - (building ? 480 : 75),
+    r = Math.max(...xs) + (building ? 8 : 54),
+    t = Math.min(...ys) - (building ? 15 : 36),
+    b = Math.max(...ys) + (building ? 8 : 35)
   const w = Math.max(r - l, (b - t) * ratio),
     h = w / ratio
   return { x: (l + r - w) / 2, y: (t + b - h) / 2, w, h }
@@ -302,7 +303,9 @@ function App({ api }) {
           .then((d) => {
             if (active) errors(d.issues)
           })
-          .catch((e) => flash(e.message)),
+          .catch((e) => {
+            if (active) flash(e.message)
+          }),
       100,
     )
     return () => {
@@ -409,7 +412,7 @@ function App({ api }) {
         for (const corner of [q[key], q[key] + q[dim]]) if (Math.abs(corner - v) < 10) nearest = corner
       return nearest
     }
-    return { x: fix(a, 'x', 'w'), y: fix(b, 'y', 'd'), a: p.x, b: p.y }
+    return { x: fix(a, 'x', 'w') || 0, y: fix(b, 'y', 'd') || 0, a: p.x, b: p.y }
   }
   function start(e) {
     e.preventDefault()
@@ -631,6 +634,10 @@ function App({ api }) {
       className="clinical-workspace hf"
       data-mac-window={!!window.webkit?.messageHandlers?.aiverse || undefined}
     >
+      {/* Keep one paint server across preset mounts. WebKit discards duplicate SVG resources. */}
+      <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
+        <Defs />
+      </svg>
       <header className="hf-bar">
         <strong>Hospital SDK</strong>
         <div className="hf-tabs">

@@ -202,20 +202,20 @@
   gap: 12px;
 }
 .hf .hf-fields {
-  gap: clamp(14px, 1.45cqw, 25px);
+  gap: clamp(16px, 1.95cqw, 32px);
 }
 .hf-fields label {
   display: grid;
   gap: 8px;
   min-width: 0;
-  font-size: 15px;
+  font-size: clamp(15px, 1.1cqw, 18px);
 }
 .hf .medical-fields :is(input, select),
 .hf .hf-library select {
   border: 1px solid #607282;
   background: var(--au-field);
   color: var(--au-text);
-  font-size: 16px;
+  font-size: clamp(16px, 1.23cqw, 20px);
   padding: 8px 11px;
   line-height: 1.25;
   height: 41px;
@@ -295,7 +295,7 @@
   scrollbar-color: var(--au-line) transparent;
 }
 .hf .hf-catalog .au-button {
-  width: max(99px, calc((100% - 80px) / 9));
+  flex: 0 0 max(99px, calc((100% - 80px) / 9));
   height: clamp(98px, 8.5cqw, 140px);
   display: flex;
   flex-direction: column;

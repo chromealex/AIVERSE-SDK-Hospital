@@ -12,10 +12,11 @@ export const names = {
   iv: 'Капельница',
   cabinet: 'Шкаф',
   plant: 'Растение',
+  stand: 'Столик',
 }
 export const categories = {
   Строительство: ['wall', 'room', 'door', 'window'],
-  Мебель: ['bed', 'table', 'chair', 'desk', 'cabinet', 'plant'],
+  Мебель: ['bed', 'table', 'chair', 'desk', 'cabinet', 'plant', 'stand'],
   Оборудование: ['wheelchair', 'iv'],
   Устройства: ['hub'],
 }
@@ -32,6 +33,7 @@ export const sizes = {
   hub: [25, 25],
   iv: [48, 48],
   plant: [54, 54],
+  stand: [46, 46],
   cabinet: [74, 56],
 }
 export const line = (o) => ['door', 'window', 'wall'].includes(o.kind)
@@ -81,6 +83,7 @@ export function preset(mini) {
     add('bed', x + 150, 26)
     add('table', x + 277, 56)
     add('chair', x + 430, 110, { angle: 1, w: 82, d: 84 })
+    if (mini) add('stand', x + 475, 215)
     add('hub', x + 37, 315)
   }
   add('room', 0, 450, {

@@ -92,6 +92,17 @@
       "name": "Кресло"
     },
     {
+      "id": "STAND-1",
+      "code": "STAND-1",
+      "kind": "stand",
+      "x": 475,
+      "y": 215,
+      "w": 46,
+      "d": 46,
+      "angle": 0,
+      "name": "Столик"
+    },
+    {
       "id": "HUB-1",
       "code": "HUB-1",
       "kind": "hub",
@@ -190,6 +201,17 @@
       "d": 84,
       "angle": 1,
       "name": "Кресло"
+    },
+    {
+      "id": "STAND-2",
+      "code": "STAND-2",
+      "kind": "stand",
+      "x": 1015,
+      "y": 215,
+      "w": 46,
+      "d": 46,
+      "angle": 0,
+      "name": "Столик"
     },
     {
       "id": "HUB-2",

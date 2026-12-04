@@ -94,7 +94,7 @@ inline void shape(const J &plan) {
     for (auto &p : plan["items"].items()) {
         check(ids.insert(label(p, "id")).second, "Repeated entity ID");
         static const std::set<S> kinds{"room",  "wall", "door",       "window",  "bed", "chair", "desk",
-                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant"};
+                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant", "stand"};
         auto k = label(p, "kind");
         check(kinds.count(k), "Unknown item");
         Box b(p);

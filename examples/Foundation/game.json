@@ -1,0 +1,105 @@
+{
+  "name": "Hospital SDK",
+  "id": "org.aiverse.hospital.demo",
+  "module": "game",
+  "version": "0.1.0",
+  "rules": "rules.json",
+  "maps": [
+    {
+      "file": "maps/floor.json",
+      "title": "Foundation"
+    }
+  ],
+  "postfx": {
+    "enabled": true,
+    "hdr": "on",
+    "effects": [
+      {
+        "type": "ambientOcclusion"
+      },
+      {
+        "type": "screenSpaceReflections",
+        "intensity": 0.9,
+        "fresnel": 0.77,
+        "roughCutoff": 0.44
+      },
+      {
+        "type": "rayTracedReflections",
+        "mode": "full",
+        "resolutionScale": 0.75,
+        "maxRoughness": 0.36
+      },
+      {
+        "type": "bloom",
+        "intensity": 0.17
+      },
+      {
+        "type": "smaa",
+        "threshold": 0.055,
+        "searchSteps": 32,
+        "cornerRounding": 0.2
+      }
+    ],
+    "localFog": {
+      "enabled": true,
+      "ambient": 2.65,
+      "volumes": [
+        {
+          "id": 1,
+          "center": [
+            30.33,
+            1,
+            28.525000000000002
+          ],
+          "halfExtents": [
+            0.83,
+            0.48,
+            1.57
+          ],
+          "rotation": [
+            32,
+            -13,
+            0
+          ],
+          "feather": 0.39,
+          "color": [
+            1,
+            0.89,
+            0.68
+          ],
+          "density": 0.29
+        },
+        {
+          "id": 2,
+          "center": [
+            35.73,
+            1,
+            28.525000000000002
+          ],
+          "halfExtents": [
+            0.83,
+            0.48,
+            1.57
+          ],
+          "rotation": [
+            32,
+            -13,
+            0
+          ],
+          "feather": 0.39,
+          "color": [
+            1,
+            0.89,
+            0.68
+          ],
+          "density": 0.29
+        }
+      ]
+    }
+  },
+  "lighting": {
+    "time": 0.42,
+    "dayLength": 0,
+    "clouds": 0
+  }
+}

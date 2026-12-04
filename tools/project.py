@@ -1,0 +1,138 @@
+"""Publish a model-kit assembly as an independent AIVERSE Studio and player project."""
+from pathlib import Path
+import json
+import struct
+import sys
+
+
+def write(path, data):
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+
+
+def pieces(path):
+    # Input is the GLB produced by model.py. Keep each assembly independently selectable.
+    raw = path.read_bytes()
+    magic, ver, size, length, kind = struct.unpack_from('<5I',raw)
+    if (magic,ver,size,kind) != (0x46546c67,2,len(raw),0x4e4f534a):
+        raise ValueError('Expected a binary glTF 2.0 assembly')
+    model = json.loads(raw[20:20+length])
+    binary = memoryview(raw)[28+length:]
+    import numpy as np
+    def array(i):
+        a = model['accessors'][i]
+        v = model['bufferViews'][a['bufferView']]
+        n = {'SCALAR':1,'VEC3':3}[a['type']]
+        return np.frombuffer(binary,dtype={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']],
+                             count=a['count']*n,offset=v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,n)
+    def transform(node):
+        x,y,z,w=node.get('rotation',[0,0,0,1])
+        rot=np.array([[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
+                      [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
+                      [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
+        return rot*np.array(node.get('scale',[1,1,1]))
+    base_added=False
+    for root in model['scenes'][model['scene']]['nodes']:
+        top=model['nodes'][root]
+        if not top.get('children'): continue
+        x,y,z=top.get('translation',[0,0,0])
+        basis=transform(top)
+        primitives=[]
+        doc=dict(asset=model['asset'],scene=0,scenes=[dict(nodes=[0])],
+                 nodes=[dict(name=top['name'],mesh=0)],meshes=[dict(primitives=primitives)],
+                 accessors=[],bufferViews=[],materials=[])
+        block=bytearray()
+        def emit(values,kind):
+            a=values.astype('<u4' if kind=='SCALAR' else '<f4')
+            desc=dict(bufferView=len(doc['bufferViews']),componentType=5125 if kind=='SCALAR' else 5126,
+                      count=len(a),type=kind)
+            if kind=='VEC3':
+                desc.update(min=a.min(0).tolist(),max=a.max(0).tolist())
+            doc['bufferViews'].append(dict(buffer=0,byteOffset=len(block),byteLength=a.nbytes))
+            block.extend(a.tobytes())
+            doc['accessors'].append(desc)
+            return len(doc['accessors'])-1
+        groups={}
+        for child in top['children']:
+            node=model['nodes'][child]
+            if 'mesh' not in node or 'children' in node: raise ValueError('Expected rigid kit geometry')
+            linear=basis@transform(node)
+            translate=basis@node.get('translation',[0,0,0])+[0,y+.14,0]
+            for p in model['meshes'][node['mesh']]['primitives']:
+                group=groups.setdefault(p['material'],[[],[],[],0])
+                points=array(p['attributes']['POSITION'])@linear.T+translate
+                normals=array(p['attributes']['NORMAL'])@np.linalg.inv(linear)
+                normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-8)
+                group[0].append(points)
+                group[1].append(normals)
+                group[2].append(array(p['indices']).astype(np.uint32)+group[3])
+                group[3]+=len(points)
+        # Physical drafting surface under the foundation, visible beyond the cutaway.
+        if top['name'].endswith('.Floor') and not base_added:
+            base_added=True
+            for shade,h,lines in [([.012,.038,.064,1],.01,False),([.021,.061,.088,1],.012,True)]:
+                quads=[]
+                if not lines:
+                    quads.append((-28,-28,28,28))
+                else:
+                    for step in range(-55,56):
+                        t=step/2
+                        quads.extend([(t,-28,t+.018,28),(-28,t,28,t+.018)])
+                points=np.array([[a,h,b] for x0,z0,x1,z1 in quads for a,b in [(x0,z0),(x0,z1),(x1,z1),(x1,z0)]])
+                indices=(np.arange(len(quads))[:,None]*4+np.array([0,1,2,0,2,3])).reshape(-1,1)
+                normals=np.tile([0,1,0],(len(points),1))
+                doc['materials'].append(dict(pbrMetallicRoughness=dict(baseColorFactor=shade,metallicFactor=0,roughnessFactor=.94)))
+                primitives.append(dict(material=len(doc['materials'])-1,indices=emit(indices,'SCALAR'),
+                                       attributes=dict(POSITION=emit(points,'VEC3'),NORMAL=emit(normals,'VEC3'))))
+        for mat,(pos,norm,ids,_) in groups.items():
+            material=model['materials'][mat]
+            # Sub-millimetre coplanar grout produces depth fighting on the polished slab.
+            if material['name']=='aba699' and top['name'].endswith('.Floor'): continue
+            pbr=material.setdefault('pbrMetallicRoughness',{})
+            # The player uses core metallic/roughness. No offline shader or environment required.
+            if material['name'] in ('d6ccbd','909c89'):
+                pbr.update(metallicFactor=.38,roughnessFactor=.135)
+            if material['name']=='d6ccbd': pbr['baseColorFactor']=[.49,.43,.38,1]
+            if material['name'] in ('c8dab9','c4cfc6','f6ead9'):
+                pbr.update(roughnessFactor=.2)
+            primitives.append(dict(material=len(doc['materials']),indices=emit(np.concatenate(ids),'SCALAR'),
+                                   attributes=dict(POSITION=emit(np.concatenate(pos),'VEC3'),NORMAL=emit(np.concatenate(norm),'VEC3'))))
+            doc['materials'].append(material)
+        doc['buffers'] = [{'byteLength':len(block)}]
+        blob = json.dumps(doc,separators=(',',':')).encode()
+        blob += b' '*(-len(blob)%4)
+        yield top['name'],x,z,struct.pack('<5I',magic,2,28+len(blob)+len(block),len(blob),kind)+blob+struct.pack('<II',len(block),0x004e4942)+block
+
+
+def publish(path, folder):
+    folder.mkdir(parents=True,exist_ok=False)
+    (folder/'maps').mkdir()
+    (folder/'content').mkdir()
+    models=list(pieces(path))
+    ox=round(32-(min(p[1] for p in models)+max(p[1] for p in models))/2,3)
+    oz=round(32-(min(p[2] for p in models)+max(p[2] for p in models))/2,3)
+    types,entities,lights,volumes={ },[],[],[]
+    floors=[i for i,(name,*_) in enumerate(models) if name.endswith('.Floor')]
+    if len(floors)<2: raise ValueError('The playable floor needs at least two rooms')
+    for i,(name,x,z,data) in enumerate(models):
+        asset=f'content/part{i:03}.glb'
+        (folder/asset).write_bytes(data)
+        x,z=round(x+ox,4),round(z+oz,4)
+        key=f'part{i:03}'
+        types[key]=dict(name=name,view=dict(model=asset,scale=1,forward='-z',center=False,fit=False,team='none'),sight=24)
+        entities.append(dict(type=key,owner=1 if i==floors[0] else 2 if i==floors[1] else 0,pos=[x,z],components=dict(Transform=dict(y=0,scale=1),StaticModel=dict(asset=asset))))
+        if name.startswith('WINDOW-'):
+            lights.append(dict(name=name,type='spot',x=x,z=z+.23,height=1.7,color=[1,.89,.73],intensity=3.9,radius=5,angle=38,pitch=38,yaw=106))
+            volumes.append(dict(id=len(volumes)+1,center=[x-.32,1,z+1.35],halfExtents=[.83,.48,1.57],rotation=[32,-13,0],feather=.39,color=[1,.89,.68],density=.29))
+        if 'Headwall' in name or name.startswith('DESK-'):
+            lights.append(dict(name=name,x=x,z=z+.6,height=1.56,color=[1,.86,.65],intensity=1.2,radius=2.2))
+    post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=.9,fresnel=.77,roughCutoff=.44),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])
+    if len(volumes)>8: raise ValueError('The renderer supports eight local fog volumes')
+    post['localFog']=dict(enabled=True,ambient=2.65,volumes=volumes)
+    write(folder/'Foundation.aiverse',dict(format=1,name='Hospital SDK',manifest='game.json'))
+    write(folder/'game.json',dict(name='Hospital SDK',id='org.aiverse.hospital.demo',module='game',version='0.1.0',rules='rules.json',maps=[dict(file='maps/floor.json',title='Foundation')],postfx=post,lighting=dict(time=.42,dayLength=0,clouds=0)))
+    write(folder/'rules.json',dict(victory='noEntities',types=types))
+    write(folder/'maps/floor.json',dict(name='Foundation',size=[64,64],players=[dict(name='Demo',team=1),dict(name='Staff',team=2)],terrain=dict(rows=['.'*64]*64),entities=entities,lights=lights))
+
+
+if __name__=='__main__':
+    publish(Path(sys.argv[1]),Path(sys.argv[2]))
