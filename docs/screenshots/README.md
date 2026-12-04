@@ -1,5 +1,7 @@
 # Hospital SDK · H01 · на приёмку
 
+[Контактные тени · 19 кадров Studio и плеера](h01/contacts/README.md)
+
 [Инструкция запуска](../foundation.md) · [Строительство, 5,14 с](h01/build-mode.mp4) · [Смена, 8,07 с](h01/scratch/shift.mp4) · [Два окна Studio, 5,38 с](h01/pair/pair.mp4)
 
 ![Растягивание палаты 206 в Studio](h01/approved.png)

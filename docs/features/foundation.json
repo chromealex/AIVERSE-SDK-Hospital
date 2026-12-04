@@ -43,7 +43,9 @@
     "H01.6 · two Studio processes following the same local shift with independent role views",
     "H01 · check cast shadows at the planter and counter in Scene and player",
     "H01.6 · pause on storage outage, resume observation without replaying missed ticks",
-    "H01 · floor-clipped catalogue shadows from model geometry in the editable plan"
+    "H01 · floor-clipped catalogue shadows from model geometry in the editable plan",
+    "H01 · verify seated vases, contact occlusion and soft desktop shadows in the editable plan, native Scene and player",
+    "H01 · all rigid catalogue assemblies grounded on the mini and Valley maps"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

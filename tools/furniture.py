@@ -220,7 +220,7 @@ def bed():
 def chair():
     for x in (-30,30):
         for y in (-29,29):
-            cyl(x,y,15,4.8,29,'977343',1,(y*.2,x*.18,0))
+            cyl(x,y,14.554,4.8,29,'977343',1,(y*.2,x*.18,0))
         b(x*1.17,0,46,14,80,44,'819680',6.8)
         b(x*1.17,0,65,15,78,11,'98aa91',5.2)
     b(0,0,31,75,74,18,'7d917a',7)
@@ -230,7 +230,7 @@ def chair():
 def stand():
     for i in range(3):
         a=i*2*pi/3
-        tube([(19*cos(a),19*sin(a),1),(12*cos(a),12*sin(a),45)],1.8,'a47e57')
+        tube([(19*cos(a),19*sin(a),.27),(12*cos(a),12*sin(a),45)],1.8,'a47e57')
     cyl(0,0,46,46,4,oak,1.7)
     for j,col in enumerate(['526b77','f9f2dc','436375','f9f2dc','7795a7']):
         b(1,-1,48.3+j*.55,20,27,.53,col,.15,rot=(0,0,-16))
@@ -245,12 +245,12 @@ def picture():
             h=22-6*j+6*sin(i/7+j*2)
             b(-4-j,i*2-33,h/2-26,1,2.05,h,c)
 def table():
-    b(0,0,34,55,51,63,'cbbb9f',2)
+    b(0,0,32.75,55,51,65.5,'cbbb9f',2)
     b(0,0,67,58,54,5,'f0e2ce',1)
     for z,h in [(25,37),(54,18)]:
         b(0,26,z,52,3,h,'f1e8d9',1)
         b(0,29,z+4,19,3,2,iron,.8)
-    flowers(-4,0,70,1.15)
+    flowers(-4,0,69.5,1.15)
     cyl(18,4,76,9,13,'738671',1)
 def cabinet():
     b(0,0,97,73,55,194,oak,2)
@@ -261,7 +261,7 @@ def iv():
     for i in range(5):
         a=i*2*pi/5
         b(10*cos(a),10*sin(a),9,23,3,3,steel,1,rot=(0,0,-a*57.296))
-        cyl(20*cos(a),20*sin(a),5,7,7,coal)
+        cyl(20*cos(a),20*sin(a),4.25,7,8.5,coal)
     cyl(0,0,99,3,185,steel)
     b(0,0,189,43,3,3,steel,1)
     b(0,3,103,21,14,24,ivory,2);b(0,11,105,15,2,11,'3e6575')
@@ -275,7 +275,8 @@ def wheelchair():
             bpy.ops.mesh.primitive_torus_add(major_radius=radius,minor_radius=2,location=(x,12,33),rotation=(0,pi/2,0))
             bpy.context.object.data.materials.append(mat(c))
         for i in range(12):b(x,-12,33,1,1,58,steel,rot=(i*15,0,0))
-        cyl(x,34,8,14,4,coal,1,(0,90,0))
+        cyl(x,34,7,14,4,coal,1,(0,90,0))
+        tube([(x,34,7),(x,27,18),(x,22,44)],1.6,steel)
         cyl(x,-33,56,3,97,iron);b(x,-36,105,5,20,5,coal,2)
         b(x,0,61,7,55,6,coal,2);b(x/1.7,42,16,21,21,3,iron,1)
         cyl(x*.8,28,32,3,38,steel)
@@ -309,7 +310,7 @@ def desk(title='Пост медсестры'):
         b(x,50,134,61,2,36,'6b8a90',.7)
         b(x,32,104,43,14,2,coal,.8)
         for k in range(4):b(x,27+k*3,105,40,1,.7,'697071')
-        b(x-47,55,108,20,23,10,ivory,3)
+        b(x-47,55,107,20,23,10,ivory,3)
         cyl(x+48,57,111,11,19,steel)
         for j in range(5):cyl(x+46+j,57,122,1.2,19,coal,.3,(j*3,j*4-9,0))
     # Filing credenza, printer and work surface inside the open back.
@@ -317,10 +318,10 @@ def desk(title='Пост медсестры'):
         b(x,-104,42,71,46,83,'d5c8b2',1)
         for j in range(3):
             b(x,-80,16+j*26,69,2,25,'e4daca',.9);b(x,-78,22+j*26,17,2,2,iron,.5)
-    b(0,-104,85,218,49,5,ivory,2)
+    b(0,-104,85,218,49,5,'eee6d7',2)  # Dedicated worktop material for contact AO.
     b(79,-105,105,51,40,34,'c5bcaf',3)
     b(79,-86,110,45,6,7,coal,2)
-    flowers(-20,-105,88,1.2)
+    flowers(-20,-105,87.5,1.2)
     for i in range(5):
         b(-222+i*8,-68,124,7,27,50,['68757c','eee5d7','b7a895'][i%3],1)
         b(-222+i*8,-54,133,5,1,12,linen)
@@ -404,7 +405,7 @@ def window():
     b(0,9,45,186,34,6,'ffeed9',1)
     for j in range(8):b(0,11,184-j*3.4,169,7,1.7,'e5d5b9',.5,rot=(-20,0,0))
     for x in [-72,-13,13,72]:cyl(x,14,171,.65,30,'b49e83')
-    plant(45,15,49,.38)
+    plant(45,15,48,.38)
 def glazing(x,z,w,h):
     # One optical surface so a sightline is tinted only once in either direction.
     color='95c9d3'
@@ -505,7 +506,7 @@ def xray():
 
 def couch():
     for x in (-72,72):
-        b(x,0,7,25,68,12,iron,3)
+        b(x,0,6.5,25,68,13,iron,3)
         b(x,0,37,17,45,58,ivory,2)
     b(0,0,64,191,70,10,steel,3)
     b(27,0,75,140,74,14,'5b9f9a',6)
@@ -515,7 +516,7 @@ def couch():
 
 def counter(tint):
     for x in (-90,0,90):
-        b(x,0,45,89,80,86,tint,2)
+        b(x,0,44.25,89,80,88.5,tint,2)
         for z in (24,53,75):
             b(x,41,z,85,2,19,tint,1)
             b(x,44,z+5,26,3,2,steel,1)
@@ -523,7 +524,7 @@ def counter(tint):
 
 def labbench():
     counter('7b9baf')
-    b(-64,-6,125,111,64,58,linen,5)
+    b(-64,-6,124.75,111,64,58.5,linen,5)
     b(-64,-6,155,109,62,6,'566879',2)
     b(-64,27,127,94,3,16,iron,1)
     for x in (-100,-83,-66,-49):b(x,29,129,9,2,4,'85dcd1',.5)
@@ -532,7 +533,7 @@ def labbench():
     b(74,-15,147,61,2,36,'577f94',1)
     for z in (138,146,154):
         b(66,-13,z,38,1,2,'a8dadb')
-    b(74,18,98,55,19,4,coal,1)
+    b(74,18,97.75,55,19,4.5,coal,1)
     b(20,19,100,20,17,9,ivory,2)
 
 def dispensary():
@@ -549,7 +550,7 @@ def dispensary():
     b(0,0,189,230,49,5,ivory,1)
 
 def treadmill():
-    b(0,0,11,92,204,20,iron,5)
+    b(0,0,10.5,92,204,21,iron,5)
     b(0,2,21,70,180,6,coal,2)
     for x in (-43,43):
         tube([(x,-74,12),(x,-66,121),(x,12,104)],4,steel)
@@ -570,7 +571,7 @@ def galley():
     for y in (-28,27):b(87,y,98,76,3,4,steel,1)
 
 def utility():
-    b(0,0,96,177,77,188,'8f9ca3',4)
+    b(0,0,95,177,77,190,'8f9ca3',4)
     for x in (-43,43):
         b(x,39,96,83,4,180,'c2cacc',2)
         b(x+29,43,94,5,5,34,coal,1)
@@ -606,7 +607,7 @@ def sofa():
         b(x,7,42,54,64,16,'d9d7cd',5)
         b(x,-30,69,54,18,58,'d9d7cd',7,rot=(-8,0,0))
 def dining():
-    cyl(0,0,4,60,7,iron,2)
+    cyl(0,0,3.75,60,7.5,iron,2)
     cyl(0,0,40,11,70,steel)
     cyl(0,0,73,106,6,walnut,2)
     cyl(0,0,76,105,2,'d6b993',.7)
@@ -615,7 +616,7 @@ def coffee():
         for y in (-21,21):b(x,y,21,5,5,42,walnut,.9)
     panel(0,0,12,93,46,4,4,walnut)
     panel(0,0,44,111,60,6,8,'97694e')
-    b(-22,3,48,32,21,1.6,'517578',.3,rot=(0,0,8))
+    b(-22,3,47.8,32,21,1.6,'517578',.3,rot=(0,0,8))
     b(-17,0,50,27,21,2,ivory,.3,rot=(0,0,-7))
 def stool():
     for x in (-22,22):
@@ -628,7 +629,7 @@ def swivel():
         a=i*2*pi/5
         x,y=29*cos(a),29*sin(a)
         tube([(0,0,15),(x,y,8)],2.4,coal)
-        cyl(x,y,5,9,5,iron,1,(0,90,0))
+        cyl(x,y,4.5,9,5,iron,1,(0,90,0))
     cyl(0,0,27,9,33,steel,1)
     b(0,0,45,54,51,11,coal,4)
     b(0,-25,74,52,10,57,'394149',4,rot=(-7,0,0))
@@ -639,7 +640,7 @@ def workdesk():
     for x in (-68,68):b(x,0,36,5,70,72,walnut,1)
     b(0,-31,45,136,5,50,'ae8e72',1)
     panel(0,0,75,152,76,6,5,'ab8461')
-    b(-46,2,36,38,62,69,'87674e',1)
+    b(-46,2,35.25,38,62,70.5,'87674e',1)
     for h in (22,43,64):b(-46,34,h,18,3,2,steel,.5)
     b(14,-14,80,29,20,4,iron,1);cyl(14,-14,91,5,21,iron)
     b(14,-14,110,61,6,38,coal,2)
@@ -648,14 +649,14 @@ def workdesk():
     b(51,17,80,7,11,4,coal,1,'sphere')
 def meeting():
     for x in (-96,96):
-        b(x,0,37,16,96,73,walnut,3)
+        b(x,0,36.75,16,96,73.5,walnut,3)
     panel(0,0,75,310,124,7,29,'9a7351')
     for x in (-74,74):b(x,0,79,32,10,2,iron,.7)
 def cafe():
-    b(0,0,49,338,84,94,'333436',2)
+    b(0,0,48.25,338,84,96.5,'333436',2)
     for i in range(24):b(-161+i*14,42,54,13.5,4,83,['696e70','75797b','666b70'][i%3],.6)
     panel(0,0,100,350,96,7,4,'34373a')
-    b(0,0,130,99,52,56,'96918b',4)
+    b(0,0,130.75,99,52,54.5,'96918b',4)
     b(0,26,134,93,6,32,coal,2)
     for x in (-32,-10,12,34):
         cyl(x,30,133,10,5,steel,.7,(90,0,0))
@@ -684,7 +685,7 @@ def therapy():
         tube([(x,-96,7),(x,-90,104),(x,90,104),(x,96,7)],3.5,steel)
         for y in (-72,72):
             cyl(x,y,52,7,99,steel)
-            cyl(x,y,4,23,7,coal,2)
+            cyl(x,y,3.75,23,7.5,coal,2)
     panel(0,0,4,108,208,7,6,'99b6a7')
     for y in range(-80,90,20):b(0,y,8,80,1,1,'d9ded3')
 def entrance():
@@ -706,11 +707,11 @@ def sanitary():
     # Compact pair of fixtures against the plumbing wall. Units are cm.
     b(-36,-23,45,39,17,75,ivory,5)
     b(-36,-23,83,41,19,5,linen,2)
-    b(-36,6,20,32,42,39,ivory,9)
+    b(-36,6,19.75,32,42,39.5,ivory,9)
     b(-36,7,35,41,53,21,linen,9,'sphere')
     b(-36,7,44,31,41,4,'a9bfbd',1,'sphere')
     tube([(-36+18*cos(i*pi/24),7+23*sin(i*pi/24),45) for i in range(48)],3,linen,True)
-    b(35,-10,43,56,42,80,'a0b5a5',3)
+    b(35,-10,42.5,56,42,85,'a0b5a5',3)
     panel(35,-10,85,62,46,7,8,linen)
     b(35,-7,89,45,28,4,'bed0ce',1,'sphere')
     cyl(35,-7,91,5,1,iron)

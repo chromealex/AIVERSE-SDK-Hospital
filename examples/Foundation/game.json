@@ -15,7 +15,10 @@
     "hdr": "on",
     "effects": [
       {
-        "type": "ambientOcclusion"
+        "type": "ambientOcclusion",
+        "radius": 0.62,
+        "intensity": 1.4,
+        "maxPixels": 36
       },
       {
         "type": "screenSpaceReflections",

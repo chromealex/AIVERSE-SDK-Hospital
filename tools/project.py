@@ -5,7 +5,7 @@ import hashlib
 import struct
 import sys
 from copy import deepcopy
-from finish import apply_floor
+from finish import apply_contact, apply_floor
 
 
 def write(path, data):
@@ -109,6 +109,10 @@ def pieces(path):
             if material['name']=='95c9d3':
                 material.update(name='VisionGlass',alphaMode='BLEND',doubleSided=True)
                 pbr.update(baseColorFactor=[.30,.66,.74,.27],metallicFactor=0,roughnessFactor=.10)
+            # Only work surfaces receive extra sun diffusion. The dedicated
+            # finish keeps the vase, display and lettering independently lit.
+            if material['name'] in ('eee6d7', 'f6ead9', 'd9e2e1', 'ab8461', '9a7351', '97694e', '34373a', 'f0e2ce'):
+                material.setdefault('extras', {})['aiverseShadowDiffusion'] = .085
             if material['name']=='909c89':
                 pbr.update(metallicFactor=.38,roughnessFactor=.135)
             if material['name'] in ('c8dab9','c4cfc6','f6ead9'):
@@ -116,6 +120,8 @@ def pieces(path):
             indices=emit(np.concatenate(ids),'SCALAR')
             points=np.concatenate(pos)
             attributes=dict(POSITION=emit(points,'VEC3'),NORMAL=emit(np.concatenate(norm),'VEC3'))
+            if material.get('extras',{}).get('aiverseShadowDiffusion') or material['name']=='ffeed9':
+                apply_contact(doc,block,material,mat,groups,points,attributes,emit)
             if top['name'].endswith('.Floor') and material['name'] in ('d6ccbd','998e83','b3704a'):
                 apply_floor(doc,block,pbr,points,[x,z],attributes,emit,material['name'])
             primitives.append(dict(material=len(doc['materials']),indices=indices,attributes=attributes))
@@ -134,6 +140,7 @@ def publish(path, folder, items=()):
     folder.mkdir(parents=True,exist_ok=False)
     (folder/'maps').mkdir()
     (folder/'content').mkdir()
+    counters={q['code']:q for q in items if q['kind'] in ('desk','reception')}
     models=list(pieces(path))
     ox=round(32-(min(p[1] for p in models)+max(p[1] for p in models))/2,3)
     oz=round(32-(min(p[2] for p in models)+max(p[2] for p in models))/2,3)
@@ -169,14 +176,21 @@ def publish(path, folder, items=()):
                     center=[x+1.44*dx-.36*dz,1.03,z+1.44*dz+.36*dx],
                     halfExtents=[width*.46,.52,1.74],rotation=[34,-16+turn*90,0],
                     feather=.32,color=[1,.92,.76],density=.085))
+        if name in counters:
+            turn=counters[name].get('angle',0)
+            dx,dz=[(0,-1),(1,0),(0,1),(-1,0)][turn]
+            lights.append(dict(name=name+'.Bounce',type='tube',x=x+1.8*dx,z=z+1.8*dz,
+                               height=2.15,length=4.6,sourceRadius=.28,yaw=90*turn,
+                               color=[1,.86,.70],intensity=.48,radius=4.4))
         if 'Headwall' in name or name.startswith('DESK-'):
             lights.append(dict(name=name,x=x,z=z+.6,height=1.56,color=[1,.86,.65],intensity=1.2,radius=2.2))
-    post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=1,fresnel=.45,roughCutoff=.49,steps=64,maxDistance=12),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])
+    post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion',radius=.62,intensity=1.4,maxPixels=36),dict(type='screenSpaceReflections',intensity=1,fresnel=.45,roughCutoff=.49,steps=64,maxDistance=12),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])
     post['localFog']=dict(enabled=bool(volumes),ambient=3.15,volumes=volumes)
     write(folder/'Foundation.aiverse',dict(format=1,name='Hospital SDK',manifest='game.json'))
     write(folder/'game.json',dict(name='Hospital SDK',id='org.aiverse.hospital.demo',module='game',version='0.1.0',rules='rules.json',maps=[dict(file='maps/floor.json',title='Foundation')],postfx=post,lighting=dict(time=.42,dayLength=0,clouds=0)))
     write(folder/'rules.json',dict(victory='noEntities',types=types))
-    write(folder/'maps/floor.json',dict(name='Foundation',size=[64,64],players=[dict(name='Demo',team=1),dict(name='Staff',team=2)],terrain=dict(rows=['.'*64]*64),entities=entities,lights=lights))
+    write(folder/'maps/floor.json',dict(name='Foundation',size=[64,64],players=[dict(name='Demo',team=1),dict(name='Staff',team=2)],terrain=dict(rows=['.'*64]*64),entities=entities,lights=lights,
+        lighting=dict(time=.5, sunDir=[.65, 1, -.22])))
 
 
 if __name__=='__main__':

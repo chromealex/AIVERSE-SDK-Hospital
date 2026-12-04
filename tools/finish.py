@@ -65,3 +65,53 @@ def apply_floor(doc, block, pbr, points, origin, attributes, emit, color='d6ccbd
     if color != 'd6ccbd':
         pbr['baseColorFactor'] = [(int(color[i:i+2], 16)/255)**2.2 for i in (0, 2, 4)] + [1]
         pbr['roughnessFactor'] = .33 if color == 'b3704a' else .88
+
+
+def apply_contact(doc, block, material, receiver, groups, points, attributes, emit):
+    """Bake local contacts within one rigid assembly, in metres.
+
+    Project only the supporting faces near the horizontal surface. An elevated
+    monitor or flower head must not stamp its silhouette into the tabletop.
+    """
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    plane = points[:, 1].max()
+    xz = points[:, [0, 2]]
+    scale = 320  # about 3 mm per texel
+    lo = xz.min(axis=0) - .15
+    size = np.ceil((xz.max(axis=0) + .15 - lo) * scale).astype(int)
+    mask = Image.new('L', tuple(size))
+    draw = ImageDraw.Draw(mask)
+    for key, (positions, _, indices, _) in groups.items():
+        if key == receiver:
+            continue
+        xyz = np.concatenate(positions)
+        index = np.concatenate(indices).reshape(-1, 3)
+        heights = xyz[index, 1] - plane
+        support = index[(heights.min(axis=1) >= -.007) & (heights.max(axis=1) <= .025)]
+        if not len(support):
+            continue
+        pixels = np.rint((xyz[:, [0, 2]] - lo) * scale - .5).astype(int)
+        for face in pixels[support]:
+            draw.polygon(face.reshape(-1).tolist(), fill=255)
+    if not mask.getbbox():
+        return
+    # A tight contact term plus a fainter skirt. The material's occlusion
+    # channel affects indirect illumination only. Direct shadows remain live.
+    close = np.asarray(mask.filter(ImageFilter.GaussianBlur(.012 * scale)), dtype=float)
+    soft = np.asarray(mask.filter(ImageFilter.GaussianBlur(.048 * scale)), dtype=float)
+    ao = np.clip(255 - 1.05 * close - .74 * soft, 28, 255).astype('uint8')
+    data = BytesIO()
+    Image.fromarray(ao).convert('RGB').save(data, 'PNG')
+    png = data.getvalue()
+    attributes['TEXCOORD_0'] = emit((xz - lo) * scale / size, 'VEC2')
+    images = doc.setdefault('images', [])
+    textures = doc.setdefault('textures', [])
+    doc.setdefault('samplers', [dict(wrapS=33071, wrapT=33071, minFilter=9987, magFilter=9729)])
+    material['occlusionTexture'] = dict(index=len(textures), strength=1)
+    textures.append(dict(source=len(images), sampler=0))
+    images.append(dict(bufferView=len(doc['bufferViews']), mimeType='image/png'))
+    doc['bufferViews'].append(dict(buffer=0, byteOffset=len(block), byteLength=len(png)))
+    block.extend(png)
+    block.extend(bytes(-len(block) % 4))

@@ -962,6 +962,23 @@
       "yaw": 106
     },
     {
+      "name": "DESK-1.Bounce",
+      "type": "tube",
+      "x": 30.78,
+      "z": 32.885000000000005,
+      "height": 2.15,
+      "length": 4.6,
+      "sourceRadius": 0.28,
+      "yaw": 0,
+      "color": [
+        1,
+        0.86,
+        0.7
+      ],
+      "intensity": 0.48,
+      "radius": 4.4
+    },
+    {
       "name": "DESK-1",
       "x": 30.78,
       "z": 35.285000000000004,
@@ -974,5 +991,13 @@
       "intensity": 1.2,
       "radius": 2.2
     }
-  ]
+  ],
+  "lighting": {
+    "time": 0.5,
+    "sunDir": [
+      0.65,
+      1,
+      -0.22
+    ]
+  }
 }
