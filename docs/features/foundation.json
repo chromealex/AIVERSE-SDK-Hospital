@@ -33,7 +33,9 @@
     "Valley · specialty equipment in the catalogue, editable plan and both native projects",
     "Valley · waiting, lounge, office and dining furniture with photo-referenced finishes",
     "H01 · close wall returns at room corners without narrowing openings",
-    "F1 and F3 · build a ward from scratch, repair errors and reopen the saved plan in Studio"
+    "F1 and F3 · build a ward from scratch, repair errors and reopen the saved plan in Studio",
+    "H01 · preserve lower-level context and use the same daylight window scene in the kit and native export",
+    "H01 · seal slab, sill, jamb, threshold and wall junctions on both levels"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

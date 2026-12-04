@@ -83,19 +83,28 @@ def block(x,y,z,w,d,h,color,r=0):
 WALL_WIDTH = 14
 
 def wall(length,height,color='c8bcaf'):
-    block(0,0,height/2,length,WALL_WIDTH,height,color,.6)
-    block(0,0,height+.25,length+.6,14.8,1.8,'e1d8d3',.5)
+    # Extend the wall through the slab. Square ends meet adjacent runs
+    # without the grooves made by bevels at each artificial subdivision.
+    block(0,0,(height-12)/2,length,WALL_WIDTH,height+12,color)
+    block(0,0,height+.25,length,14.8,1.8,'e1d8d3')
     for side in [-1,1]:
-        block(0,side*7.4,8,length,1.8,16,'91977d',.5)
+        block(0,side*7.4,7.5,length,1.8,17,'91977d')
 
 def edges(r):
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
-    return [(False,y,x,x+w,196),(True,x+w,y,y+d,146),(False,y+d,x,x+w,130 if r['use']!='hall' else 32),(True,x,y,y+d,146)]
+    for vertical,line,start,end,h in [(False,y,x,x+w,196),(True,x+w,y,y+d,146),
+            (False,y+d,x,x+w,130 if r['use']!='hall' else 32),(True,x,y,y+d,146)]:
+        along,across,length=('y','x','d') if vertical else ('x','y','w')
+        for op in openings:
+            if op[across]!=line or not op[length] or op[along]>=end or op[along]+op[length]<=start:
+                continue
+            h=max(h,{'window':196,'entrance':172,'door':130}[op['kind']])
+        yield vertical,line,start,end,h
 
 def floor(r):
     w,d=r['w'],r['d']
     color={'wood':'b3704a','carpet':'998e83'}.get(r.get('finish'),'d6ccbd')
-    block(0,0,-6,w,d,12,color,.4)
+    block(0,0,-6,w,d,12,color)
     if r['use']=='hall':
         for t in [96,d-60]:
             block(0,t-d/2,.15,w,23,.3,'909c89')
@@ -132,6 +141,7 @@ if len(items)>75:
 
 # Split the perimeter at every shared corner and opening. One span owns each wall.
 accents={r['code']:{'teal':'54696a','ochre':'ba9e6e'}.get(r.get('accent'),'c8bcaf') for r in rooms}
+openings=[q for q in items if q['kind'] in ('door','window','entrance')]
 spans={}
 for r in rooms:
     x,y,w,d=(r[k] for k in ['x','y','w','d'])

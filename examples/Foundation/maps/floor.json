@@ -894,37 +894,139 @@
       "radius": 2.2
     },
     {
-      "name": "WINDOW-1",
+      "name": "WINDOW-1.Pane1",
       "type": "spot",
-      "x": 30.65,
+      "x": 29.974999999999998,
       "z": 27.405,
-      "height": 1.7,
+      "height": 1.78,
       "color": [
         1,
-        0.89,
-        0.73
+        0.92,
+        0.79
       ],
-      "intensity": 3.9,
-      "radius": 5,
-      "angle": 38,
-      "pitch": 38,
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
       "yaw": 106
     },
     {
-      "name": "WINDOW-2",
+      "name": "WINDOW-1.Pane2",
       "type": "spot",
-      "x": 36.05,
+      "x": 30.424999999999997,
       "z": 27.405,
-      "height": 1.7,
+      "height": 1.78,
       "color": [
         1,
-        0.89,
-        0.73
+        0.92,
+        0.79
       ],
-      "intensity": 3.9,
-      "radius": 5,
-      "angle": 38,
-      "pitch": 38,
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
+      "yaw": 106
+    },
+    {
+      "name": "WINDOW-1.Pane3",
+      "type": "spot",
+      "x": 30.875,
+      "z": 27.405,
+      "height": 1.78,
+      "color": [
+        1,
+        0.92,
+        0.79
+      ],
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
+      "yaw": 106
+    },
+    {
+      "name": "WINDOW-1.Pane4",
+      "type": "spot",
+      "x": 31.325,
+      "z": 27.405,
+      "height": 1.78,
+      "color": [
+        1,
+        0.92,
+        0.79
+      ],
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
+      "yaw": 106
+    },
+    {
+      "name": "WINDOW-2.Pane1",
+      "type": "spot",
+      "x": 35.375,
+      "z": 27.405,
+      "height": 1.78,
+      "color": [
+        1,
+        0.92,
+        0.79
+      ],
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
+      "yaw": 106
+    },
+    {
+      "name": "WINDOW-2.Pane2",
+      "type": "spot",
+      "x": 35.824999999999996,
+      "z": 27.405,
+      "height": 1.78,
+      "color": [
+        1,
+        0.92,
+        0.79
+      ],
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
+      "yaw": 106
+    },
+    {
+      "name": "WINDOW-2.Pane3",
+      "type": "spot",
+      "x": 36.275,
+      "z": 27.405,
+      "height": 1.78,
+      "color": [
+        1,
+        0.92,
+        0.79
+      ],
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
+      "yaw": 106
+    },
+    {
+      "name": "WINDOW-2.Pane4",
+      "type": "spot",
+      "x": 36.724999999999994,
+      "z": 27.405,
+      "height": 1.78,
+      "color": [
+        1,
+        0.92,
+        0.79
+      ],
+      "intensity": 2.5,
+      "radius": 5.4,
+      "angle": 12,
+      "pitch": 34,
       "yaw": 106
     },
     {

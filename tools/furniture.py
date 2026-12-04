@@ -330,28 +330,85 @@ def desk(title='Пост медсестры'):
         tube(pts,.65,'436134')
         for j,(x,y,z) in enumerate(pts[4:]):
             b(x+4*cos(j*3),y,z,9,4,12,'517337',0,'sphere',(15,j*38,45))
+def courtyard():
+    """Shallow scenic relief behind the sash. Batch the foliage by finish."""
+    rng=random.Random(61)
+    layers={}
+    def patch(points,depth,color):
+        polygon=list(dict.fromkeys((max(-83,min(83,x)),depth,max(49,min(181,z))) for x,z in points))
+        if len(polygon)<3:return
+        verts,faces=layers.setdefault(color,([],[]))
+        start=len(verts)
+        verts.extend(polygon)
+        faces.append(tuple(range(start,len(verts))))
+    def crown(x,z,r,depth,color):
+        # Clockwise in the XZ plane. The kit reverses winding on export.
+        angles=[-j*pi/6 for j in range(12)]
+        patch([(x+r*cos(a),z+.82*r*sin(a)) for a in angles],depth,color)
+
+    for i,(base,tint) in enumerate([(126,'c3d1bd'),(107,'a5ba8b'),(82,'8ea675')]):
+        for j in range(12):
+            x=-82+15*j
+            top=base+9*sin(.07*x+i)+rng.uniform(-5,5)
+            patch([(x-12,48),(x-12,top),(x+12,top),(x+12,48)],3.06+i*.09+j*.004,tint)
+            crown(x,top,17,3.11+i*.09+j*.003,tint)
+
+    for trunk,side in [(-56,1),(62,-1)]:
+        for i in range(6):
+            x=trunk+side*(i*4-6)
+            z=63+i*17
+            patch([(x-2,z-18),(x+3,z+18),(x+5,z+18),(x+2,z-18)],3.38+i*.01,'8a8764')
+            for sign in (-1,1):
+                tx=x+sign*rng.uniform(13,34)
+                tz=z+rng.uniform(12,25)
+                patch([(x,z),(tx,tz),(tx+.7,tz),(x+1.8,z)],3.46+i*.01,'878366')
+                for j in range(5):
+                    cx=tx+rng.gauss(0,11)
+                    cz=tz+rng.gauss(0,9)
+                    if abs(cx)>84 or cz>178:continue
+                    sun=cz>126 or rng.random()<.35
+                    colors=('adb978','c5ce8a','d6dc94','e7e4ae') if sun else ('738d58','86a263','9fb96c','bac878')
+                    depth=3.6+rng.random()*.68
+                    crown(cx,cz,10,depth,colors[0])
+                    for k in range(24):
+                        dx=rng.gauss(0,6)
+                        dz=rng.gauss(0,6)
+                        lx,lz=cx+dx,cz+dz
+                        if abs(lx)>81 or not 52<lz<178:continue
+                        shade=max(0,min(3,int(1.5+dz*.16+rng.uniform(-1.4,1.4))))
+                        crown(lx,lz,rng.uniform(1.2,4.4),depth+.018+k*.004,colors[shade])
+    for color,(verts,faces) in layers.items():
+        obj=mesh('Courtyard',verts,faces,color)
+        bs=obj.data.materials[0].node_tree.nodes['Principled BSDF']
+        bs.inputs['Emission Color'].default_value=bs.inputs['Base Color'].default_value
+        bs.inputs['Emission Strength'].default_value=.65
+
 def window():
-    b(0,-7,96,180,14,192,'dccdbc',1)
+    # Centred on the same axis as the wall. The sill and head are solid,
+    # leaving the glazed part of the opening clear.
+    b(0,0,17,180,14,58,'c8bcaf')
+    b(0,0,188,180,14,16,'c8bcaf')
+    b(0,0,196.25,180,14.8,1.8,'e1d8d3')
+    for side in (-1,1):
+        b(0,side*7.4,7.5,180,1.8,17,'91977d')
+        b(side*86,0,115,12,19,146,'f4ebdc',.65)
     b(0,1,115,170,4,139,'c8dab9')
     glass=mat('c8dab9').node_tree.nodes['Principled BSDF']
     glass.inputs['Emission Color'].default_value=(.95,1,.72,1)
     glass.inputs['Emission Strength'].default_value=1.15
-    # Foliage in the reveal, warm glazing and slats with lift cords.
-    rng=random.Random(61)
-    for _ in range(195):
-        x=rng.uniform(-81,81);z=rng.uniform(55,174)
-        b(x,3,z,rng.uniform(3,12),2,rng.uniform(3,13),rng.choice(['798e53','a6b763','d3d793','728841','b1c580','e6e9bd','849963']),0,'sphere')
-    for x in [-84,-42,0,42,84]:
-        b(x,6,116,5 if x%84 else 8,8,142,'f4ebdc',.8)
+    courtyard()
+    for x in [-42,0,42]:
+        b(x,6,116,5,8,142,'f4ebdc',.8)
     for z in [46,112,183]:
-        b(0,6,z,176,9,6,'fff5de',.8)
-    b(0,13,45,184,27,6,'ffeed9',1)
-    for j in range(12):b(0,11,184-j*3.4,169,7,1.7,'e5d5b9',.5,rot=(-20,0,0))
-    for x in [-72,-13,13,72]:cyl(x,14,165,.65,44,'b49e83')
+        b(0,6,z,182,9,6,'fff5de',.8)
+    b(0,9,45,186,34,6,'ffeed9',1)
+    for j in range(8):b(0,11,184-j*3.4,169,7,1.7,'e5d5b9',.5,rot=(-20,0,0))
+    for x in [-72,-13,13,72]:cyl(x,14,171,.65,30,'b49e83')
     plant(45,15,49,.38)
 def door():
-    for x in (-52,52):b(x,0,65,8,16,130,'baa185',1)
-    b(0,0,129,112,17,9,'ccb497',1)
+    for x in (-53,53):b(x,0,64,10,19,130,'baa185',.65)
+    b(0,0,.1,111,16,.6,'b9ad9d')
+    b(0,0,129,116,20,9,'ccb497',.65)
     before=set(sc.objects)
     b(-44,0,61,87,5,122,'889782',2)
     b(-44,3,86,30,2,52,'efdfc7',.8)
@@ -609,12 +666,13 @@ def therapy():
     panel(0,0,4,108,208,7,6,'99b6a7')
     for y in range(-80,90,20):b(0,y,8,80,1,1,'d9ded3')
 def entrance():
-    for x in [-107,-54,54,107]:
-        b(x,0,83,6,14,166,steel,1)
+    b(0,0,.1,221,16,.6,steel)
+    for x in [-108,-54,54,108]:
+        b(x,0,82,9 if abs(x)>100 else 6,19,166,steel,.65)
     for x in [-80,80]:
         b(x,0,78,49,6,153,'91bfc4',2)
         b(x,4,78,50,2,11,teal)
-    b(0,0,163,220,16,20,coal,2)
+    b(0,0,163,225,20,20,coal,1)
     for i in [-1,1]:
         b(i*21,10,163,31,2,5,linen,.8,rot=(0,i*26,0))
     panel(0,44,3,188,87,6,7,'486662')
@@ -648,7 +706,8 @@ if __name__=='__main__':
         basis=[o.matrix_world.copy() for o in models]
         if fn==chair:
             basis=[Matrix.Rotation(radians(54),4,'Z')@m for m in basis]
-        for i in range(4 if fn not in [plant,hub,iv,window,rail,door,picture] else 1):
+        turns=2 if fn in (window,door) else 1 if fn in (plant,hub,iv,rail,picture) else 4
+        for i in range(turns):
             for o,m in zip(models,basis):o.matrix_world=Matrix.Rotation(-pi*i/2,4,'Z')@m
             sc.render.resolution_x=sc.render.resolution_y=max(240,int(span*1.65))
             camera.data.ortho_scale=span

@@ -150,10 +150,22 @@ def publish(path, folder, items=()):
         if name in windows or (not items and name.startswith('WINDOW-')):
             turn=windows.get(name,{}).get('angle',0)
             dx,dz=[(0,1),(-1,0),(0,-1),(1,0)][turn]
-            lights.append(dict(name=name,type='spot',x=x+dx*.23,z=z+dz*.23,height=1.7,color=[1,.89,.73],intensity=3.9,radius=5,angle=38,pitch=38,yaw=106+90*turn))
+            # Sample across the clear panes. Rotate both the beam offset and its
+            # local scattering volume with the inward normal of the window.
+            width=(windows.get(name,{}).get('w') or windows.get(name,{}).get('d') or 180)/100
+            panes=4 if len(windows)<=8 else 2
+            for pane in range(panes):
+                offset=((pane+.5)/panes-.5)*width
+                lights.append(dict(name=f'{name}.Pane{pane+1}',type='spot',
+                    x=x+dx*.23+dz*offset,z=z+dz*.23-dx*offset,height=1.78,
+                    color=[1,.92,.79],intensity=10/panes,radius=5.4,
+                    angle=12 if panes==4 else 21,pitch=34,yaw=106+90*turn))
             # PRISMA accepts eight local volumes. Remaining windows keep their lights.
             if len(volumes)<8:
-                volumes.append(dict(id=len(volumes)+1,center=[x+1.35*dx-.32*dz,1,z+1.35*dz+.32*dx],halfExtents=[.83,.48,1.57],rotation=[32,-13+turn*90,0],feather=.39,color=[1,.89,.68],density=.42))
+                volumes.append(dict(id=len(volumes)+1,
+                    center=[x+1.44*dx-.36*dz,1.03,z+1.44*dz+.36*dx],
+                    halfExtents=[width*.46,.52,1.74],rotation=[34,-16+turn*90,0],
+                    feather=.32,color=[1,.92,.76],density=.72))
         if 'Headwall' in name or name.startswith('DESK-'):
             lights.append(dict(name=name,x=x,z=z+.6,height=1.56,color=[1,.86,.65],intensity=1.2,radius=2.2))
     post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=1,fresnel=.45,roughCutoff=.49,steps=64,maxDistance=12),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])

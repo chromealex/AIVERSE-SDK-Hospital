@@ -15,6 +15,7 @@ import desk1 from './art/desk1.webp'
 import desk2 from './art/desk2.webp'
 import desk3 from './art/desk3.webp'
 import door0 from './art/door0.webp'
+import door1 from './art/door1.webp'
 import hub0 from './art/hub0.webp'
 import iv0 from './art/iv0.webp'
 import picture0 from './art/picture0.webp'
@@ -33,6 +34,7 @@ import wheelchair1 from './art/wheelchair1.webp'
 import wheelchair2 from './art/wheelchair2.webp'
 import wheelchair3 from './art/wheelchair3.webp'
 import window0 from './art/window0.webp'
+import window1 from './art/window1.webp'
 import sanitary0 from './art/sanitary0.webp'
 import sanitary1 from './art/sanitary1.webp'
 import sanitary2 from './art/sanitary2.webp'
@@ -242,6 +244,7 @@ export default {
   desk2,
   desk3,
   door0,
+  door1,
   hub0,
   iv0,
   picture0,
@@ -260,4 +263,5 @@ export default {
   wheelchair2,
   wheelchair3,
   window0,
+  window1,
 }

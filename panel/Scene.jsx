@@ -204,133 +204,54 @@ function Wall({ o, h = 126, ghost = false }) {
     </g>
   )
 }
-function Opening({ o, h }) {
-  const { x, y, w, d } = o,
-    L = w || d,
-    window = o.kind === 'window',
-    a = xy(x, y)
-  if (o.kind === 'entrance') {
-    const [cx, cy] = xy(x + w / 2, y + d / 2)
-    const span = (L * 360) / 220
-    return (
-      <g>
+function Opening({ o, h, seated = false }) {
+  const { x, y, w, d, kind } = o
+  const length = w || d
+  const entrance = kind === 'entrance'
+  const turn = d ? (entrance && o.angle === 3 ? 3 : 1) : entrance && o.angle === 2 ? 2 : 0
+  const [span, nominal] = entrance ? [360, 220] : kind === 'window' ? [330, 180] : [260, 110]
+  // Wall footprints extend towards +x or -y. Seat the centre of each
+  // frame on that same axis. Stretch only along the projected wall.
+  const [cx, cy] = xy(x + w / 2 + (d ? 6.5 : 0), y + d / 2 - (w ? 6.5 : 0))
+  const scale = length / nominal
+  const [u, v] = d ? [0.1305, 0.679] : [0.9915, -0.0894]
+  const stretch = (scale - 1) / (u * u + v * v)
+  const along = [1 + stretch * u * u, stretch * u * v, stretch * u * v, 1 + stretch * v * v]
+  return (
+    <g>
+      {kind === 'window' && !seated && <Wall o={o} h={h} />}
+      {kind === 'door' && (
+        <polygon
+          points={footprint(w ? { x, y: y - 14, w, d: 17 } : { x: x - 2, y, w: 17, d })}
+          fill="#c6bcae"
+        />
+      )}
+      <g transform={`translate(${cx} ${cy}) matrix(${along.join(' ')} 0 0)`}>
         <image
-          href={art['entrance' + (d ? (o.angle === 3 ? 3 : 1) : o.angle === 2 ? 2 : 0)]}
-          x={cx - span / 2}
-          y={cy - span / 2}
+          href={art[kind + turn]}
+          x={-span / 2}
+          y={-span / 2}
           width={span}
           height={span}
-        />
-        <path d={'M' + a.join(' ') + 'L' + xy(x + w, y + d).join(' ')} stroke="#70f6de" strokeWidth="10" />
-      </g>
-    )
-  }
-  if (w) {
-    const [cx, cy] = xy(x + L / 2, y)
-    const span = window ? 330 : 260
-    const width = (span * L) / (window ? 180 : 110)
-    const height = (span * h) / (window ? 192 : 132)
-    return (
-      <g>
-        <image
-          href={window ? art.window0 : art.door0}
-          x={cx - width / 2}
-          y={cy - height / 2}
-          width={width}
-          height={height}
-          preserveAspectRatio="none"
           pointerEvents="none"
         />
-        <polygon
-          points={pts([
-            [x, y],
-            [x + w, y],
-            [x + w, y, h],
-            [x, y, h],
-          ])}
-          fill="transparent"
-        />
       </g>
-    )
-  }
-  const tr = 'matrix(' + (w ? '.9915 -.0894' : '.1305 .679') + ' 0 1 ' + a.join(' ') + ')'
-  const height = h * 0.73
-  return (
-    <g transform={tr}>
-      {window ? (
-        <g>
-          <rect width={L} height={height} y={-height} fill="url(#hstone)" />
-          <rect
-            x="5"
-            y={-height + 13}
-            width={L - 10}
-            height={height - 60}
-            fill="url(#hsky)"
-            stroke="#978e83"
-            strokeWidth="9"
-          />
-          {Array.from({ length: 66 }, (_, i) => (
-            <circle
-              key={i}
-              cx={12 + ((i * 37) % (L - 24))}
-              cy={-50 - ((i * i * 17) % Math.max(1, height - 88))}
-              r={3 + (i % 7)}
-              fill={['#859c5a', '#bdc684', '#f6efae', '#628154'][i % 4]}
-              opacity=".58"
-            />
-          ))}
-          <path
-            d={
-              'M5 -' +
-              (height - 12) +
-              'h' +
-              (L - 10) +
-              'v' +
-              (height - 58) +
-              'H5Z M' +
-              L / 2 +
-              ' -' +
-              (height - 12) +
-              'V-46 M6 -' +
-              height * 0.57 +
-              'H' +
-              (L - 5)
-            }
-            fill="none"
-            stroke="#fff9ef"
-            strokeWidth="6"
-          />
-          {Array.from({ length: 8 }, (_, i) => (
-            <rect key={i} x="2" y={-height + 9 + i * 4} width={L - 4} height="3" fill="#ddd3bb" />
-          ))}
-          <rect x="-4" width={L + 8} y="-47" height="8" fill="#fff9ee" />
-        </g>
-      ) : (
-        <>
-          <path d={'M1 0V-' + height + 'H' + (L - 1) + 'V0'} stroke="#aa9380" strokeWidth="11" fill="none" />
-          <g transform={'translate(' + (L - 6) + ' 0) skewY(-34) scale(.62 1)'}>
-            <rect
-              x={8 - L}
-              y={-height + 6}
-              width={L - 8}
-              height={height - 6}
-              fill="url(#hdoor)"
-              stroke="#766d60"
-              strokeWidth="3"
-            />
-            <rect
-              x={32 - L}
-              y={-height + 16}
-              width="23"
-              height={Math.max(10, height * 0.39)}
-              fill="#eaf2e9"
-              stroke="#8a897d"
-              strokeWidth="3"
-            />
-            <rect x={15 - L} y={-height * 0.4} width="21" height="5" rx="2" fill="#eeeeef" stroke="#706c65" />
-          </g>
-        </>
+      {entrance && (
+        <path
+          d={'M' + xy(x, y).join(' ') + 'L' + xy(x + w, y + d).join(' ')}
+          stroke="#70f6de"
+          strokeWidth="10"
+        />
       )}
+      <polygon
+        points={pts([
+          [x, y],
+          [x + w, y + d],
+          [x + w, y + d, h],
+          [x, y, h],
+        ])}
+        fill="transparent"
+      />
     </g>
   )
 }
@@ -349,7 +270,7 @@ function perimeter(r, edge, items) {
     b = s.w ? 'w' : 'd',
     end = s[a] + s[b],
     back = edge === 0,
-    h = back ? 196 : edge === 2 ? (r.use === 'hall' ? 32 : 132) : 135
+    baseHeight = back ? 196 : edge === 2 ? (r.use === 'hall' ? 32 : 130) : 146
   const cuts = items
     .filter(
       (q) =>
@@ -359,6 +280,10 @@ function perimeter(r, edge, items) {
         q[s.w ? 'y' : 'x'] === s[s.w ? 'y' : 'x'],
     )
     .sort((p, q) => p[a] - q[a])
+  const h = cuts.reduce(
+    (height, o) => Math.max(height, o.kind === 'window' ? 196 : o.kind === 'entrance' ? 172 : 130),
+    baseHeight,
+  )
   // Render each shared wall once, including a corridor spanning multiple wards.
   const covered = items
     .filter(
@@ -373,7 +298,7 @@ function perimeter(r, edge, items) {
   const parts = []
   const segments = [
     ...covered,
-    ...cuts.map((q) => ({ start: q[a], end: q[a] + q[b], opening: q })),
+    ...cuts.filter((q) => q.kind !== 'window').map((q) => ({ start: q[a], end: q[a] + q[b], opening: q })),
     { start: end, end },
   ].sort((u, v) => u.start - v.start)
   for (const q of segments) {
@@ -405,6 +330,14 @@ function perimeter(r, edge, items) {
   return (
     <g data-id={r.id} data-edge={edge} key={edge}>
       {parts}
+      {/* A continuous backing keeps subpixel coverage under the window trim. */}
+      {cuts
+        .filter((q) => q.kind === 'window')
+        .map((q) => (
+          <g key={q.id} data-id={q.id}>
+            <Opening o={q} h={h} seated />
+          </g>
+        ))}
     </g>
   )
 }

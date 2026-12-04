@@ -395,11 +395,61 @@ async function exercise() {
     await frame('lower')
     await frame('video-end')
     await click('Сохранить')
-    await click('Основной')
+    await click('Выход на террасу')
+    const cafe = () => onPlan('CAFE')?.querySelector('rect')?.getBoundingClientRect()
+    const before = cafe()
+    await pointer('down', 2300, 1790, onPlan('CAFE'))
+    await pointer('up', 2300, 1790, board())
+    const checkCafe = async (shift) => {
+      await delay(400)
+      const box = cafe()
+      if (
+        !box ||
+        onPlan('ENTRY') ||
+        ['left', 'right', 'top', 'bottom'].some((k) => Math.abs(box[k] - before[k]) > 1)
+      )
+        throw Error('Changed lower-level camera')
+      const aside = document.querySelector('.hf aside')
+      if (
+        shift
+          ? !aside.innerText.includes('Кафе · CAFE')
+          : !Array.from(aside.querySelectorAll('input')).some((el) => el.value === 'CAFE')
+      )
+        throw Error('Lost café selection')
+    }
+    await checkCafe(false)
+    await frame('cafe-build')
     await click('Смена')
     await wait(() => find('Вызов'), 'Valley shift')
+    await checkCafe(true)
+    await frame('cafe-shift')
+    await click('Строить')
+    await checkCafe(false)
+    await click('Смена')
+    await checkCafe(true)
     await click('Вызов')
     await click('Доставить')
+    await checkCafe(true)
+    const ticket = document.querySelector('[data-task] button')
+    if (!ticket) throw Error('Missing cross-floor call')
+    ticket.click()
+    await wait(
+      () =>
+        onPlan('V101') &&
+        !onPlan('CAFE') &&
+        document.querySelector('.hf aside').innerText.includes('Палата 101 · V101'),
+      'Follow call to main floor',
+    )
+    const ward = onPlan('V101').querySelector('rect').getBoundingClientRect()
+    const area = board().getBoundingClientRect()
+    if (
+      ward.width < 100 ||
+      ward.left < area.left ||
+      ward.right > area.right ||
+      ward.top < area.top ||
+      ward.bottom > area.bottom
+    )
+      throw Error('Call target outside view')
     await frame('valley-shift')
     await click('Строить')
     await click('Пресеты')

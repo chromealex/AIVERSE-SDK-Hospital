@@ -1,5 +1,7 @@
 # Hospital SDK · H01 · на приёмку
 
+[Стыки стен, окон и пола · сравнение и запись Studio](h01/joints/README.md)
+
 [Построить палату с нуля, исправить ошибки и провести смену в Studio](h01/scratch/README.md)
 
 [Мебель Valley в Studio](h01/valley/lobby.png) · [Игровой билд](h01/valley/finalplayer.png) · [Видео каталога](h01/valley/valley.mp4)

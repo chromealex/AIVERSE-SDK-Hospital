@@ -444,7 +444,11 @@ function App({ api }) {
         clear()
         pick('select')
         mode(true)
-        select(d.state.plan.items.find((o) => o.code === d.state.ward)?.id)
+        const restored = d.state.plan.items
+        if (!restored.some((o) => o.id === selected && (o.level ?? 1) === level)) {
+          select('')
+          if (!restored.some((o) => (o.level ?? 1) === level)) changeLevel(1)
+        }
         flash('Смена восстановлена')
       }
     } catch (e) {
@@ -583,6 +587,25 @@ function App({ api }) {
       preview(o)
       if (clipboard.current) clipboard.current = o
     } else if (obj) patch({ angle: (obj.angle + 1) % 4, w: obj.d, d: obj.w })
+  }
+  function focusTask(zone) {
+    const room = state.plan.items.find((o) => o.kind === 'room' && o.code === zone)
+    if (!room) return
+    const floor = room.level ?? 1
+    const [x, y] = xy(room.x + room.w / 2, room.y + room.d / 2)
+    select(room.id)
+    if (
+      level !== floor ||
+      x < cam.x ||
+      x > cam.x + cam.w ||
+      y < cam.y ||
+      y > cam.y + cam.h ||
+      Math.min(room.w, room.d * 0.68) / unit < 80
+    ) {
+      const w = Math.max(room.w * 1.7, (room.d * 0.68 + 250) * ratio)
+      setLevel(floor)
+      pan({ x: x - w / 2, y: y - (w / ratio) * 0.6, w })
+    }
   }
   function focus(id) {
     clear()
@@ -744,8 +767,7 @@ function App({ api }) {
       const next = await request({ action, role, plan, revision: doc.draft?.revision || 0 })
       update(next)
       if (action === 'start') {
-        if (level === 0) changeLevel(1)
-        else pan(cam)
+        pan(cam)
         mode(true)
         rate(0)
         clear()
@@ -975,7 +997,19 @@ function App({ api }) {
             {state ? (
               <fieldset className="hf-command-group" disabled={pending}>
                 <Monitor
-                  {...{ state, selected, select, role, changeRole, run, log, latency, doc, task, selectTask }}
+                  {...{
+                    state,
+                    selected,
+                    focusTask,
+                    role,
+                    changeRole,
+                    run,
+                    log,
+                    latency,
+                    doc,
+                    task,
+                    selectTask,
+                  }}
                 />
               </fieldset>
             ) : (

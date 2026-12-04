@@ -156,7 +156,7 @@ export function Controls({ state: s, task: t, speed, rate, run, role, reset, rep
 export function Monitor({
   state: s,
   selected,
-  select,
+  focusTask,
   role,
   changeRole,
   run,
@@ -206,7 +206,7 @@ export function Monitor({
             aria-pressed={task?.id === t.id}
             onClick={() => {
               if (t.stage !== 'closed') selectTask(t.id)
-              select(s.plan.items.find((o) => o.code === t.zone)?.id)
+              focusTask(t.zone)
             }}
           >
             <span>
