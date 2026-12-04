@@ -7,6 +7,8 @@
 
 **В разработке** · [Каталог](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [План разработки · RU](docs/hospital-sdk-plan.md)
 
+[Valley · вся больница](docs/valley.md) · [Скачать 3D-проекты для Studio](examples/Valley-Studio.zip) · [Ocean · блок B](docs/ocean-b.md)
+
 Цифровой двойник больницы для моделирования вызовов, перемещения оборудования и передачи смены.
 
 Установочного архива пока нет. Первая демонстрация рассчитана на автономную работу с вымышленными данными.

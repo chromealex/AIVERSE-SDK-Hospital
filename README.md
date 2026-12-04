@@ -7,6 +7,8 @@
 
 **In development** · [Catalog](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [Implementation plan · RU](docs/hospital-sdk-plan.md)
 
+[Valley hospital · Studio projects](examples/Valley-Studio.zip) · [Screenshots and source map](docs/valley.md) · [Ocean ward](docs/ocean-b.md)
+
 A hospital digital twin for simulating ward calls, equipment tracking and shift handovers.
 
 No installable release yet. The first demo uses fictional data and runs offline.

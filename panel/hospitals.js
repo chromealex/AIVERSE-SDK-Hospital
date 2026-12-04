@@ -1,0 +1,280 @@
+// Teaching layouts in centimetres. Sources and adaptations are listed in docs/.
+import { empty, item, position } from './plan.js'
+
+function layout() {
+  const plan = empty(),
+    rooms = new Map()
+  let level = 1
+  function add(kind, x, y, props = {}) {
+    const q = item(kind, x, y, plan.items, { level, ...props })
+    plan.items.push(q)
+    return q
+  }
+  function room(code, name, x, y, w, d, use = 'other', props = {}) {
+    const r = add('room', x, y, { id: code, code, name, w, d, use, ...props })
+    rooms.set(code, r)
+    return r
+  }
+  function put(code, kind, x, y, angle = 0) {
+    const r = rooms.get(code)
+    const q = add(kind, r.x + x, r.y + y, { angle })
+    if (angle % 2) [q.w, q.d] = [q.d, q.w]
+    return q
+  }
+  function join(code, other, offset) {
+    const a = rooms.get(code),
+      b = rooms.get(other)
+    const vertical = a.x + a.w === b.x || b.x + b.w === a.x
+    const [k, length] = vertical ? ['y', 'd'] : ['x', 'w']
+    const start = Math.max(a[k], b[k]),
+      end = Math.min(a[k] + a[length], b[k] + b[length])
+    const t = start + (offset ?? Math.round((end - start - 110) / 2))
+    if (t < start || t + 110 > end || a.level !== b.level) throw Error(code + ' / ' + other)
+    add('door', vertical ? Math.max(a.x, b.x) : t, vertical ? t : Math.max(a.y, b.y), {
+      w: vertical ? 0 : 110,
+      d: vertical ? 110 : 0,
+    })
+  }
+  function finish() {
+    for (const r of rooms.values()) {
+      level = r.level
+      const hub = add('hub', r.x + 18, r.y + 18)
+      for (let y = 18; y < r.d - 32; y += 45) {
+        hub.y = r.y + y
+        if (!position(hub, plan.items)) break
+      }
+    }
+    return plan
+  }
+  return {
+    room,
+    put,
+    join,
+    add,
+    finish,
+    lower: () => {
+      level = 0
+    },
+  }
+}
+
+export function ocean() {
+  const { room, put, join, add, finish } = layout()
+  room('N', 'Северная галерея', 0, 520, 3240, 250, 'hall')
+  room('S', 'Южная галерея', 0, 1590, 3240, 250, 'hall')
+  room('POST', 'Пост', 1080, 770, 1080, 820, 'other', { label: 'Пост' })
+  join('POST', 'N', 120)
+  join('POST', 'S', 850)
+  put('POST', 'desk', 286, 55, 2)
+  put('POST', 'desk', 286, 580)
+  for (let i = 0; i < 4; i++) put('POST', 'cabinet', 385 + i * 78, 375)
+  put('POST', 'wheelchair', 925, 290)
+  for (let row = 0; row < 2; row++)
+    for (let pair = 0; pair < 3; pair++) {
+      const x = 1080 * pair,
+        y = row ? 1840 : 0
+      for (let j = 0; j < 2; j++) {
+        const index = row * 6 + pair * 2 + j,
+          n = 301 + index,
+          code = 'B' + n,
+          wx = x + 630 * j
+        const right = pair === 2 || (pair === 1 && j === 1)
+        room(code, 'Палата ' + n, wx, y, 450, 520, 'ward', { label: String(n), sideBed: true })
+        join(code, row ? 'S' : 'N', j ? 285 : 60)
+        add('window', wx + 130, row ? y + 520 : y, { angle: row ? 2 : 0 })
+        put(code, 'bed', right ? 210 : 20, 204, right ? 1 : 3)
+        put(code, 'table', right ? 370 : 20, row ? 345 : 117)
+        put(code, 'iv', right ? 290 : 104, row ? 343 : 120)
+        put(code, 'chair', right ? 30 : 330, row ? 380 : 40, row ? 2 : 0)
+        const bath = 'WC' + n,
+          half = pair === 2 ? 1 - j : j
+        room(bath, 'Санузел ' + n, x + 450, y + 260 * half, 180, 260)
+        join(code, bath, 74)
+        put(bath, 'sanitary', 20, half ? 174 : 12, half ? 2 : 0)
+      }
+    }
+  for (const side of [0, 1])
+    for (let i = 0; i < (side ? 2 : 3); i++)
+      for (let row = 0; row < 2; row++) {
+        const code = 'STAFF' + side + i + row,
+          w = side ? 540 : 360
+        room(code, 'Служебная ' + code.slice(5), side * 2160 + i * w, 770 + row * 410, w, 410)
+        join(code, row ? 'S' : 'N')
+        put(code, 'cabinet', 40, 145)
+        put(code, 'table', 135, 180)
+        put(code, 'chair', 220, 170)
+      }
+  return finish()
+}
+
+// Both levels follow the published visitor diagram, with the two oblique wings unfolded.
+export function valley() {
+  const { room, put, join, add, finish, lower } = layout()
+  const hall = (code, x, y, w, d) => room(code, 'Коридор ' + code, x, y, w, d, 'hall')
+  const unit = (code, name, x, y, w, d, parent, label, extra = {}) => {
+    room(code, name, x, y, w, d, 'other', { ...(label ? { label } : {}), ...extra })
+    join(code, parent)
+  }
+  const office = (code) => {
+    put(code, 'cabinet', 50, 42)
+    put(code, 'table', 155, 95)
+    put(code, 'chair', 235, 80)
+  }
+  hall('WEST', 0, 520, 1760, 260)
+  hall('EAST', 2440, 520, 1760, 260)
+  room('NURSE', 'Пост медсестёр', 1760, 520, 680, 780, 'other', { label: 'Пост' })
+  join('WEST', 'NURSE')
+  join('EAST', 'NURSE')
+  put('NURSE', 'desk', 84, 308)
+  put('NURSE', 'wheelchair', 45, 100)
+  put('NURSE', 'cabinet', 510, 65)
+  let number = 101
+  for (const east of [false, true])
+    for (const south of [false, true]) {
+      const beds = east ? (south ? [2, 2, 2, 1] : [0, 2, 2, 2]) : south ? [2, 1, 1, 1] : [2, 2, 2, 1]
+      for (let i = 0; i < 4; i++) {
+        const x = (east ? 2440 : 0) + 440 * i,
+          y = south ? 780 : 0
+        const code = beds[i] ? 'V' + number++ : 'ENDO'
+        room(
+          code,
+          beds[i] ? 'Палата ' + code.slice(1) : 'Эндоскопия',
+          x,
+          y,
+          440,
+          520,
+          beds[i] ? 'ward' : 'other',
+          { label: beds[i] ? code.slice(1) : 'Эндо', sideBed: true },
+        )
+        join(code, east ? 'EAST' : 'WEST', 166)
+        if (!south || x + 440 <= 1120 || x >= 3260)
+          add('window', x + 130, y + (south ? 520 : 0), { angle: south ? 2 : 0 })
+        for (let j = 0; j < beds[i]; j++) {
+          put(code, 'bed', 36 + j * 236, south ? 255 : 35, south ? 2 : 0)
+          put(code, 'table', j ? 212 : 152, south ? 407 : 40)
+        }
+        if (!beds[i]) office(code)
+        if (beds[i] === 1) put(code, 'chair', 310, 232)
+        put(code, 'sanitary', 12, south ? 18 : 430, south ? 0 : 2)
+        put(code, 'iv', 190, 199)
+      }
+    }
+  hall('CROSS', 1760, 1300, 1500, 240)
+  join('CROSS', 'NURSE')
+  hall('LEFT', 1760, 1540, 260, 3420)
+  hall('RIGHT', 3000, 1540, 260, 3420)
+  join('CROSS', 'LEFT')
+  join('CROSS', 'RIGHT')
+  hall('MID', 2020, 2800, 980, 250)
+  join('MID', 'LEFT')
+  join('MID', 'RIGHT')
+  unit('CT', 'Компьютерная томография', 2020, 1540, 980, 780, 'LEFT', 'КТ')
+  unit('LIFT', 'Лифт', 2020, 2320, 330, 480, 'LEFT', 'Лифт', { connector: 'lift' })
+  unit('ADMIN', 'Кабинет', 2350, 2320, 650, 480, 'RIGHT')
+  office('ADMIN')
+  unit('LAB', 'Лаборатория', 2020, 3050, 980, 1010, 'RIGHT', 'Лаборатория')
+  unit('CLINIC', 'Амбулатория', 2020, 4060, 980, 900, 'RIGHT', 'Клиника')
+  for (const id of ['LAB', 'CLINIC', 'CT']) {
+    office(id)
+    put(id, 'table', 645, 200)
+    put(id, 'chair', 690, 311, 2)
+    put(id, 'cabinet', 818, 100)
+  }
+  put('CT', 'scanner', 405, 218)
+  unit('OFFICE', 'Кабинет', 1120, 1300, 640, 420, 'LEFT')
+  office('OFFICE')
+  hall('ER', 0, 2190, 1760, 280)
+  join('ER', 'LEFT')
+  add('entrance', 0, 2230, { w: 0, d: 200, name: 'Вход ER', angle: 1 })
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 2; j++) {
+      const c = 'ER' + i + j
+      room(c, 'Осмотр ' + (i + 1 + j * 4), 440 * i, j ? 2470 : 1720, 440, 470, 'ward', { sideBed: true })
+      join(c, 'ER', 245)
+      put(c, 'bed', 37, j ? 196 : 37, j ? 2 : 0)
+      put(c, 'iv', 185, 161)
+      put(c, 'table', 260, j ? 345 : 42)
+      put(c, 'chair', 315, 186)
+    }
+  hall('IMAGING', 0, 2940, 1760, 220)
+  join('IMAGING', 'LEFT')
+  hall('MRI-WALK', -780, 2940, 780, 220)
+  join('MRI-WALK', 'IMAGING')
+  unit('MRI', 'МРТ', -780, 2280, 530, 660, 'MRI-WALK', 'МРТ')
+  put('MRI', 'scanner', 146, 120)
+  unit('RAD', 'Лучевая диагностика', 0, 3160, 920, 590, 'IMAGING', 'Диагностика')
+  unit('XR', 'Рентген', 920, 3160, 840, 590, 'IMAGING', 'Рентген')
+  hall('REHAB', 0, 3750, 1760, 240)
+  join('REHAB', 'LEFT')
+  unit('PT', 'Реабилитация', 0, 3990, 1010, 970, 'REHAB', 'Реабилитация')
+  unit('OT', 'Эрготерапия', 1010, 3990, 750, 970, 'REHAB', 'Терапия')
+  unit('RX', 'Аптека', -740, 3750, 740, 1210, 'REHAB', 'Аптека')
+  for (const id of ['RAD', 'XR', 'PT', 'OT', 'RX']) {
+    office(id)
+    put(id, 'cabinet', 470, 83)
+    put(id, 'chair', 380, 355)
+  }
+  for (let i = 0; i < 4; i++) put('RX', 'cabinet', 100 + i * 120, 790)
+  put('RAD', 'table', 645, 170)
+  put('PT', 'therapy', 120, 420)
+  put('OT', 'therapy', 530, 490)
+  put('PT', 'wheelchair', 525, 516)
+  put('OT', 'wheelchair', 358, 532)
+  unit('SOC', 'Социальная служба', 3260, 1540, 760, 400, 'RIGHT', 'Соцслужба')
+  office('SOC')
+  unit('DAY', 'Гостиная', 3260, 1940, 760, 780, 'RIGHT', 'Гостиная')
+  for (let i = 0; i < 3; i++) put('DAY', 'chair', 135 + 155 * i, 136)
+  put('DAY', 'stand', 352, 387)
+  put('DAY', 'plant', 631, 95)
+  unit('STAIR', 'Лестница', 3260, 2720, 760, 330, 'RIGHT', 'Лестница', { connector: 'stairs' })
+  unit('WC', 'Туалеты', 3260, 3050, 760, 460, 'RIGHT', 'WC')
+  for (let i = 0; i < 3; i++) put('WC', 'sanitary', 100 + 191 * i, 40)
+  unit('CHECK', 'Регистратуры больницы и клиники', 3260, 3510, 760, 750, 'RIGHT', 'Регистрация')
+  put('CHECK', 'reception', 115, 62)
+  put('CHECK', 'reception', 115, 386)
+  unit('LOBBY', 'Вестибюль и ожидание', 3260, 4260, 900, 700, 'CHECK', 'Вестибюль')
+  join('LOBBY', 'RIGHT')
+  for (let i = 0; i < 4; i++) put('LOBBY', 'chair', 110 + 150 * i, 145)
+  put('LOBBY', 'plant', 82, 560)
+  put('LOBBY', 'wheelchair', 710, 458)
+  unit('ENTRY', 'Главный тамбур', 3490, 4960, 440, 280, 'LOBBY')
+  add('entrance', 3600, 5240, { name: 'Главный вход' })
+  lower()
+  hall('LC', 800, 920, 270, 1920)
+  hall('LT', 1070, 920, 1260, 250)
+  join('LC', 'LT')
+  hall('LB', 1070, 2590, 1530, 250)
+  join('LC', 'LB')
+  unit('GYM', 'Амбулаторная реабилитация', 0, 0, 800, 1300, 'LC', 'Реабилитация')
+  unit('L-OFF', 'Кабинет', 0, 1300, 800, 580, 'LC', 'Кабинет')
+  unit('SUP', 'Снабжение', 0, 1880, 800, 1900, 'LC', 'Снабжение')
+  unit('L-LIFT', 'Лифт', 800, 520, 330, 400, 'LC', 'Лифт', { connector: 'lift' })
+  unit('F0', 'Технический отсек', 800, 0, 330, 520, 'L-LIFT')
+  unit('F1', 'Техническая служба', 1130, 0, 690, 920, 'LT', 'Техслужба')
+  unit('L-WC', 'Туалеты', 1820, 0, 510, 920, 'LT', 'WC')
+  unit('L-STAIR', 'Лестница', 2330, 0, 400, 1170, 'LT', 'Лестница', { connector: 'stairs' })
+  unit('KITCHEN', 'Кухня', 1070, 1170, 920, 1420, 'LC', 'Кухня')
+  unit('CAFE', 'Кафе', 1990, 1170, 740, 1420, 'LT', 'Кафе')
+  join('KITCHEN', 'CAFE')
+  join('CAFE', 'LB')
+  add('entrance', 2730, 1680, { w: 0, d: 200, name: 'Выход на террасу', angle: 3 })
+  unit('CONF', 'Конференц-зал', 800, 2840, 780, 940, 'LB', 'Зал')
+  unit('F2', 'Техническая служба', 1580, 2840, 810, 940, 'LB', 'Техслужба')
+  unit('STORE', 'Склад', 2390, 2840, 520, 940, 'LB', 'Склад')
+  unit('STORE2', 'Второй склад', 2910, 3170, 580, 800, 'STORE', 'Склад')
+  for (const id of ['GYM', 'L-OFF', 'F1', 'F2', 'KITCHEN']) office(id)
+  for (const id of ['SUP', 'STORE', 'STORE2', 'KITCHEN'])
+    for (let i = 0; i < 4; i++) put(id, 'cabinet', 85 + i * 92, 590)
+  for (const id of ['CAFE', 'CONF'])
+    for (let i = 0; i < 3; i++) {
+      put(id, 'table', 118 + i * 195, 402)
+      put(id, 'chair', 107 + i * 195, 267)
+      put(id, 'chair', 107 + i * 195, 482, 2)
+    }
+  put('GYM', 'therapy', 136, 405)
+  put('GYM', 'wheelchair', 462, 475)
+  put('GYM', 'chair', 325, 724)
+  put('L-WC', 'sanitary', 50, 140)
+  put('L-WC', 'sanitary', 266, 140)
+  return finish()
+}

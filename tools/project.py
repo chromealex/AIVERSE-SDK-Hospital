@@ -1,6 +1,7 @@
 """Publish a model-kit assembly as an independent AIVERSE Studio and player project."""
 from pathlib import Path
 import json
+import hashlib
 import struct
 import sys
 from copy import deepcopy
@@ -33,6 +34,13 @@ def pieces(path):
                       [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]])
         return rot*np.array(node.get('scale',[1,1,1]))
     base_added=False
+    roots=[model['nodes'][i] for i in model['scenes'][model['scene']]['nodes']]
+    large=len(roots)>100
+    floor_nodes=[r for r in roots if r['name'].endswith('.Floor')]
+    def center(axis):
+        coords=[r.get('translation',[0,0,0])[axis] for r in floor_nodes]
+        return (min(coords)+max(coords))/2
+
     for root in model['scenes'][model['scene']]['nodes']:
         top=model['nodes'][root]
         if not top.get('children'): continue
@@ -59,6 +67,10 @@ def pieces(path):
             if 'mesh' not in node or 'children' in node: raise ValueError('Expected rigid kit geometry')
             linear=basis@transform(node)
             translate=basis@node.get('translation',[0,0,0])+[0,y+.14,0]
+            if large:
+                # Undo sub-millimetre world-to-parent noise on repeated Blender instances.
+                translate=np.round(translate,4)+0.
+                linear=np.round(linear,8)+0.
             for p in model['meshes'][node['mesh']]['primitives']:
                 group=groups.setdefault(p['material'],[[],[],[],0])
                 points=array(p['attributes']['POSITION'])@linear.T+translate
@@ -73,13 +85,16 @@ def pieces(path):
             base_added=True
             for shade,h,lines in [([.012,.038,.064,1],.01,False),([.021,.061,.088,1],.012,True)]:
                 quads=[]
+                extent=90 if large else 28
                 if not lines:
-                    quads.append((-28,-28,28,28))
+                    quads.append((-extent,-extent,extent,extent))
                 else:
-                    for step in range(-55,56):
+                    for step in range(1-extent*2,extent*2):
                         t=step/2
-                        quads.extend([(t,-28,t+.018,28),(-28,t,28,t+.018)])
+                        quads.extend([(t,-extent,t+.018,extent),(-extent,t,extent,t+.018)])
                 points=np.array([[a,h,b] for x0,z0,x1,z1 in quads for a,b in [(x0,z0),(x0,z1),(x1,z1),(x1,z0)]])
+                if large:
+                    points+=np.array([center(0)-x,0,center(2)-z])
                 indices=(np.arange(len(quads))[:,None]*4+np.array([0,1,2,0,2,3])).reshape(-1,1)
                 normals=np.tile([0,1,0],(len(points),1))
                 doc['materials'].append(dict(pbrMetallicRoughness=dict(baseColorFactor=shade,metallicFactor=0,roughnessFactor=.94)))
@@ -103,12 +118,16 @@ def pieces(path):
             primitives.append(dict(material=len(doc['materials']),indices=indices,attributes=attributes))
             doc['materials'].append(material)
         doc['buffers'] = [{'byteLength':len(block)}]
+        # The entity type owns the name. Identical rotated kit pieces can share one GLB.
+        if large and not top['name'].endswith('.Floor'):
+            doc['nodes'][0]['name']='Assembly'
         blob = json.dumps(doc,separators=(',',':')).encode()
         blob += b' '*(-len(blob)%4)
         yield top['name'],x,z,struct.pack('<5I',magic,2,28+len(blob)+len(block),len(blob),kind)+blob+struct.pack('<II',len(block),0x004e4942)+block
 
 
-def publish(path, folder):
+def publish(path, folder, items=()):
+    windows={q['code']:q for q in items if q['kind']=='window'}
     folder.mkdir(parents=True,exist_ok=False)
     (folder/'maps').mkdir()
     (folder/'content').mkdir()
@@ -118,21 +137,27 @@ def publish(path, folder):
     types,entities,lights,volumes={ },[],[],[]
     floors=[i for i,(name,*_) in enumerate(models) if name.endswith('.Floor')]
     if len(floors)<2: raise ValueError('The playable floor needs at least two rooms')
+    shared={}
     for i,(name,x,z,data) in enumerate(models):
-        asset=f'content/part{i:03}.glb'
-        (folder/asset).write_bytes(data)
+        digest=hashlib.sha256(data).digest()
+        asset=shared.setdefault(digest,f'content/part{i:03}.glb')
+        if not (folder/asset).exists():
+            (folder/asset).write_bytes(data)
         x,z=round(x+ox,4),round(z+oz,4)
         key=f'part{i:03}'
         types[key]=dict(name=name,view=dict(model=asset,scale=1,forward='-z',center=False,fit=False,team='none'),sight=24)
         entities.append(dict(type=key,owner=1 if i==floors[0] else 2 if i==floors[1] else 0,pos=[x,z],components=dict(Transform=dict(y=0,scale=1),StaticModel=dict(asset=asset))))
-        if name.startswith('WINDOW-'):
-            lights.append(dict(name=name,type='spot',x=x,z=z+.23,height=1.7,color=[1,.89,.73],intensity=3.9,radius=5,angle=38,pitch=38,yaw=106))
-            volumes.append(dict(id=len(volumes)+1,center=[x-.32,1,z+1.35],halfExtents=[.83,.48,1.57],rotation=[32,-13,0],feather=.39,color=[1,.89,.68],density=.42))
+        if name in windows or (not items and name.startswith('WINDOW-')):
+            turn=windows.get(name,{}).get('angle',0)
+            dx,dz=[(0,1),(-1,0),(0,-1),(1,0)][turn]
+            lights.append(dict(name=name,type='spot',x=x+dx*.23,z=z+dz*.23,height=1.7,color=[1,.89,.73],intensity=3.9,radius=5,angle=38,pitch=38,yaw=106+90*turn))
+            # PRISMA accepts eight local volumes. Remaining windows keep their lights.
+            if len(volumes)<8:
+                volumes.append(dict(id=len(volumes)+1,center=[x+1.35*dx-.32*dz,1,z+1.35*dz+.32*dx],halfExtents=[.83,.48,1.57],rotation=[32,-13+turn*90,0],feather=.39,color=[1,.89,.68],density=.42))
         if 'Headwall' in name or name.startswith('DESK-'):
             lights.append(dict(name=name,x=x,z=z+.6,height=1.56,color=[1,.86,.65],intensity=1.2,radius=2.2))
     post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=1,fresnel=.45,roughCutoff=.49,steps=64,maxDistance=12),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])
-    if len(volumes)>8: raise ValueError('The renderer supports eight local fog volumes')
-    post['localFog']=dict(enabled=True,ambient=3.15,volumes=volumes)
+    post['localFog']=dict(enabled=bool(volumes),ambient=3.15,volumes=volumes)
     write(folder/'Foundation.aiverse',dict(format=1,name='Hospital SDK',manifest='game.json'))
     write(folder/'game.json',dict(name='Hospital SDK',id='org.aiverse.hospital.demo',module='game',version='0.1.0',rules='rules.json',maps=[dict(file='maps/floor.json',title='Foundation')],postfx=post,lighting=dict(time=.42,dayLength=0,clouds=0)))
     write(folder/'rules.json',dict(victory='noEntities',types=types))

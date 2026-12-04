@@ -33,7 +33,53 @@ import wheelchair1 from './art/wheelchair1.webp'
 import wheelchair2 from './art/wheelchair2.webp'
 import wheelchair3 from './art/wheelchair3.webp'
 import window0 from './art/window0.webp'
+import sanitary0 from './art/sanitary0.webp'
+import sanitary1 from './art/sanitary1.webp'
+import sanitary2 from './art/sanitary2.webp'
+import sanitary3 from './art/sanitary3.webp'
+import scanner0 from './art/scanner0.webp'
+import scanner1 from './art/scanner1.webp'
+import scanner2 from './art/scanner2.webp'
+import scanner3 from './art/scanner3.webp'
+import therapy0 from './art/therapy0.webp'
+import therapy1 from './art/therapy1.webp'
+import therapy2 from './art/therapy2.webp'
+import therapy3 from './art/therapy3.webp'
+import entrance0 from './art/entrance0.webp'
+import entrance1 from './art/entrance1.webp'
+import entrance2 from './art/entrance2.webp'
+import entrance3 from './art/entrance3.webp'
+import reception0 from './art/reception0.webp'
+import reception1 from './art/reception1.webp'
+import reception2 from './art/reception2.webp'
+import reception3 from './art/reception3.webp'
+import lift0 from './art/lift0.webp'
+import stairs0 from './art/stairs0.webp'
+import stairs1 from './art/stairs1.webp'
 export default {
+  lift0,
+  stairs0,
+  stairs1,
+  scanner0,
+  scanner1,
+  scanner2,
+  scanner3,
+  therapy0,
+  therapy1,
+  therapy2,
+  therapy3,
+  entrance0,
+  entrance1,
+  entrance2,
+  entrance3,
+  reception0,
+  reception1,
+  reception2,
+  reception3,
+  sanitary0,
+  sanitary1,
+  sanitary2,
+  sanitary3,
   bed0,
   bed1,
   bed2,

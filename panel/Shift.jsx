@@ -171,6 +171,7 @@ export function Monitor({
   const room = s.plan.items.find((o) => o.id === selected && o.kind === 'room')
   const tasks = Object.values(s.tasks).sort((a, b) => Number(b.id.slice(1)) - Number(a.id.slice(1)))
   const [owner, bind] = useState('staff-02')
+  const receivers = Object.entries(s.devices).filter(([, o]) => o.kind === 'Hub')
   const stamp = s.devices.Badge
   return (
     <>
@@ -251,13 +252,16 @@ export function Monitor({
             {stamp.current ? 'Зона' : 'Последняя зона'} · {stamp.zone} в {time(stamp.last)}
           </span>
         )}
-        <small>
-          Шлюзы ·{' '}
-          {Object.entries(s.devices)
-            .filter(([, o]) => o.kind === 'Hub')
-            .map(([id, o]) => id + (o.online ? ' ✓' : ' ×'))
-            .join('　')}
-        </small>
+        {receivers.length > 5 ? (
+          <details>
+            <summary>
+              Шлюзы · {receivers.filter(([, o]) => o.online).length} из {receivers.length} на связи
+            </summary>
+            <small>{receivers.map(([id, o]) => id + (o.online ? ' ✓' : ' ×')).join('　')}</small>
+          </details>
+        ) : (
+          <small>Шлюзы · {receivers.map(([id, o]) => id + (o.online ? ' ✓' : ' ×')).join('　')}</small>
+        )}
         {Object.keys(s.gaps).length > 0 && <small>Запрошен снимок · {Object.keys(s.gaps).join(', ')}</small>}
       </section>
       {role === 'tester' && (

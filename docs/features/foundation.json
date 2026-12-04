@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "hospital-foundation",
   "owner": "Hospital SDK",
-  "status": "verification",
+  "status": "owner-review",
   "project": 1,
   "seed": 204,
   "entry": "hospital_foundation",
@@ -27,6 +27,10 @@
     "H01.6 target selected task by ID",
     "H01 metric floor finish and preset editing checks",
     "H01 build catalogue with category dock, search, compact mode and pointer cancellation",
-    "H01 daylight and floor reflections in the editable plan and native sample"
-  ]
+    "H01 daylight and floor reflections in the editable plan and native sample",
+    "H01 editable twelve-bed teaching preset based on a published ward diagram",
+    "Whole hospital teaching layout · main and lower levels, public and emergency entrances"
+  ],
+  "wardExample": "examples/ocean-b.json",
+  "hospitalExample": "examples/valley.json"
 }

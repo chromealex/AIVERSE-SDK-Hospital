@@ -41,3 +41,32 @@ test('occupied and out-of-bounds placement, duplicate identifiers and resizing',
  assert.ok(position({...items[0],w:850},items))
  assert.equal(position(item('room',-400,450,items),items),'')
 })
+
+import { ocean, valley } from '../panel/hospitals.js'
+for (const [key,make] of [['valley',valley],['ocean-b',ocean]]) {
+  test(key+' · installed layout matches example and every object fits its own level',()=>{
+    const p=make()
+    assert.deepEqual(p,JSON.parse(readFileSync(new URL('../examples/'+key+'.json',import.meta.url))))
+    assert.equal(new Set(p.items.map(o=>o.id)).size,p.items.length)
+    assert.ok(p.items.length<=512)
+    const errors=p.items.flatMap(o=>{const issue=position(o,p.items);return issue?[o.id+' '+issue]:[]})
+    assert.deepEqual(errors,[])
+    const ofKind=k=>p.items.filter(o=>o.kind===k)
+    if(key==='valley'){
+      assert.equal(ofKind('entrance').length,3)
+      assert.equal(ofKind('bed').length,33)
+      assert.equal(ofKind('room').filter(o=>o.connector).length,4)
+      for(const entrance of ofKind('entrance')){
+        const containing=ofKind('room').filter(r=>r.level===entrance.level && boundary(r,entrance))
+        assert.equal(containing.length,1)
+        assert.ok(['ENTRY','ER','CAFE'].includes(containing[0].code))
+      }
+    }else{
+      assert.equal(ofKind('bed').length,12)
+      assert.equal(ofKind('sanitary').length,12)
+      assert.equal(ofKind('desk').length,2)
+    }
+    p.items[0].x+=200
+    assert.notEqual(make().items[0].x,p.items[0].x)
+  })
+}

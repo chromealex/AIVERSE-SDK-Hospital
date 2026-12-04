@@ -280,7 +280,7 @@ def wheelchair():
         b(x,0,61,7,55,6,coal,2);b(x/1.7,42,16,21,21,3,iron,1)
         cyl(x*.8,28,32,3,38,steel)
     b(0,0,46,55,49,9,coal,3);b(0,-29,75,56,7,53,coal,3)
-def desk():
+def desk(title='Пост медсестры'):
     # Curved reception millwork: recessed toe, illuminated reveal, fascia and cap.
     for z,w,d,h,r,c in [(6,496,64,12,29,'5c685d'),(50,506,70,83,33,'9aa58e'),
                          (94,508,72,7,34,'d4c6b0'),(99,511,75,6,35,'f6ead9')]:
@@ -298,7 +298,7 @@ def desk():
     bpy.ops.object.text_add(location=(-80,-95,46),rotation=(pi/2,0,0))
     text=bpy.context.object
     text.data.font=bpy.data.fonts.load(str(Path(os.environ['ENGINE'])/'engine/assets/fonts/ui.ttf'))
-    text.data.body='Пост медсестры';text.data.size=33;text.data.extrude=.5;text.data.materials.append(mat('23443b'))
+    text.data.body=title;text.data.size=33;text.data.extrude=.5;text.data.materials.append(mat('23443b'))
     for x in [-92,92]:
         cyl(x,-30,21,8,42,iron);b(x,-29,45,56,52,12,'859781',5)
         b(x,-56,71,56,12,57,'869c82',5.8,rot=(6,0,0))
@@ -370,12 +370,83 @@ def rail():
         cyl(x,11,0,6,3,['538b85','a75241','787773','727668'][i%4],.7,(90,0,0))
     for x in [-61,52]:tube([(x,10,0),(x,14,-22),(x+4,12,-34),(x+9,12,-34),(x+14,10,-4)],.85,iron)
     b(0,0,34,98,9,9,'d4c9b5',1.5);b(0,6,34,93,6,5,'fff5bd',1.5)
+def reception():
+    desk('Регистрация')
+def stairs():
+    for i in range(10):
+        h=15*(i+1)
+        b(0,126-i*28,h/2,148,28,h,'ccc7ba',.4)
+        b(0,138-i*28,h,148,4,2,'656e70',.3)
+    for x in (-71,71):
+        for i in (0,3,6,9):
+            cyl(x,126-i*28,15*(i+1)+40,4,80,steel)
+        tube([(x,126,95),(x,-126,230)],3.5,steel)
+def lift():
+    b(0,0,92,220,22,184,'67737b',1)
+    for x in (-41,41):
+        b(x,13,84,80,7,168,'bbc6ca',1)
+        b(x,17,78,80,1,8,teal)
+    b(0,14,176,35,4,11,coal,1)
+    b(0,17,176,4,2,8,teal)
+    b(98,14,89,13,4,29,iron,1)
+    for z in [83,95]:cyl(98,17,z,6,2,linen,.5,(90,0,0))
+    b(0,19,2,172,20,4,iron)
+
+def scanner():
+    panel(0,-89,14,212,104,28,18,'67757b')
+    b(0,-89,61,189,92,88,ivory,13)
+    for y,r,t,c in [(-90,71,29,ivory),(-74,72,28,ivory),(-61,72,25,linen),(-43,66,8,teal),(-37,56,5,'61767b')]:
+        tube([(r*cos(i*pi/40),y,109+r*sin(i*pi/40)) for i in range(80)],t,c,True)
+    for x in [-78,78]:
+        b(x,-35,111,21,9,26,iron,3)
+        b(x,-30,116,16,2,11,'b8ece8',1)
+    panel(0,59,9,74,164,16,10,iron)
+    b(0,56,41,54,110,62,ivory,8)
+    panel(0,43,76,68,214,13,12,'eff1e9')
+    panel(0,43,85,60,208,6,9,'80b6bd')
+    b(0,-27,93,40,45,11,linen,5)
+def therapy():
+    for x in (-42,42):
+        tube([(x,-96,7),(x,-90,104),(x,90,104),(x,96,7)],3.5,steel)
+        for y in (-72,72):
+            cyl(x,y,52,7,99,steel)
+            cyl(x,y,4,23,7,coal,2)
+    panel(0,0,4,108,208,7,6,'99b6a7')
+    for y in range(-80,90,20):b(0,y,8,80,1,1,'d9ded3')
+def entrance():
+    for x in [-107,-54,54,107]:
+        b(x,0,83,6,14,166,steel,1)
+    for x in [-80,80]:
+        b(x,0,78,49,6,153,'91bfc4',2)
+        b(x,4,78,50,2,11,teal)
+    b(0,0,163,220,16,20,coal,2)
+    for i in [-1,1]:
+        b(i*21,10,163,31,2,5,linen,.8,rot=(0,i*26,0))
+    panel(0,44,3,188,87,6,7,'486662')
+    for i in [-1,1]:
+        b(i*13,42,6.6,32,5,1,linen,.2,rot=(0,0,-i*32))
+
+def sanitary():
+    # Compact pair of fixtures against the plumbing wall. Units are cm.
+    b(-36,-23,45,39,17,75,ivory,5)
+    b(-36,-23,83,41,19,5,linen,2)
+    b(-36,6,20,32,42,39,ivory,9)
+    b(-36,7,35,41,53,21,linen,9,'sphere')
+    b(-36,7,44,31,41,4,'a9bfbd',1,'sphere')
+    tube([(-36+18*cos(i*pi/24),7+23*sin(i*pi/24),45) for i in range(48)],3,linen,True)
+    b(35,-10,43,56,42,80,'a0b5a5',3)
+    panel(35,-10,85,62,46,7,8,linen)
+    b(35,-7,89,45,28,4,'bed0ce',1,'sphere')
+    cyl(35,-7,91,5,1,iron)
+    tube([(35,-28,87),(35,-28,104),(35,-16,104),(35,-16,100)],2,steel)
+    b(35,-32,134,57,3,65,steel,1)
+    b(35,-30,134,52,1,60,'b7d4dc')
 def hub():
     cyl(0,0,3,25,6,ivory,2);cyl(0,0,6,20,5,linen,2);cyl(0,0,9,7,2,green)
     for i in range(18):cyl(8*cos(i*.349),8*sin(i*.349),9,1.3,1,iron)
 if __name__=='__main__':
-    for fn,span in [(desk,660),(bed,320),(chair,235),(table,200),(wheelchair,240),(plant,270),(cabinet,390),(iv,360),(hub,48),(door,260),(window,330),(rail,210),(stand,140),(picture,200)]:
-        if os.environ.get('MODEL') and os.environ['MODEL']!=fn.__name__:continue
+    for fn,span in [(lift,380),(stairs,490),(scanner,425),(therapy,290),(entrance,360),(reception,660),(sanitary,235),(desk,660),(bed,320),(chair,235),(table,200),(wheelchair,240),(plant,270),(cabinet,390),(iv,360),(hub,48),(door,260),(window,330),(rail,210),(stand,140),(picture,200)]:
+        if os.environ.get('MODEL') and fn.__name__ not in os.environ['MODEL'].split(','):continue
         before=set(sc.objects);fn()
         models=list(set(sc.objects)-before)
         bpy.context.view_layer.update()

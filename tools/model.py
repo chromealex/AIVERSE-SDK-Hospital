@@ -23,16 +23,42 @@ out.mkdir(exist_ok=True,parents=True)
 sc=bpy.context.scene
 sc.unit_settings.system='METRIC'
 sc.unit_settings.scale_length=1
-items=plan['items']
+level=int(sys.argv[3]) if len(sys.argv)>3 else 1
+items=[o for o in plan['items'] if o.get('level',1)==level]
 rooms=[r for r in items if r['kind']=='room']
 
 if not rooms: raise ValueError('A floor needs at least one room')
+# Reuse evaluated kit geometry across beds and equipment on larger floors.
+templates={}
 def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1):
+    cached=len(items)>75 and build.__module__==kit.__name__
+    if cached and build in templates:
+        original=templates[build]
+        group=original.copy()
+        group.name=name
+        sc.collection.objects.link(group)
+        for child in original.children:
+            clone=child.copy()
+            sc.collection.objects.link(clone)
+            clone.parent=group
+        group.location=(x*.01,-y*.01,z*.01)
+        group.rotation_euler.z=radians(angle)
+        group.scale=(sx*.01,sy*.01,sz*.01)
+        return group
     before=set(sc.objects)
     build()
-    bpy.context.view_layer.update()
+    if cached or len(items)<=75:bpy.context.view_layer.update()
     objects=sorted(set(sc.objects)-before,key=lambda o:o.name)
+    if cached:
+        # Collapse each rigid assembly once, retaining material slots and normals.
+        bpy.ops.object.select_all(action='DESELECT')
+        for ob in objects: ob.select_set(True)
+        bpy.context.view_layer.objects.active=objects[0]
+        bpy.ops.object.convert(target='MESH')
+        if len(objects)>1:bpy.ops.object.join()
+        objects=[bpy.context.view_layer.objects.active]
     group=bpy.data.objects.new(name,None)
+    if cached:templates[build]=group
     sc.collection.objects.link(group)
     group.location=(x*.01,-y*.01,z*.01)
     group.rotation_euler.z=radians(angle)
@@ -41,11 +67,24 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1):
         ob.parent=group
     return group
 
+def block(x,y,z,w,d,h,color,r=0):
+    if len(items)<=75:
+        return kit.b(x,y,z,w,d,h,color,r)
+    # Bulk creation avoids rebuilding the full Blender dependency graph per wall.
+    verts=[(x+i*w/2,y+j*d/2,z+k*h/2) for k in (-1,1) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+    faces=[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+    obj=kit.mesh('Panel',verts,faces,color)
+    if r:
+        bevel=obj.modifiers.new('Edges','BEVEL')
+        bevel.width=r
+        bevel.segments=2
+    return obj
+
 def wall(length,height):
-    kit.b(0,0,height/2,length,14,height,'c8bcaf',.6)
-    kit.b(0,0,height+.25,length+.6,14.8,1.8,'e1d8d3',.5)
+    block(0,0,height/2,length,14,height,'c8bcaf',.6)
+    block(0,0,height+.25,length+.6,14.8,1.8,'e1d8d3',.5)
     for side in [-1,1]:
-        kit.b(0,side*7.4,8,length,1.8,16,'91977d',.5)
+        block(0,side*7.4,8,length,1.8,16,'91977d',.5)
 
 def edges(r):
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
@@ -53,10 +92,10 @@ def edges(r):
 
 def floor(r):
     w,d=r['w'],r['d']
-    kit.b(0,0,-6,w,d,12,'d6ccbd',.4)
+    block(0,0,-6,w,d,12,'d6ccbd',.4)
     if r['use']=='hall':
         for t in [96,d-60]:
-            kit.b(0,t-d/2,.15,w,23,.3,'909c89')
+            block(0,t-d/2,.15,w,23,.3,'909c89')
 def plaque(r):
     kit.b(0,0,0,58,3,32,'e8ddcb',1.3)
     bpy.ops.object.text_add(location=(0,-1.8,0),rotation=(radians(90),0,0))
@@ -66,6 +105,28 @@ def plaque(r):
     text.data.size=21;text.data.extrude=.4
     text.data.materials.append(kit.mat('224038'))
 
+def furnish(q):
+    k=q['kind']
+    if k=='room':return
+    x=q['x']+q['w']/2;y=q['y']+q['d']/2
+    if k in ['wall','window','door','entrance']:
+        size=q['w'] or q['d']
+        build=(lambda:wall(size,132)) if k=='wall' else getattr(kit,k)
+        angle=(0 if q['w'] else -90) if k in ('door','wall') else -90*q['angle']
+        place(q['code'],x,y,0,build,angle,size/({'window':180,'door':110,'entrance':220}.get(k,size)))
+    else:
+        place(q['code'],x,y,0,getattr(kit,k),-q['angle']*90+(54 if k=='chair' else 0))
+
+
+if len(items)>75:
+    # Build complex prototypes before populating the graph with repeated pieces.
+    first={}
+    for obj in items:
+        if obj['kind']!='room':first.setdefault(obj['kind'],obj)
+    for obj in first.values():furnish(obj)
+    for obj in items:
+        if first.get(obj['kind']) is not obj:furnish(obj)
+
 # Split the perimeter at every shared corner and opening. One span owns each wall.
 spans={}
 for r in rooms:
@@ -73,14 +134,18 @@ for r in rooms:
     place(r['code']+'.Floor',x+w/2,y+d/2,0,lambda:floor(r))
     for vertical,constant,start,end,height in edges(r):
         spans.setdefault((vertical,constant),[]).append((start,end,height,r['code']))
-    if r['use']=='ward' and w>=370:
-        if d>=270 and not any(q['kind'] in ('window','door') and q['x']==x+w and not q['w'] and q['y']<y+176 and q['y']+q['d']>y+90 for q in items):
+    if r.get('connector')=='lift':
+        place(r['code']+'.Landing',x+w/2,y+55,0,kit.lift)
+    if r.get('connector')=='stairs':
+        place(r['code']+'.Landing',x+w/2,y+d/2,0,kit.stairs,-90 if w>d else 0)
+    if r['use']=='ward' and w>=370 and not r.get('sideBed'):
+        if d>=270 and not any(q['kind'] in ('window','door','entrance') and q['x']==x+w and not q['w'] and q['y']<y+176 and q['y']+q['d']>y+90 for q in items):
             place(r['code']+'.Landscape',x+w-10,y+133,106,kit.picture)
         place(r['code']+'.Headwall',x+w*.38,y+10,112,kit.rail)
         place(r['code']+'.Number',x+w*.48,y+d+9,78,lambda:plaque(r))
 for (vertical,constant),seg in spans.items():
     along,across,length=('y','x','d') if vertical else ('x','y','w')
-    cuts=[(q[along],q[along]+q[length]) for q in items if q['kind'] in ('door','window') and q[across]==constant and q[length]]
+    cuts=[(q[along],q[along]+q[length]) for q in items if q['kind'] in ('door','window','entrance') and q[across]==constant and q[length]]
     ticks=sorted({t for a,b,*_ in seg+cuts for t in [a,b]})
     for a,b in zip(ticks,ticks[1:]):
         owners=[entry for entry in seg if entry[0]<=a and entry[1]>=b]
@@ -89,19 +154,11 @@ for (vertical,constant),seg in spans.items():
         x,y=(constant,middle) if vertical else (middle,constant)
         owner=min(owners,key=lambda e:e[2])
         place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2]),-90 if vertical else 0)
-for q in items:
-    k=q['kind']
-    if k=='room':continue
-    x=q['x']+q['w']/2;y=q['y']+q['d']/2
-    if k in ['wall','window','door']:
-        size=q['w'] or q['d']
-        build=(lambda:wall(size,132)) if k=='wall' else getattr(kit,k)
-        place(q['code'],x,y,0,build,0 if q['w'] else -90,size/({'window':180,'door':110}.get(k,size)))
-    else:
-        place(q['code'],x,y,0,getattr(kit,k),-q['angle']*90+(54 if k=='chair' else 0))
+if len(items)<=75:
+    for obj in items:furnish(obj)
 
 # The model is an intermediate asset. Only Studio and the player render the project.
 bpy.ops.export_scene.gltf(filepath=str(out/'ward.glb'),export_format='GLB',export_apply=True,
                           export_yup=True,export_cameras=False,export_lights=False,export_extras=False)
 from project import publish
-publish(out/'ward.glb',out/'Foundation')
+publish(out/'ward.glb',out/'Foundation',items)

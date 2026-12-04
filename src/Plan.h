@@ -76,15 +76,15 @@ inline bool route(const J &a, const J &b, const J &door, const S &project) {
 }
 
 struct Box {
-    int x, y, w, d;
+    int x, y, w, d, level;
     explicit Box(const J &o)
         : x(integer(o, "x", -50000, 50000)), y(integer(o, "y", -50000, 50000)), w(integer(o, "w", 0, 5000)),
-          d(integer(o, "d", 0, 5000)) {}
-    bool contains(Box b) const { return b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.d <= y + d; }
+          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 1) : 1) {}
+    bool contains(Box b) const { return level == b.level && b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.d <= y + d; }
     bool touches(Box b) const {
         return contains(b) && ((!b.w && (b.x == x || b.x == x + w)) || (!b.d && (b.y == y || b.y == y + d)));
     }
-    bool overlaps(Box b) const { return x < b.x + b.w && b.x < x + w && y < b.y + b.d && b.y < y + d; }
+    bool overlaps(Box b) const { return level == b.level && x < b.x + b.w && b.x < x + w && y < b.y + b.d && b.y < y + d; }
 };
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
@@ -94,12 +94,12 @@ inline void shape(const J &plan) {
     for (auto &p : plan["items"].items()) {
         check(ids.insert(label(p, "id")).second, "Repeated entity ID");
         static const std::set<S> kinds{"room",  "wall", "door",       "window",  "bed", "chair", "desk",
-                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant", "stand"};
+                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant", "stand", "sanitary", "entrance", "scanner", "therapy", "reception"};
         auto k = label(p, "kind");
         check(kinds.count(k), "Unknown item");
         Box b(p);
         integer(p, "angle", 0, 3);
-        bool line = k == "door" || k == "window" || k == "wall";
+        bool line = k == "door" || k == "entrance" || k == "window" || k == "wall";
         check(line ? ((b.w == 0) != (b.d == 0)) : (b.w && b.d), "Invalid footprint");
         if (k == "room")
             check(p.getStr("use") == "ward" || p.getStr("use") == "hall" || p.getStr("use") == "other",
@@ -133,7 +133,7 @@ struct Floor {
                 rooms.push_back(&p);
             } else if (k == "wall")
                 error(p, "Замкните контур стены");
-            else if (k == "door" || k == "window")
+            else if (k == "door" || k == "entrance" || k == "window")
                 openings.push_back(&p);
             else
                 solids.push_back(&p);
@@ -183,6 +183,7 @@ struct Floor {
                 if (q == p)
                     break;
                 Box a(*q);
+                if (a.level != b.level) continue;
                 if ((b.w && a.w && a.y == b.y && a.x < b.x + b.w && b.x < a.x + a.w) ||
                     (b.d && a.d && a.x == b.x && a.y < b.y + b.d && b.y < a.y + a.d))
                     error(*p, "Проёмы пересекаются");
@@ -191,6 +192,11 @@ struct Floor {
             for (auto r : rooms)
                 if (Box(*r).touches(b))
                     pair.push_back(r);
+            if (p->getStr("kind") == "entrance") {
+                if (pair.size() != 1)
+                    error(*p, "Вход ставится на внешнюю стену");
+                continue;
+            }
             if (p->getStr("kind") == "window") {
                 if (pair.size() != 1)
                     error(*p, "Окно ставится на внешнюю стену");
@@ -207,6 +213,19 @@ struct Floor {
                 continue;
             }
             links.push(put(J::object(), "from", a["code"], "to", c["code"], "door", (*p)["code"]));
+        }
+        // Each connector has one landing per level. Never infer a link from XY overlap.
+        std::map<S, std::vector<const J *>> landings;
+        for (auto r : rooms)
+            if (r->has("connector"))
+                landings[label(*r, "connector")].push_back(r);
+        for (auto &[kind, ends] : landings) {
+            if ((kind != "lift" && kind != "stairs") || ends.size() != 2 ||
+                Box(*ends[0]).level == Box(*ends[1]).level) {
+                error(*ends.front(), "Проверьте связь между уровнями");
+                continue;
+            }
+            links.push(put(J::object(), "from", (*ends[0])["code"], "to", (*ends[1])["code"], "kind", str(kind)));
         }
         for (size_t step = 0; step < rooms.size(); ++step)
             for (auto &e : links.items()) {

@@ -1,12 +1,16 @@
 # H01 · Foundation · owner review
 
+[Valley · вся больница](valley.md) объединяет два уровня. Главный вход ведёт в вестибюль, второй — в отделение неотложной помощи.
+
+В «Пресетах» выберите [Ocean · блок B](ocean-b.md) для редактирования учебного отделения на 12 коек.
+
 Свет в плане вычисляется по проёмам и предметам как двумерная проекция. В экспортированной сцене Studio и плеере работают материалы GLB, отражения PRISMA и локальные объёмы света.
 
 В режиме строительства выберите раздел на нижней панели или найдите предмет по названию. Стрелка сворачивает каталог. Правый клик или Escape отменяет размещение.
 
 Повторная проверка H01 охватывает покрытие пола в Studio и плеере, размеры комнат и независимость пресетов.
 
-The editable project uses schema 1 and integer centimetres. One floor, deterministic seed 204, one virtual second per tick. Studio Plugin Manager, MCP and the headless runner share hospital_foundation. The project stores synthetic drafts and immutable runs separately. Only the demo source can write. No patient records or external services. Medical SDK 1.5.3 supplies the public Hospital Lab route operation. Legacy Studio can load Medical alone and requires the companion plugin host change to discover another package.
+The editable project uses schema 1 and integer centimetres. Existing plans default to the main level. Valley includes a linked lower level. Deterministic seed 204, one virtual second per tick. Studio Plugin Manager, MCP and the headless runner share hospital_foundation. The project stores synthetic drafts and immutable runs separately. Only the demo source can write. No patient records or external services. Medical SDK 1.5.3 supplies the public Hospital Lab route operation. Legacy Studio can load Medical alone and requires the companion plugin host change to discover another package.
 
 Acceptance follows the approved image, F1–F4 and C1–C3 in [the roadmap](hospital-sdk-plan.md). See [capture and test evidence](screenshots/README.md) and the [latest engineering handoff](agent-handoffs/h01-foundation.md).
 
@@ -25,7 +29,7 @@ export ENGINE
 python3 tools/model.py "$DEMO_PROJECT/.hospital-demo/foundation.sqlite" "$OUT"
 ```
 
-Вместо базы можно передать examples/mini.json. Откройте полученный Foundation/Foundation.aiverse. Промежуточный GLB служит источником геометрии. Проект загружает локальные ассеты без подключения к сети. Текущий экспорт рассчитан на небольшое отделение с двумя или более помещениями и максимум восемью оконными объёмами. Для профиля освещения используются коды пресета WINDOW-, DESK- и панели изголовья. Изменения черновика требуют повторного экспорта. Демо плеера показывает геометрию и свет. Сценарий вызовов выполняется в плагине Studio.
+Вместо базы можно передать examples/mini.json. Откройте полученный Foundation/Foundation.aiverse. Промежуточный GLB служит источником геометрии. Проект загружает локальные ассеты без подключения к сети. Каждый экспорт содержит один уровень с двумя или более помещениями. Все окна получают источники света, первые восемь — также локальные объёмы. Изменения черновика требуют повторного экспорта. Демо плеера показывает геометрию и свет. Сценарий вызовов выполняется в плагине Studio.
 
 ## Запуск H01
 

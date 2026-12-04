@@ -21,6 +21,11 @@ const footprint = (o, h = 0) => pts(corners(o, h))
 const matrix = 'matrix(.9915 -.0894 .1305 .679 0 0)'
 const spans = {
   stand: 140,
+  sanitary: 235,
+  scanner: 425,
+  therapy: 290,
+  reception: 660,
+  entrance: 360,
   bed: 320,
   chair: 235,
   desk: 660,
@@ -134,6 +139,22 @@ function Opening({ o, h }) {
     L = w || d,
     window = o.kind === 'window',
     a = xy(x, y)
+  if (o.kind === 'entrance') {
+    const [cx, cy] = xy(x + w / 2, y + d / 2)
+    const span = (L * 360) / 220
+    return (
+      <g>
+        <image
+          href={art['entrance' + (d ? (o.angle === 3 ? 3 : 1) : o.angle === 2 ? 2 : 0)]}
+          x={cx - span / 2}
+          y={cy - span / 2}
+          width={span}
+          height={span}
+        />
+        <path d={'M' + a.join(' ') + 'L' + xy(x + w, y + d).join(' ')} stroke="#70f6de" strokeWidth="10" />
+      </g>
+    )
+  }
   if (w) {
     const [cx, cy] = xy(x + L / 2, y)
     const span = window ? 330 : 260
@@ -262,7 +283,7 @@ function perimeter(r, edge, items) {
   const cuts = items
     .filter(
       (q) =>
-        ['window', 'door'].includes(q.kind) &&
+        ['window', 'door', 'entrance'].includes(q.kind) &&
         boundary(r, q) &&
         q[b] &&
         q[s.w ? 'y' : 'x'] === s[s.w ? 'y' : 'x'],
@@ -380,6 +401,21 @@ function FloorLight({ room, items, objects }) {
   )
 }
 
+function Landing({ room: r }) {
+  const lift = r.connector === 'lift'
+  const [x, y] = xy(r.x + r.w / 2, r.y + (lift ? 55 : r.d / 2))
+  const span = lift ? 380 : 490
+  return (
+    <image
+      pointerEvents="none"
+      href={lift ? art.lift0 : r.w > r.d ? art.stairs1 : art.stairs0}
+      x={x - span / 2}
+      y={y - span / 2}
+      width={span}
+      height={span}
+    />
+  )
+}
 function Furniture({ o }) {
   const [cx, cy] = xy(o.x + o.w / 2, o.y + o.d / 2),
     span = spans[o.kind]
@@ -415,7 +451,7 @@ function Fittings({ r, items }) {
     r.d >= 270 &&
     !items.some(
       (q) =>
-        ['window', 'door'].includes(q.kind) &&
+        ['window', 'door', 'entrance'].includes(q.kind) &&
         !q.w &&
         q.x === r.x + r.w &&
         q.y < r.y + 176 &&
@@ -575,7 +611,8 @@ export function Scene({
                 return null
               return perimeter(r, edge, items)
             })}
-            {r.use === 'ward' && r.w >= 370 && <Fittings r={r} items={items} />}
+            {r.use === 'ward' && !r.sideBed && r.w >= 370 && <Fittings r={r} items={items} />}
+            {r.connector && <Landing room={r} />}
             {objects
               .filter((o) => insideRoom(r, o))
               .sort((a, b) => a.y + a.d - b.y - b.d)
@@ -583,7 +620,7 @@ export function Scene({
                 <Furniture o={o} key={o.id} />
               ))}
             {perimeter(r, 2, items)}
-            {r.use === 'ward' && r.w >= 370 && (
+            {r.use === 'ward' && !r.sideBed && r.w >= 370 && (
               <g
                 transform={'translate(' + xy(r.x + r.w * 0.48, r.y + r.d).join(' ') + ') skewY(-5)'}
                 pointerEvents="none"
@@ -620,6 +657,23 @@ export function Scene({
             pointerEvents="none"
           />
         ))}
+      {!mini &&
+        !state &&
+        rooms
+          .filter((r) => r.label && r.w / unit > r.label.length * 7 + 16 && r.d / unit > 48)
+          .map((r) => <Badge key={r.id} label={r.label} unit={unit} x={r.x + r.w / 2} y={r.y + r.d * 0.6} />)}
+      {!mini &&
+        items
+          .filter((o) => o.kind === 'entrance' && (state || selected !== o.id))
+          .map((o) => (
+            <Badge
+              key={o.id}
+              label={o.name}
+              unit={unit}
+              x={o.x + o.w / 2 + (o.d ? (o.angle === 3 ? 1 : -1) * 70 * unit : 0)}
+              y={o.y + o.d / 2 + (o.w ? 40 * unit : 0)}
+            />
+          ))}
       {state &&
         rooms.map((r) => {
           const labels = Object.entries(state.devices)
@@ -634,13 +688,15 @@ export function Scene({
                 stroke={active ? '#f78c45' : '#168b82'}
                 strokeWidth={3 * unit}
               />
-              <Badge
-                x={r.x + r.w / 2}
-                y={r.y + r.d * 0.6}
-                label={r.name + (active ? ' · ' + task.id : '')}
-                unit={unit}
-                alert={active}
-              />
+              {(active || labels.length || r.w / unit > r.name.length * 8 + 20) && (
+                <Badge
+                  x={r.x + r.w / 2}
+                  y={r.y + r.d * 0.6}
+                  label={r.name + (active ? ' · ' + task.id : '')}
+                  unit={unit}
+                  alert={active}
+                />
+              )}
               {labels.length > 0 && (
                 <Badge
                   x={r.x + r.w / 2}
@@ -657,7 +713,7 @@ export function Scene({
         })}
       {state &&
         objects
-          .filter((o) => o.kind === 'hub')
+          .filter((o) => o.kind === 'hub' && unit < 2.4)
           .map((o) => (
             <Badge
               key={o.id}

@@ -50,6 +50,7 @@ import {
   inside,
   boundary,
 } from './plan'
+import { valley, ocean } from './hospitals'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
 import { Controls, Monitor, journalRows } from './Shift'
 import './style.css'
@@ -84,11 +85,11 @@ function Field({ title, val, change, metric = false, locked = false }) {
     </label>
   )
 }
-function Inspector({ obj, ghost, snap, toggle, patch, remove, rotate, copy, issues, focus }) {
+function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate, copy, issues, focus }) {
   const o = ghost || obj
   return (
     <>
-      <h2>{names[o?.kind] || 'Этаж 1'}</h2>
+      <h2>{names[o?.kind] || floorName}</h2>
       {o && (
         <div className="hf-fields" key={o.id}>
           <Field title="Название" val={o.name} locked={!!ghost} change={(name) => patch({ name })} />
@@ -277,7 +278,11 @@ function Library({ tool, activate, openPresets }) {
   )
 }
 
+function floorOf(plan, level = 1) {
+  return { ...plan, items: plan.items.filter((o) => (o.level ?? 1) === level) }
+}
 function Presets({ choose, close, doc }) {
+  const samples = React.useMemo(() => [valley(), ocean()], [])
   return (
     <div className="hf-backdrop" onClick={close}>
       <section role="dialog" aria-label="Пресеты" onClick={(e) => e.stopPropagation()}>
@@ -293,20 +298,30 @@ function Presets({ choose, close, doc }) {
             [empty(), 'С нуля'],
             [preset(false), 'Палата 204'],
             [preset(true), 'Мини-отделение'],
+            [samples[0], 'Valley · вся больница'],
+            [samples[1], 'Ocean · блок B'],
             [doc.template, 'Мой шаблон'],
             [doc.draft?.plan, 'Открыть сохранённый'],
           ].map(
             ([p, label], i) =>
               p && (
                 <B key={label} onClick={() => choose(p)}>
-                  <Scene mini plan={p} cam={fit(p, 1.46, true)} />
+                  <Scene mini plan={floorOf(p)} cam={fit(floorOf(p), 1.46, true)} />
                   <strong>{label}</strong>
                   <small>
                     Комнат · {p.items.filter((o) => o.kind === 'room').length}　 Коек ·{' '}
                     {p.items.filter((o) => o.kind === 'bed').length}
                   </small>
                   <small>
-                    {i === 0 ? 'Строительство' : i < 3 ? 'Вызов и потеря связи' : 'Редактирование'}
+                    {i === 0
+                      ? 'Строительство'
+                      : i < 3
+                        ? 'Вызов и потеря связи'
+                        : i === 3
+                          ? 'Два уровня · главный вход и ER'
+                          : i === 4
+                            ? '12 одноместных палат'
+                            : 'Редактирование'}
                   </small>
                 </B>
               ),
@@ -329,15 +344,17 @@ function fit(plan, ratio, mini = false) {
   const xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1])
   const building = wide && !mini && Math.min(...xs) > -1
-  const l = Math.min(...xs) - (building ? 480 : 75),
-    r = Math.max(...xs) + (building ? 8 : 54),
-    t = Math.min(...ys) - (building ? 15 : 36),
-    b = Math.max(...ys) + (building ? 8 : 35)
+  const large = items.length > 75
+  const l = Math.min(...xs) - (large ? 320 : building ? 480 : 75),
+    r = Math.max(...xs) + (large ? 200 : building ? 8 : 54),
+    t = Math.min(...ys) - (large ? 580 : building ? 15 : 36),
+    b = Math.max(...ys) + (large ? 340 : building ? 8 : 35)
   const w = Math.max(r - l, (b - t) * ratio),
     h = w / ratio
   return { x: (l + r - w) / 2, y: (t + b - h) / 2, w, h }
 }
 function App({ api }) {
+  const [level, setLevel] = useState(1)
   const [plan, setPlan] = useState(preset(true)),
     [doc, setDoc] = useState({}),
     [shift, mode] = useState(false),
@@ -371,7 +388,9 @@ function App({ api }) {
   const state = shift ? doc.state : null,
     openTasks = Object.values(state?.tasks || {}).filter((t) => t.stage !== 'closed'),
     task = openTasks.find((t) => t.id === chosenTask) || openTasks[0],
-    active = state?.plan || plan,
+    whole = state?.plan || plan,
+    multi = whole.items.some((o) => o.level === 0),
+    active = floorOf(whole, multi ? level : 1),
     ratio = size[0] / size[1],
     base = fit(active, ratio)
   const cam = view ? { ...view, h: view.w / ratio } : base
@@ -467,7 +486,13 @@ function App({ api }) {
     clipboard.current = null
     angle.current = 0
   }
+  function changeLevel(next) {
+    setLevel(next)
+    activate('select')
+    pan(null)
+  }
   function choose(p) {
+    setLevel(1)
     setPlan(p)
     mode(false)
     show(false)
@@ -492,7 +517,9 @@ function App({ api }) {
   function rewind(from, to) {
     if (!from.current.length) return
     to.current.push(plan)
-    setPlan(from.current.pop())
+    const restored = from.current.pop()
+    if (!restored.items.some((q) => q.level === 0) && level === 0) changeLevel(1)
+    setPlan(restored)
     select('')
     clear()
   }
@@ -526,6 +553,7 @@ function App({ api }) {
       angle: obj.angle,
       use: obj.use,
     }
+    delete o.connector
     clear()
     clipboard.current = o
     preview(o)
@@ -542,6 +570,7 @@ function App({ api }) {
   function focus(id) {
     const o = plan.items.find((q) => q.id === id)
     if (!o) return
+    setLevel(o.level ?? 1)
     select(id)
     pick('select')
     const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
@@ -557,7 +586,7 @@ function App({ api }) {
     const fix = (v, key, dim) => {
       if (!snap) return Math.round(v)
       let nearest = Math.round(v / 25) * 25
-      for (const q of plan.items.filter((q) => q.kind === 'room' || q.kind === 'wall'))
+      for (const q of active.items.filter((q) => q.kind === 'room' || q.kind === 'wall'))
         for (const corner of [q[key], q[key] + q[dim]]) if (Math.abs(corner - v) < 10) nearest = corner
       return nearest
     }
@@ -613,10 +642,11 @@ function App({ api }) {
             edge
           ],
         }
-      } else if (o.kind === 'door' || o.kind === 'window') next = nearestWall(o, plan.items, x, y)
+      } else if (o.kind === 'door' || o.kind === 'window' || o.kind === 'entrance')
+        next = nearestWall(o, active.items, x, y)
       preview(next)
     } else if (tool !== 'select') {
-      let q = clipboard.current || item(tool, x, y, plan.items)
+      let q = clipboard.current || item(tool, x, y, plan.items, multi ? { level } : {})
       if (!clipboard.current && (tool === 'room' || tool === 'wall')) {
         if (!g?.p) return
         const a = g.p
@@ -627,7 +657,8 @@ function App({ api }) {
           else w = 0
         }
         preview({ ...q, x: w ? Math.min(x, a.x) : a.x, y: d ? Math.min(y, a.y) : a.y, w, d })
-      } else if (tool === 'door' || tool === 'window') preview(nearestWall(q, plan.items, x, y))
+      } else if (tool === 'door' || tool === 'window' || tool === 'entrance')
+        preview(nearestWall(q, active.items, x, y))
       else {
         if (!clipboard.current && angle.current % 2) q = { ...q, w: q.d, d: q.w }
         preview({
@@ -695,7 +726,8 @@ function App({ api }) {
       const next = await request({ action, role, plan, revision: doc.draft?.revision || 0 })
       update(next)
       if (action === 'start') {
-        pan(cam)
+        if (level === 0) changeLevel(1)
+        else pan(cam)
         mode(true)
         rate(0)
         clear()
@@ -872,8 +904,34 @@ function App({ api }) {
           />
           <div className="hf-zoom">
             <B onClick={() => pan(null)} title="Уместить этаж">
-              Этаж 1 <Focus size={15} />
+              {multi ? 'Весь этаж' : 'Этаж 1'} <Focus size={15} />
             </B>
+            {multi && (
+              <>
+                <B aria-pressed={level === 1} onClick={() => changeLevel(1)}>
+                  Основной
+                </B>
+                <B aria-pressed={level === 0} onClick={() => changeLevel(0)}>
+                  Нижний
+                </B>
+              </>
+            )}
+            {active.items
+              .filter((o) => o.kind === 'entrance')
+              .map((o) => (
+                <B
+                  key={o.id}
+                  onClick={() => {
+                    const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
+                    const w = Math.min(2350, 1750 * ratio)
+                    pan({ x: x - w / 2, y: y - (w / ratio) * 0.78, w, h: w / ratio })
+                    activate('select')
+                    select(o.id)
+                  }}
+                >
+                  {o.name}
+                </B>
+              ))}
             <B aria-label="Уменьшить" onClick={() => zoom(1.2)}>
               <Minus />
             </B>
@@ -904,6 +962,7 @@ function App({ api }) {
             ) : (
               <>
                 <Inspector
+                  floorName={multi ? (level ? 'Основной уровень' : 'Нижний уровень') : 'Этаж 1'}
                   {...{
                     obj,
                     ghost,

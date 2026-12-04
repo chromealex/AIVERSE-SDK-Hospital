@@ -13,11 +13,16 @@ export const names = {
   cabinet: 'Шкаф',
   plant: 'Растение',
   stand: 'Столик',
+  sanitary: 'Санузел',
+  entrance: 'Вход',
+  scanner: 'Томограф',
+  therapy: 'Брусья',
+  reception: 'Регистрация',
 }
 export const categories = {
-  Строительство: ['wall', 'room', 'door', 'window'],
-  Мебель: ['bed', 'table', 'chair', 'desk', 'cabinet', 'plant', 'stand'],
-  Оборудование: ['wheelchair', 'iv'],
+  Строительство: ['wall', 'room', 'door', 'window', 'entrance'],
+  Мебель: ['bed', 'table', 'chair', 'desk', 'cabinet', 'plant', 'stand', 'reception'],
+  Оборудование: ['wheelchair', 'iv', 'sanitary', 'scanner', 'therapy'],
   Устройства: ['hub'],
 }
 export const sizes = {
@@ -34,9 +39,14 @@ export const sizes = {
   iv: [48, 48],
   plant: [54, 54],
   stand: [46, 46],
+  sanitary: [140, 72],
+  entrance: [220, 0],
+  scanner: [220, 300],
+  therapy: [110, 210],
+  reception: [508, 224],
   cabinet: [74, 56],
 }
-export const line = (o) => ['door', 'window', 'wall'].includes(o.kind)
+export const line = (o) => ['door', 'window', 'wall', 'entrance'].includes(o.kind)
 export const solid = (o) => o.kind !== 'room' && !line(o)
 export const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.d
 export const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d
@@ -104,7 +114,7 @@ export function preset(mini) {
   return p
 }
 export function position(p, items) {
-  const rest = items.filter((o) => o.id !== p.id),
+  const rest = items.filter((o) => o.id !== p.id && (o.level ?? 1) === (p.level ?? 1)),
     rooms = rest.filter((o) => o.kind === 'room')
   if (p.kind === 'room') {
     if (Math.min(p.w, p.d) < 80) return 'Минимальный размер — 0,8 м'
@@ -157,7 +167,7 @@ export function nearestWall(p, items, x, y) {
   return best ?? { ...p, x, y }
 }
 export function loop(items) {
-  const walls = items.filter((o) => o.kind === 'wall')
+  const walls = items.filter((o) => o.kind === 'wall' && (o.level ?? 1) === (items.at(-1)?.level ?? 1))
   if (walls.length < 4) return
   const last = walls.at(-1)
   for (const opposite of walls) {
@@ -167,7 +177,7 @@ export function loop(items) {
       y = Math.min(last.y, opposite.y)
     const w = last.w || Math.abs(last.x - opposite.x),
       d = last.d || Math.abs(last.y - opposite.y)
-    const room = item('room', x, y, items, { w, d })
+    const room = item('room', x, y, items, { w, d, ...(last.level == null ? {} : { level: last.level }) })
     const sides = walls.filter((q) => boundary(room, q) && (q.w === w || q.d === d))
     if (new Set(sides.map((s) => [s.x, s.y, s.w, s.d].join())).size === 4 && !position(room, items))
       return [...items.filter((o) => !sides.includes(o)), room]
