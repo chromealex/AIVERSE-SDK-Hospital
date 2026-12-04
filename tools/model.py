@@ -1,5 +1,5 @@
 """Assemble a real, metre-scale, editable 3D floor from a Foundation draft.
-Usage: python tools/model.py input.json output_folder (bpy 4.3, ENGINE set).
+Usage: python tools/model.py input.json output_folder [level] [building] (bpy 4.3, ENGINE set).
 """
 import json
 import sys
@@ -24,7 +24,8 @@ sc=bpy.context.scene
 sc.unit_settings.system='METRIC'
 sc.unit_settings.scale_length=1
 level=int(sys.argv[3]) if len(sys.argv)>3 else 1
-items=[o for o in plan['items'] if o.get('level',1)==level]
+building=sys.argv[4] if len(sys.argv)>4 else 'main'
+items=[o for o in plan['items'] if o.get('level',1)==level and o.get('building','main')==building]
 rooms=[r for r in items if r['kind']=='room']
 
 if not rooms: raise ValueError('A floor needs at least one room')

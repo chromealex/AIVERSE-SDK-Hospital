@@ -137,6 +137,7 @@ export function placementBox(o) {
 }
 export function boundary(r, p) {
   return (
+    sameFloor(r, p) &&
     inside(r, p.x, p.y) &&
     inside(r, p.x + p.w, p.y + p.d) &&
     ((!p.w && (r.x === p.x || r.x + r.w === p.x)) || (!p.d && (r.y === p.y || r.y + r.d === p.y)))
@@ -167,16 +168,55 @@ export const area = (o) => ((o.w * o.d) / 10000).toLocaleString('ru-RU', { maxim
 export const empty = () => ({ schema: 1, seed: 204, items: [] })
 // Schema 1 plans without explicit empty levels retain the original implicit floor 1.
 export const maxLevel = 31
-export function floorLevels(plan) {
-  return [...new Set([1, ...(plan.levels || []).map(o => o.level), ...plan.items.map(o => o.level ?? 1)])].sort((a,b) => a-b)
+export const mainBuilding = 'main'
+export const buildingOf = o => o.building ?? mainBuilding
+export const sameFloor = (a,b) => buildingOf(a) === buildingOf(b) && (a.level ?? 1) === (b.level ?? 1)
+export function buildings(plan) {
+  return [{id:mainBuilding,name:'Основной корпус'}, ...(plan.buildings || []).filter(b => b.id !== mainBuilding)]
+    .map(b => (plan.buildings || []).find(o => o.id === b.id) || b)
 }
-export function addFloor(plan, level) {
-  if (!Number.isInteger(level) || level < 0 || level > maxLevel || floorLevels(plan).includes(level)) return null
-  return { ...plan, levels: [...(plan.levels || []), {level}].sort((a,b) => a.level-b.level) }
+export const departments = (plan, building) => (plan.departments || []).filter(d => d.building === building)
+export function addBuilding(plan) {
+  const list = buildings(plan)
+  if (list.length >= 16) return null
+  let i = 2
+  while (list.some(b => b.id === 'B'+i)) i++
+  const id = 'B'+i
+  return {plan:{...plan,buildings:[...(plan.buildings || []),{id,name:'Корпус '+i}]},id}
 }
-export function removeFloor(plan, level) {
-  if (level === 1 || !floorLevels(plan).includes(level) || plan.items.some(o => (o.level ?? 1) === level)) return null
-  return { ...plan, levels: (plan.levels || []).filter(o => o.level !== level) }
+const validName = name => typeof name === 'string' && !!name.trim() && Array.from(name).reduce((n,c)=>n+(c.codePointAt(0)<128?1:c.codePointAt(0)<2048?2:c.codePointAt(0)<65536?3:4),0)<=96 && !/[\r\n\t\0]/.test(name)
+export function renameBuilding(plan,id,name) {
+  if (!validName(name) || !buildings(plan).some(b=>b.id===id)) return null
+  return {...plan,buildings:[...(plan.buildings || []).filter(b=>b.id!==id),{id,name:name.trim()}]}
+}
+export function removeBuilding(plan,id) {
+  if (id === mainBuilding || !buildings(plan).some(b=>b.id===id) || plan.items.some(o=>buildingOf(o)===id) || departments(plan,id).length) return null
+  return {...plan,buildings:(plan.buildings || []).filter(b=>b.id!==id),levels:(plan.levels || []).filter(o=>buildingOf(o)!==id)}
+}
+export function addDepartment(plan,building) {
+  if (!buildings(plan).some(b=>b.id===building) || (plan.departments || []).length >= 128) return null
+  let i=1
+  while ((plan.departments || []).some(d=>d.id==='D'+i)) i++
+  return {...plan,departments:[...(plan.departments || []),{id:'D'+i,building,name:'Отделение '+i}]}
+}
+export function renameDepartment(plan,id,name) {
+  if (!validName(name) || !(plan.departments || []).some(d=>d.id===id)) return null
+  return {...plan,departments:plan.departments.map(d=>d.id===id?{...d,name:name.trim()}:d)}
+}
+export function removeDepartment(plan,id) {
+  if (!(plan.departments || []).some(d=>d.id===id) || plan.items.some(o=>o.departmentId===id)) return null
+  return {...plan,departments:plan.departments.filter(d=>d.id!==id)}
+}
+export function floorLevels(plan, building = mainBuilding) {
+  return [...new Set([1, ...(plan.levels || []).filter(o=>buildingOf(o)===building).map(o => o.level), ...plan.items.filter(o=>buildingOf(o)===building).map(o => o.level ?? 1)])].sort((a,b) => a-b)
+}
+export function addFloor(plan, level, building = mainBuilding) {
+  if (!buildings(plan).some(b=>b.id===building) || !Number.isInteger(level) || level < 0 || level > maxLevel || floorLevels(plan,building).includes(level)) return null
+  return { ...plan, levels: [...(plan.levels || []), {level,...(building===mainBuilding?{}:{building})}] }
+}
+export function removeFloor(plan, level, building = mainBuilding) {
+  if (level === 1 || !floorLevels(plan,building).includes(level) || plan.items.some(o => buildingOf(o)===building && (o.level ?? 1) === level)) return null
+  return { ...plan, levels: (plan.levels || []).filter(o => buildingOf(o)!==building || o.level !== level) }
 }
 export const floorLabel = level => level === 0 ? 'Нижний' : level === 1 ? 'Основной' : 'Этаж ' + level
 export function item(kind, x, y, items, overrides = {}) {
@@ -232,7 +272,7 @@ export function preset(mini) {
   return p
 }
 export function position(p, items) {
-  const rest = items.filter((o) => o.id !== p.id && (o.level ?? 1) === (p.level ?? 1)),
+  const rest = items.filter((o) => o.id !== p.id && sameFloor(o,p)),
     rooms = rest.filter((o) => o.kind === 'room')
   if (p.kind === 'room') {
     if (Math.min(p.w, p.d) < 80) return 'Минимальный размер — 0,8 м'
@@ -260,7 +300,7 @@ export function position(p, items) {
 export function nearestWall(p, items, x, y) {
   let distance = 36,
     best
-  for (const r of items.filter((o) => o.kind === 'room')) {
+  for (const r of items.filter((o) => o.kind === 'room' && sameFloor(o,p))) {
     for (const vertical of [true, false])
       for (const end of [0, 1]) {
         const edge = vertical ? r.x + r.w * end : r.y + r.d * end
@@ -286,7 +326,7 @@ export function nearestWall(p, items, x, y) {
   return best ?? { ...p, x, y }
 }
 export function loop(items) {
-  const walls = items.filter((o) => o.kind === 'wall' && (o.level ?? 1) === (items.at(-1)?.level ?? 1))
+  const walls = items.filter((o) => o.kind === 'wall' && sameFloor(o,items.at(-1)))
   if (walls.length < 4) return
   const last = walls.at(-1)
   for (const opposite of walls) {
@@ -296,7 +336,7 @@ export function loop(items) {
       y = Math.min(last.y, opposite.y)
     const w = last.w || Math.abs(last.x - opposite.x),
       d = last.d || Math.abs(last.y - opposite.y)
-    const room = item('room', x, y, items, { w, d, ...(last.level == null ? {} : { level: last.level }) })
+    const room = item('room', x, y, items, { w, d, ...(last.level == null ? {} : { level: last.level }), ...(last.building == null ? {} : {building:last.building}) })
     const sides = walls.filter((q) => boundary(room, q) && (q.w === w || q.d === d))
     if (new Set(sides.map((s) => [s.x, s.y, s.w, s.d].join())).size === 4 && !position(room, items))
       return [...items.filter((o) => !sides.includes(o)), room]
@@ -314,7 +354,7 @@ export function roomLayers(rooms) {
     if (seen.has(r)) return
     seen.add(r)
     for (const q of ordered) {
-      if ((r.level ?? 1) !== (q.level ?? 1)) continue
+      if (!sameFloor(r,q)) continue
       const north = q.y + q.d === r.y && q.x < r.x + r.w && q.x + q.w > r.x
       const east = q.x === r.x + r.w && q.y < r.y + r.d && q.y + q.d > r.y
       if (north || east) visit(q)

@@ -47,6 +47,16 @@ import {
   addFloor,
   removeFloor,
   maxLevel,
+  mainBuilding,
+  buildingOf,
+  buildings,
+  departments,
+  addBuilding,
+  renameBuilding,
+  removeBuilding,
+  addDepartment,
+  renameDepartment,
+  removeDepartment,
   loop,
   nearestWall,
   solid,
@@ -117,7 +127,7 @@ function Field({ title, val, change, metric = false, locked = false }) {
     </label>
   )
 }
-function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate, copy, issues, focus }) {
+function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate, copy, issues, focus, departmentList }) {
   const o = placementBox(ghost || obj)
   return (
     <>
@@ -179,6 +189,21 @@ function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate,
                 </Select>
               </label>
               {o.connector && <Field title="Код связи" val={o.connectorId || o.connector} change={connectorId => patch({ connectorId })} />}
+              <label>
+                Отделение
+                <Select value={o.departmentId || ''} onChange={e => patch({departmentId:e.target.value || undefined})}>
+                  <option value="">Не назначено</option>
+                  {departmentList.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </Select>
+              </label>
+              <label>
+                Переход между корпусами
+                <Select value={o.passageId ? 'yes' : ''} onChange={e => patch({passageId:e.target.value ? 'P1' : undefined})}>
+                  <option value="">Нет</option>
+                  <option value="yes">Переход</option>
+                </Select>
+              </label>
+              {o.passageId && <Field title="Код перехода" val={o.passageId} change={passageId=>patch({passageId})} />}
             </>
           )}
           <div className="hf-row">
@@ -351,8 +376,8 @@ function Library({ tool, activate, openPresets, repair }) {
   )
 }
 
-function floorOf(plan, level = 1) {
-  return { ...plan, items: plan.items.filter((o) => (o.level ?? 1) === level) }
+function floorOf(plan, level = 1, building = mainBuilding) {
+  return { ...plan, items: plan.items.filter((o) => buildingOf(o)===building && (o.level ?? 1) === level) }
 }
 function Presets({ choose, close, doc }) {
   const samples = React.useMemo(() => [valley(), ocean()], [])
@@ -428,6 +453,7 @@ function fit(plan, ratio, mini = false) {
 }
 function App({ api }) {
   const [level, setLevel] = useState(1)
+  const [building, setBuilding] = useState(mainBuilding)
   const [plan, setPlan] = useState(preset(true)),
     [doc, setDoc] = useState({}),
     [shift, mode] = useState(false),
@@ -465,9 +491,11 @@ function App({ api }) {
     openTasks = Object.values(state?.tasks || {}).filter((t) => t.stage !== 'closed'),
     task = openTasks.find((t) => t.id === chosenTask) || openTasks[0],
     whole = state?.plan || plan,
-    levels = floorLevels(whole),
+    buildingList = buildings(whole),
+    departmentList = departments(whole,building),
+    levels = floorLevels(whole,building),
     multi = levels.length > 1,
-    active = floorOf(whole, level),
+    active = floorOf(whole, level,building),
     ratio = size[0] / size[1],
     base = fit(active, ratio)
   const cam = view ? { ...view, h: view.w / ratio } : base
@@ -514,9 +542,10 @@ function App({ api }) {
         pick('select')
         mode(true)
         const restored = d.state.plan.items
-        if (!restored.some((o) => o.id === selected && (o.level ?? 1) === level)) {
+        if (!buildings(d.state.plan).some(b=>b.id===building)) changeBuilding(mainBuilding)
+        else if (!restored.some((o) => o.id === selected && buildingOf(o)===building && (o.level ?? 1) === level)) {
           select('')
-          if (!floorLevels(d.state.plan).includes(level)) changeLevel(1)
+          if (!floorLevels(d.state.plan,building).includes(level)) changeLevel(1)
         }
         flash('Смена восстановлена')
       }
@@ -550,6 +579,7 @@ function App({ api }) {
           rate(0)
           selectTask('')
           select('')
+          setBuilding(mainBuilding)
           setLevel(1)
           pan(null)
           last.current = null
@@ -622,8 +652,13 @@ function App({ api }) {
     activate('select')
     pan(null)
   }
+  function changeBuilding(next) {
+    setBuilding(next)
+    changeLevel(1)
+  }
   function choose(p) {
     if (p === doc.draft?.plan) draftRevision.current = doc.draft.revision
+    setBuilding(mainBuilding)
     setLevel(1)
     setPlan(p)
     mode(false)
@@ -650,22 +685,35 @@ function App({ api }) {
     if (!from.current.length) return
     to.current.push(plan)
     const restored = from.current.pop()
-    if (!floorLevels(restored).includes(level)) changeLevel(1)
+    if (!buildings(restored).some(b=>b.id===building)) changeBuilding(mainBuilding)
+    else if (!floorLevels(restored,building).includes(level)) changeLevel(1)
     setPlan(restored)
     select('')
     clear()
   }
   function createFloor(next) {
-    const draft = addFloor(plan, next)
+    const draft = addFloor(plan, next,building)
     if (!draft) return
     edit(draft.items, '', draft)
     changeLevel(next)
   }
   function deleteFloor() {
-    const draft = removeFloor(plan, level)
+    const draft = removeFloor(plan, level,building)
     if (!draft) return
     edit(draft.items, '', draft)
     changeLevel(1)
+  }
+  function changeMetadata(next) {
+    if (!next) return false
+    edit(next.items, selected, next)
+    return true
+  }
+  function createBuilding() {
+    const next = addBuilding(plan)
+    if (next && changeMetadata(next.plan)) changeBuilding(next.id)
+  }
+  function deleteBuilding() {
+    if (changeMetadata(removeBuilding(plan,building))) changeBuilding(mainBuilding)
   }
   function commit(o) {
     const why = position(o, plan.items)
@@ -699,6 +747,7 @@ function App({ api }) {
     }
     delete o.connector
     delete o.connectorId
+    delete o.passageId
     clear()
     clipboard.current = o
     preview(o)
@@ -719,7 +768,7 @@ function App({ api }) {
     const [x, y] = xy(room.x + room.w / 2, room.y + room.d / 2)
     select(room.id)
     if (
-      level !== floor ||
+      building !== buildingOf(room) || level !== floor ||
       x < cam.x ||
       x > cam.x + cam.w ||
       y < cam.y ||
@@ -727,6 +776,7 @@ function App({ api }) {
       Math.min(room.w, room.d * 0.68) / unit < 80
     ) {
       const w = Math.max(room.w * 1.7, (room.d * 0.68 + 250) * ratio)
+      setBuilding(buildingOf(room))
       setLevel(floor)
       pan({ x: x - w / 2, y: y - (w / ratio) * 0.6, w })
     }
@@ -737,6 +787,7 @@ function App({ api }) {
     if (placement) setRepair({ tool })
     const o = plan.items.find((q) => q.id === id)
     if (!o) return
+    setBuilding(buildingOf(o))
     setLevel(o.level ?? 1)
     if (!placement) select(id)
     const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
@@ -812,7 +863,7 @@ function App({ api }) {
         next = nearestWall(o, active.items, x, y)
       preview(next)
     } else if (tool !== 'select') {
-      let q = clipboard.current || item(tool, x, y, plan.items, multi || level !== 1 ? { level } : {})
+      let q = clipboard.current || item(tool, x, y, plan.items, {...(multi || level !== 1 ? {level} : {}), ...(building!==mainBuilding?{building}:{})})
       if (!clipboard.current && (tool === 'room' || tool === 'wall')) {
         if (!g?.p) return
         const a = g.p
@@ -1017,7 +1068,8 @@ function App({ api }) {
             onClick={() => {
               if (shift) {
                 clear()
-                if (!floorLevels(plan).includes(level)) changeLevel(1)
+                if (!buildings(plan).some(b=>b.id===building)) changeBuilding(mainBuilding)
+                else if (!floorLevels(plan,building).includes(level)) changeLevel(1)
               }
               mode(false)
               rate(0)
@@ -1075,7 +1127,7 @@ function App({ api }) {
             issues={shift ? [] : issues}
             state={state}
             walk={
-              role === 'tester' && state?.devices.Badge.walk?.level === level
+              role === 'tester' && state?.devices.Badge.walk?.level === level && buildingOf(state.devices.Badge.walk)===building
                 ? state.devices.Badge.walk
                 : null
             }
@@ -1085,6 +1137,11 @@ function App({ api }) {
             <B onClick={() => pan(null)} title="Уместить этаж">
               {multi ? 'Весь этаж' : 'Этаж 1'} <Focus size={15} />
             </B>
+            {buildingList.length>1 && (
+              <Select aria-label="Корпус" className="hf-floor-select" value={building} onChange={e=>changeBuilding(e.target.value)}>
+                {buildingList.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+              </Select>
+            )}
             {multi && (levels.length === 2 && levels[0] === 0 && levels[1] === 1 ? (
               <>
                 <B aria-pressed={level === 1} onClick={() => changeLevel(1)}>
@@ -1157,6 +1214,7 @@ function App({ api }) {
                   {...{
                     obj,
                     ghost,
+                    departmentList,
                     snap,
                     toggle: () => toggle(!snap),
                     patch,
@@ -1169,6 +1227,15 @@ function App({ api }) {
                 />
                 {!ghost && (
                   <div className="hf-extra">
+                    <h3>Корпус и отделения</h3>
+                    <Field title="Название корпуса" val={buildingList.find(b=>b.id===building)?.name} change={name=>changeMetadata(renameBuilding(plan,building,name))} />
+                    <B disabled={pending || buildingList.length>=16} onClick={createBuilding}>Добавить корпус</B>
+                    {building!==mainBuilding && <B disabled={pending || !removeBuilding(plan,building)} onClick={deleteBuilding}>Удалить пустой корпус</B>}
+                    {departmentList.map(d=><React.Fragment key={d.id}>
+                      <Field title={'Отделение '+d.id} val={d.name} change={name=>changeMetadata(renameDepartment(plan,d.id,name))} />
+                      <B disabled={pending || !removeDepartment(plan,d.id)} onClick={()=>changeMetadata(removeDepartment(plan,d.id))}>Удалить {d.id}</B>
+                    </React.Fragment>)}
+                    <B disabled={pending || (plan.departments||[]).length>=128} onClick={()=>changeMetadata(addDepartment(plan,building))}>Добавить отделение</B>
                     <B disabled={pending || levels.includes(0)} onClick={() => createFloor(0)}>
                       Добавить нижний этаж
                     </B>

@@ -337,7 +337,7 @@ export function Monitor({
                     .map((e) => {
                       const zone = e.from === d.truth ? e.to : e.from
                       return (
-                        <div className="hf-extra" key={e.door}>
+                        <div className="hf-extra" key={e.door || [e.kind,e.connectorId || e.passageId || '',e.from,e.to].join(':')}>
                           <B onClick={() => run({ action: 'move', id, zone, note: id + ' → ' + zone })}>
                             Перейти · {zone}
                           </B>
