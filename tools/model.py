@@ -57,8 +57,6 @@ def floor(r):
     if r['use']=='hall':
         for t in [96,d-60]:
             kit.b(0,t-d/2,.15,w,23,.3,'909c89')
-    for i in range(1,w//75):kit.b(i*75-w/2,0,.05,.18,d,.1,'aba699')
-    for i in range(1,d//75):kit.b(0,i*75-d/2,.05,w,.18,.1,'aba699')
 def plaque(r):
     kit.b(0,0,0,58,3,32,'e8ddcb',1.3)
     bpy.ops.object.text_add(location=(0,-1.8,0),rotation=(radians(90),0,0))

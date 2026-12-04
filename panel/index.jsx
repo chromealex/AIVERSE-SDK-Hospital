@@ -23,7 +23,16 @@ import {
   StepForward,
   Radio,
   ChevronDown,
-  ArrowLeft,
+  Building2,
+  Armchair,
+  Stethoscope,
+  House,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Hammer,
+  Activity,
 } from 'lucide-react'
 import {
   item,
@@ -155,6 +164,119 @@ function Inspector({ obj, ghost, snap, toggle, patch, remove, rotate, copy, issu
     </>
   )
 }
+const sections = {
+  Все: LayoutGrid,
+  Строительство: Building2,
+  Мебель: Armchair,
+  Оборудование: Stethoscope,
+  Устройства: Radio,
+}
+function Library({ tool, activate, openPresets }) {
+  const [category, setCategory] = useState('Все')
+  const [query, setQuery] = useState('')
+  const [expanded, expand] = useState(true)
+  const list = useRef()
+  const [overflow, setOverflow] = useState(false)
+  const term = query.trim().toLocaleLowerCase('ru')
+  const kinds = term
+    ? Object.keys(names).filter((k) => names[k].toLocaleLowerCase('ru').includes(term))
+    : categories[category] || Object.keys(names)
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    el.scrollLeft = 0
+    const check = () => setOverflow(el.scrollWidth > el.clientWidth + 1)
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    check()
+    return () => observer.disconnect()
+  }, [category, term, expanded])
+  function switchTo(k) {
+    setCategory(k)
+    setQuery('')
+    expand(true)
+    activate('select')
+  }
+  function scroll(direction) {
+    list.current?.scrollBy({ left: direction * list.current.clientWidth * 0.85, behavior: 'smooth' })
+  }
+  return (
+    <footer className="hf-shelf">
+      {expanded && (
+        <div className="hf-tray" data-scroll={overflow}>
+          <B aria-label="Назад по каталогу" onClick={() => scroll(-1)}>
+            <ChevronLeft />
+          </B>
+          <div className="hf-catalog" ref={list} aria-label="Предметы" role="group">
+            {kinds.map((k) => (
+              <B key={k} aria-pressed={tool === k} onClick={() => activate(tool === k ? 'select' : k)}>
+                <span>
+                  <Thumb kind={k} />
+                </span>
+                {names[k]}
+              </B>
+            ))}
+            {!kinds.length && <p role="status">Ничего не найдено</p>}
+          </div>
+          <B aria-label="Вперёд по каталогу" onClick={() => scroll(1)}>
+            <ChevronRight />
+          </B>
+        </div>
+      )}
+      <div className="hf-dock">
+        <B className="hf-presets" onClick={openPresets} aria-label="Пресеты">
+          <House />
+          <span>Пресеты</span>
+        </B>
+        <nav aria-label="Категория">
+          {Object.entries(sections).map(([key, Icon]) => (
+            <B
+              key={key}
+              title={key}
+              aria-label={key}
+              aria-pressed={expanded && !term && category === key}
+              onClick={() => switchTo(key)}
+            >
+              <Icon />
+              <span>{key}</span>
+            </B>
+          ))}
+        </nav>
+        <label className="hf-search">
+          <Search />
+          <input
+            type="search"
+            placeholder="Найти предмет"
+            aria-label="Найти предмет"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              expand(true)
+              activate('select')
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setQuery('')
+                e.target.blur()
+              } else if (e.key === 'Enter' && kinds.length === 1) {
+                activate(kinds[0])
+                e.target.blur()
+              }
+            }}
+          />
+        </label>
+        <B
+          aria-label={expanded ? 'Свернуть каталог' : 'Развернуть каталог'}
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? <ChevronDown /> : <ChevronUp />}
+        </B>
+      </div>
+    </footer>
+  )
+}
+
 function Presets({ choose, close, doc }) {
   return (
     <div className="hf-backdrop" onClick={close}>
@@ -221,7 +343,6 @@ function App({ api }) {
     [shift, mode] = useState(false),
     [chooser, show] = useState(false),
     [tool, pick] = useState('select'),
-    [category, categorySet] = useState('Все'),
     [selected, select] = useState(''),
     [ghost, preview] = useState(null),
     [snap, toggle] = useState(true),
@@ -309,7 +430,17 @@ function App({ api }) {
       if (width && height) resize([width, height])
     })
     ro.observe(board.current)
-    return () => ro.disconnect()
+    let compact
+    const layout = new ResizeObserver(([entry]) => {
+      const narrow = entry.contentRect.width <= 740
+      if (narrow !== compact) display(!narrow)
+      compact = narrow
+    })
+    layout.observe(board.current.closest('.hf'))
+    return () => {
+      ro.disconnect()
+      layout.disconnect()
+    }
   }, [])
   useEffect(() => {
     if (shift) return
@@ -434,6 +565,10 @@ function App({ api }) {
   }
   function start(e) {
     e.preventDefault()
+    if (e.button === 2) {
+      if (!shift) activate('select')
+      return
+    }
     if (svg.current.hasPointerCapture && e.isTrusted) svg.current.setPointerCapture(e.pointerId)
     if (e.button === 1) {
       drag.current = { pan: true, sx: e.clientX, sy: e.clientY, cam }
@@ -664,7 +799,6 @@ function App({ api }) {
     },
     onContextMenu: (e) => e.preventDefault(),
   }
-  const kinds = categories[category] || Object.keys(names)
   return (
     <section
       className="clinical-workspace hf"
@@ -685,9 +819,11 @@ function App({ api }) {
               rate(0)
             }}
           >
+            <Hammer />
             Строить
           </B>
           <B disabled={pending} aria-pressed={shift} onClick={() => !shift && save('start')}>
+            <Activity />
             Смена
           </B>
         </div>
@@ -714,7 +850,7 @@ function App({ api }) {
           ) : (
             <span className="hf-online">● Автономно</span>
           )}
-          <B aria-label="Инспектор" onClick={() => display(!inspect)}>
+          <B aria-label="Инспектор" aria-expanded={inspect} onClick={() => display(!inspect)}>
             <PanelRight />
           </B>
         </div>
@@ -805,29 +941,7 @@ function App({ api }) {
           />
         </fieldset>
       ) : (
-        <footer className="hf-shelf">
-          <div className="hf-library">
-            <B onClick={() => show(true)}>
-              <LayoutGrid size={19} />
-              Пресеты
-            </B>
-            <Select aria-label="Категория" value={category} onChange={(e) => categorySet(e.target.value)}>
-              {['Все', ...Object.keys(categories)].map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="hf-catalog">
-            {kinds.map((k) => (
-              <B key={k} aria-pressed={tool === k} onClick={() => activate(k)}>
-                <span>
-                  <Thumb kind={k} />
-                </span>
-                {names[k]}
-              </B>
-            ))}
-          </div>
-        </footer>
+        <Library tool={tool} activate={activate} openPresets={() => show(true)} />
       )}
     </section>
   )

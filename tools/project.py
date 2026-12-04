@@ -3,6 +3,8 @@ from pathlib import Path
 import json
 import struct
 import sys
+from copy import deepcopy
+from finish import apply_floor
 
 
 def write(path, data):
@@ -84,18 +86,21 @@ def pieces(path):
                 primitives.append(dict(material=len(doc['materials'])-1,indices=emit(indices,'SCALAR'),
                                        attributes=dict(POSITION=emit(points,'VEC3'),NORMAL=emit(normals,'VEC3'))))
         for mat,(pos,norm,ids,_) in groups.items():
-            material=model['materials'][mat]
+            material=deepcopy(model['materials'][mat])
             # Sub-millimetre coplanar grout produces depth fighting on the polished slab.
             if material['name']=='aba699' and top['name'].endswith('.Floor'): continue
             pbr=material.setdefault('pbrMetallicRoughness',{})
             # The player uses core metallic/roughness. No offline shader or environment required.
-            if material['name'] in ('d6ccbd','909c89'):
+            if material['name']=='909c89':
                 pbr.update(metallicFactor=.38,roughnessFactor=.135)
-            if material['name']=='d6ccbd': pbr['baseColorFactor']=[.49,.43,.38,1]
             if material['name'] in ('c8dab9','c4cfc6','f6ead9'):
                 pbr.update(roughnessFactor=.2)
-            primitives.append(dict(material=len(doc['materials']),indices=emit(np.concatenate(ids),'SCALAR'),
-                                   attributes=dict(POSITION=emit(np.concatenate(pos),'VEC3'),NORMAL=emit(np.concatenate(norm),'VEC3'))))
+            indices=emit(np.concatenate(ids),'SCALAR')
+            points=np.concatenate(pos)
+            attributes=dict(POSITION=emit(points,'VEC3'),NORMAL=emit(np.concatenate(norm),'VEC3'))
+            if top['name'].endswith('.Floor') and material['name']=='d6ccbd':
+                apply_floor(doc,block,pbr,points,[x,z],attributes,emit)
+            primitives.append(dict(material=len(doc['materials']),indices=indices,attributes=attributes))
             doc['materials'].append(material)
         doc['buffers'] = [{'byteLength':len(block)}]
         blob = json.dumps(doc,separators=(',',':')).encode()
@@ -122,12 +127,12 @@ def publish(path, folder):
         entities.append(dict(type=key,owner=1 if i==floors[0] else 2 if i==floors[1] else 0,pos=[x,z],components=dict(Transform=dict(y=0,scale=1),StaticModel=dict(asset=asset))))
         if name.startswith('WINDOW-'):
             lights.append(dict(name=name,type='spot',x=x,z=z+.23,height=1.7,color=[1,.89,.73],intensity=3.9,radius=5,angle=38,pitch=38,yaw=106))
-            volumes.append(dict(id=len(volumes)+1,center=[x-.32,1,z+1.35],halfExtents=[.83,.48,1.57],rotation=[32,-13,0],feather=.39,color=[1,.89,.68],density=.29))
+            volumes.append(dict(id=len(volumes)+1,center=[x-.32,1,z+1.35],halfExtents=[.83,.48,1.57],rotation=[32,-13,0],feather=.39,color=[1,.89,.68],density=.42))
         if 'Headwall' in name or name.startswith('DESK-'):
             lights.append(dict(name=name,x=x,z=z+.6,height=1.56,color=[1,.86,.65],intensity=1.2,radius=2.2))
-    post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=.9,fresnel=.77,roughCutoff=.44),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])
+    post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=1,fresnel=.45,roughCutoff=.49,steps=64,maxDistance=12),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])
     if len(volumes)>8: raise ValueError('The renderer supports eight local fog volumes')
-    post['localFog']=dict(enabled=True,ambient=2.65,volumes=volumes)
+    post['localFog']=dict(enabled=True,ambient=3.15,volumes=volumes)
     write(folder/'Foundation.aiverse',dict(format=1,name='Hospital SDK',manifest='game.json'))
     write(folder/'game.json',dict(name='Hospital SDK',id='org.aiverse.hospital.demo',module='game',version='0.1.0',rules='rules.json',maps=[dict(file='maps/floor.json',title='Foundation')],postfx=post,lighting=dict(time=.42,dayLength=0,clouds=0)))
     write(folder/'rules.json',dict(victory='noEntities',types=types))

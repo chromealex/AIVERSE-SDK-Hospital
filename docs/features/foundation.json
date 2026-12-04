@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "hospital-foundation",
   "owner": "Hospital SDK",
-  "status": "owner-review",
+  "status": "verification",
   "project": 1,
   "seed": 204,
   "entry": "hospital_foundation",
@@ -24,6 +24,9 @@
   "engine": "engine.lock.json",
   "followup": [
     "H01.2 restore journal",
-    "H01.6 target selected task by ID"
+    "H01.6 target selected task by ID",
+    "H01 metric floor finish and preset editing checks",
+    "H01 build catalogue with category dock, search, compact mode and pointer cancellation",
+    "H01 daylight and floor reflections in the editable plan and native sample"
   ]
 }

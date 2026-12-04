@@ -1,5 +1,11 @@
 # H01 · Foundation · owner review
 
+Свет в плане вычисляется по проёмам и предметам как двумерная проекция. В экспортированной сцене Studio и плеере работают материалы GLB, отражения PRISMA и локальные объёмы света.
+
+В режиме строительства выберите раздел на нижней панели или найдите предмет по названию. Стрелка сворачивает каталог. Правый клик или Escape отменяет размещение.
+
+Повторная проверка H01 охватывает покрытие пола в Studio и плеере, размеры комнат и независимость пресетов.
+
 The editable project uses schema 1 and integer centimetres. One floor, deterministic seed 204, one virtual second per tick. Studio Plugin Manager, MCP and the headless runner share hospital_foundation. The project stores synthetic drafts and immutable runs separately. Only the demo source can write. No patient records or external services. Medical SDK 1.5.3 supplies the public Hospital Lab route operation. Legacy Studio can load Medical alone and requires the companion plugin host change to discover another package.
 
 Acceptance follows the approved image, F1–F4 and C1–C3 in [the roadmap](hospital-sdk-plan.md). See [capture and test evidence](screenshots/README.md) and the [latest engineering handoff](agent-handoffs/h01-foundation.md).

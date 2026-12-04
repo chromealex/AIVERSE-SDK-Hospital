@@ -52,9 +52,9 @@ async function pointer(type, x, y, target) {
 async function frame(name) {
   await delay(420)
   const el = document.querySelector('.hf')
-  const controls = [...el.querySelectorAll('aside input,aside select,aside button')].filter(
-    (x) => x.offsetWidth,
-  )
+  const controls = [
+    ...el.querySelectorAll('aside input,aside select,aside button,.hf-dock button,.hf-dock label'),
+  ].filter((x) => x.offsetWidth)
   const gaps = []
   for (let i = 0; i < controls.length; i++)
     for (let j = 0; j < i; j++) {
@@ -168,6 +168,59 @@ async function exercise() {
   await pointer('up', 425, 0)
   await click('Пресеты')
   await choose('Мини-отделение')
+  await click('Мебель')
+  if (find('Стена') || !find('Кровать')) throw Error('Category filter')
+  await frame('furniture')
+  const search = document.querySelector('.hf-search input')
+  const setText = async (input, text) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await delay(120)
+  }
+  await setText(search, 'ШЛЮЗ')
+  if (!find('Шлюз') || find('Кровать')) throw Error('Cross-category search')
+  await click('Шлюз')
+  await pointer('move', 300, 350)
+  board().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 }))
+  await delay(120)
+  if (find('Выбрать').getAttribute('aria-pressed') !== 'true') throw Error('Right click did not cancel')
+  await click('Свернуть каталог')
+  if (document.querySelector('.hf-catalog')) throw Error('Catalog still open')
+  await frame('compact')
+  await click('Все')
+  const piece = (id) => board().querySelector('[data-id="' + id + '"]')
+  const deskX = () => Number(piece('DESK-1').querySelector('rect').getAttribute('x'))
+  const initial = deskX()
+  await pointer('down', 400, 750, piece('DESK-1'))
+  await pointer('move', 400, 675, board())
+  await pointer('up', 400, 675, board())
+  if (deskX() !== initial || Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 587)
+    throw Error('Desk move')
+  await pointer('down', 200, 150, piece('BED-1'))
+  await pointer('up', 200, 150, board())
+  await click('Копировать')
+  await pointer('move', 975, 725, board())
+  await pointer('down', 975, 725, board())
+  await pointer('up', 975, 725, board())
+  if (!piece('BED-3')) throw Error('Bed copy')
+  await click('Отменить')
+  if (piece('BED-3')) throw Error('Copy undo')
+  await click('Повторить')
+  if (!piece('BED-3')) throw Error('Copy redo')
+  const reflectedDesk = board().querySelector('[data-reflection="DESK-1"]')?.getAttribute('transform')
+  if (!reflectedDesk || board().querySelectorAll('[data-daylight]').length !== 2)
+    throw Error('Missing plan light')
+  await frame('moved')
+  await click('Пресеты')
+  await choose('Мини-отделение')
+  if (
+    piece('BED-3') ||
+    deskX() !== initial ||
+    Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 662
+  )
+    throw Error('Edited source preset')
+  if (board().querySelector('[data-reflection="DESK-1"]')?.getAttribute('transform') === reflectedDesk)
+    throw Error('Reflection did not follow the desk')
   await click('Комната')
   await pointer('down', -400, 450)
   await pointer('move', 0, 800)
@@ -225,7 +278,11 @@ async function exercise() {
   await click('Строить')
   document.getElementById('root').style.width = '390px'
   await delay(300)
+  if (document.querySelector('.hf aside')) throw Error('Narrow plan obscured')
   await frame('narrow')
+  await click('Инспектор')
+  if (!document.querySelector('.hf aside')) throw Error('Inspector toggle')
+  await frame('narrow-inspector')
 }
 exercise()
   .then(() => send('done'))

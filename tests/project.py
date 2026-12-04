@@ -14,6 +14,8 @@ assert effects['smaa'] == dict(type='smaa', threshold=.055, searchSteps=32, corn
 assert {'screenSpaceReflections', 'rayTracedReflections'} <= effects.keys()
 assert fx['localFog']['enabled'] and len(fx['localFog']['volumes']) == 2
 assert len(floor['entities']) == 46
+tiles = []
+origin = None
 for entity in floor['entities']:
     view = rules['types'][entity['type']]['view']
     assert not view['center'] and not view['fit'] and view['forward'] == '-z'
@@ -26,6 +28,27 @@ for entity in floor['entities']:
     gltf = json.loads(data[20:20+length])
     assert gltf['buffers'][0]['byteLength'] + length + 28 == size
     assert gltf['meshes'][0]['primitives']
+    if gltf['nodes'][0]['name'].endswith('.Floor'):
+        tiles.append(gltf['nodes'][0]['name'])
+        assert len(gltf['images']) == 1 and gltf['images'][0]['mimeType'] == 'image/png'
+        image = gltf['bufferViews'][gltf['images'][0]['bufferView']]
+        assert data[28+length+image['byteOffset']:][:8] == b'\x89PNG\r\n\x1a\n'
+        prim, = [q for q in gltf['meshes'][0]['primitives'] if 'TEXCOORD_0' in q['attributes']]
+        pbr = gltf['materials'][prim['material']]['pbrMetallicRoughness']
+        assert pbr['baseColorTexture']['index'] == 0 and pbr['metallicFactor'] == 0
+        assert pbr['roughnessFactor'] == .135
+
+        def values(key, fmt):
+            accessor = gltf['accessors'][prim['attributes'][key]]
+            view = gltf['bufferViews'][accessor['bufferView']]
+            start = 28 + length + view['byteOffset']
+            return struct.iter_unpack(fmt, data[start:start+view['byteLength']])
+        for (x, _, z), (u, v) in zip(values('POSITION','<3f'), values('TEXCOORD_0','<2f'), strict=True):
+            ox, oz = entity['pos']
+            if origin is None:
+                origin = (ox+x-u*1.5, oz+z-v*1.5)
+            assert abs(ox+x-u*1.5-origin[0]) < .001 and abs(oz+z-v*1.5-origin[1]) < .001
     for chunk in gltf['bufferViews']:
         assert chunk['byteOffset'] + chunk['byteLength'] <= gltf['buffers'][0]['byteLength']
+assert len(tiles) == 3
 print('46 paired model bindings, GLB buffers and shared SMAA, reflections and volume settings passed')

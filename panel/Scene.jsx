@@ -59,9 +59,21 @@ export function Defs() {
         <rect width="250" height="250" fill="url(#hsmall)" />
         <path d="M250 0H0V250" fill="none" stroke="#52849c" strokeWidth="1.4" opacity=".52" />
       </pattern>
-      <pattern id="htile" width="63" height="63" patternUnits="userSpaceOnUse">
-        <path d="M63 0H0V63" fill="none" stroke="#988f80" strokeWidth="1" opacity=".17" />
+      <pattern id="htile" width="75" height="75" patternUnits="userSpaceOnUse">
+        <path d="M75 0H0V75" fill="none" stroke="#988f80" strokeWidth="1.3" opacity=".29" />
       </pattern>
+      <linearGradient id="hsunbeam" x1="0" y1="0" x2="0" y2="1">
+        <stop stopColor="#ffefc4" stopOpacity=".68" />
+        <stop offset="1" stopColor="#fff6d8" stopOpacity="0" />
+      </linearGradient>
+      <linearGradient id="hsunpatch" x1="0" y1="0" x2="0" y2="1">
+        <stop stopColor="#fffbed" stopOpacity=".18" />
+        <stop offset=".62" stopColor="#fffdf2" stopOpacity=".76" />
+        <stop offset="1" stopColor="#fff2cf" stopOpacity=".12" />
+      </linearGradient>
+      <filter id="hpolish" x="-20%" y="-30%" width="140%" height="160%">
+        <feGaussianBlur stdDeviation="2.3 4.2" />
+      </filter>
       <filter id="hblur" x="-50%" y="-80%" width="200%" height="280%">
         <feGaussianBlur stdDeviation="6" />
       </filter>
@@ -289,6 +301,85 @@ function perimeter(r, edge, items) {
     </g>
   )
 }
+// Architectural plan only. The exported scene uses the engine's PRISMA passes.
+function FloorLight({ room, items, objects }) {
+  const id = React.useId().replace(/:/g, '')
+  const windows = items.filter((o) => o.kind === 'window' && boundary(room, o))
+  const reflected = objects.filter((o) => o.kind !== 'hub' && insideRoom(room, o))
+  return (
+    <g pointerEvents="none" data-floor-light={room.id}>
+      <clipPath id={id}>
+        <polygon points={footprint(room)} />
+      </clipPath>
+      <g clipPath={'url(#' + id + ')'}>
+        {windows.map((o) => {
+          const length = o.w || o.d
+          // Local +Y always points into the room, including side windows.
+          const dir = o.w ? (o.y === room.y ? 1 : -1) : o.x === room.x ? 1 : -1
+          const axis = o.w ? 'matrix(1 0 0 ' + dir + ' 0 0)' : 'matrix(0 1 ' + dir + ' 0 0 0)'
+          const depth = Math.min(o.w ? room.d : room.w, 420)
+          return (
+            <g
+              key={o.id}
+              transform={matrix + ' translate(' + o.x + ' ' + o.y + ') ' + axis}
+              data-daylight={o.id}
+            >
+              <g transform="skewX(-14)" filter="url(#hblur)">
+                <rect width={length} height={depth} fill="url(#hsunbeam)" />
+                {[0, 1, 2].map((i) => (
+                  <rect
+                    key={i}
+                    x={(i * length) / 3 + 3}
+                    y={depth * 0.32}
+                    width={Math.max(1, length / 3 - 7)}
+                    height={depth * 0.62}
+                    fill="url(#hsunpatch)"
+                  />
+                ))}
+              </g>
+              <g transform="skewX(-7)" filter="url(#hpolish)">
+                {[0, 1, 2].map((i) => (
+                  <g key={i}>
+                    {[0, 1].map((j) => (
+                      <rect
+                        key={j}
+                        x={(i * length) / 3 + 4}
+                        y={76 + j * 64}
+                        width={Math.max(1, length / 3 - 8)}
+                        height={58}
+                        fill="#fffef1"
+                        opacity={j ? 0.44 : 0.56}
+                      />
+                    ))}
+                  </g>
+                ))}
+              </g>
+            </g>
+          )
+        })}
+        <g opacity=".2" filter="url(#hpolish)">
+          {reflected.map((o) => {
+            const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
+            const span = spans[o.kind]
+            return (
+              <image
+                key={o.id}
+                data-reflection={o.id}
+                href={art[o.kind + o.angle] || art[o.kind + '0']}
+                transform={'translate(' + x + ' ' + (y + o.d * 0.32) + ') scale(1 -.56)'}
+                x={-span / 2}
+                y={-span / 2}
+                width={span}
+                height={span}
+              />
+            )
+          })}
+        </g>
+      </g>
+    </g>
+  )
+}
+
 function Furniture({ o }) {
   const [cx, cy] = xy(o.x + o.w / 2, o.y + o.d / 2),
     span = spans[o.kind]
@@ -458,33 +549,17 @@ export function Scene({
             fill="none"
             filter="url(#hblur)"
           />
-          {r.use === 'hall' ? (
+          {r.use === 'hall' && (
             <path
               d={'M' + r.x + ' ' + (r.y + 96) + 'h' + r.w + 'M' + r.x + ' ' + (r.y + r.d - 60) + 'h' + r.w}
               stroke="#909e8c"
               opacity=".68"
               strokeWidth="23"
             />
-          ) : (
-            items
-              .filter((q) => q.kind === 'window' && boundary(r, q) && q.y === r.y)
-              .map((q) => (
-                <g key={q.id} opacity=".56" filter="url(#hblur)">
-                  {[0, 1, 2].map((i) => (
-                    <rect
-                      key={i}
-                      x={q.x + (i * q.w) / 3 - 54}
-                      width={q.w / 3 - 9}
-                      y={q.y + 44}
-                      height={Math.min(r.d - 44, 310)}
-                      fill="#fffdf2"
-                    />
-                  ))}
-                </g>
-              ))
           )}
         </g>
       ))}
+      {!mini && rooms.map((r) => <FloorLight key={r.id} room={r} items={items} objects={objects} />)}
       {[...rooms]
         .sort((a, b) => a.y - b.y)
         .map((r) => (
