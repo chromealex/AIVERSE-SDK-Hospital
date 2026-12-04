@@ -147,8 +147,13 @@ J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
     auto store=loadOccupancy(db);
     const auto &plan=draft["plan"];
     const int rev=int(draft.getInt("revision"));
-    if (op=="occupancy_read")
+    if (op=="occupancy_read") {
+        if(args.has("sinceOccupancyRevision") && args.has("sinceDraftRevision") &&
+           integer(args,"sinceOccupancyRevision",0,1000000000)==store.getInt("revision") &&
+           integer(args,"sinceDraftRevision",0,10000000)==rev)
+            return put(J::object(),"unchanged",flag(true),"revision",store["revision"],"draftRevision",n(rev));
         return occupancyView(plan,rev,store);
+    }
     const auto id=label(args,"id"), status=label(args,"status"), command=label(args,"commandId");
     check(bedStatus(status),"Invalid bed status");
     const auto expected=integer(args,"occupancyRevision",0,1000000000);
@@ -534,7 +539,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

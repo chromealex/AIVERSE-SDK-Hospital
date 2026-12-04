@@ -5,15 +5,23 @@ namespace ward {
 // Status is keyed by immutable item ID, not room/bed display code.
 inline std::map<S,const J*> bedRooms(const J &plan) {
     std::map<S,const J*> result;
-    std::vector<const J*> rooms;
-    for (auto &o : plan["items"].items())
-        if (o.getStr("kind") == "room") rooms.push_back(&o);
+    // Precompute geometry once; index by physical floor rather than scanning
+    // every room in a multi-building hospital for each bed and every event.
+    std::map<std::pair<S,int>,std::vector<std::pair<const J*,Box>>> rooms;
+    for (auto &o : plan["items"].items()) {
+        if (o.getStr("kind") != "room") continue;
+        Box box(o);
+        rooms[{box.building,box.level}].emplace_back(&o,box);
+    }
     for (auto &o : plan["items"].items()) {
         if (o.getStr("kind") != "bed") continue;
         const J *room = nullptr;
         int count = 0;
-        for (auto r : rooms)
-            if (Box(*r).contains(Box(o))) { room = r; ++count; }
+        Box bed(o);
+        const auto group=rooms.find({bed.building,bed.level});
+        if(group!=rooms.end())
+            for (auto &[r,box] : group->second)
+                if (box.contains(bed)) { room = r; ++count; }
         result[o.getStr("id")] = count == 1 && room->getStr("use") == "ward" ? room : nullptr;
     }
     return result;

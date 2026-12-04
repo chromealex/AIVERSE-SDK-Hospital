@@ -329,3 +329,38 @@ export function valley() {
   }
   return plan
 }
+
+// Synthetic load fixture: five connected floors, ten two-bed wards per floor.
+// All dimensions are local integer centimetres, no real institution data.
+export function hospital100() {
+  const plan=empty()
+  plan.levels=Array.from({length:5},(_,i)=>({level:i+1}))
+  plan.departments=plan.levels.map(({level})=>({id:'D'+level,building:'main',name:'Отделение '+level}))
+  const add=(kind,x,y,level,code,extra={})=>{
+    const o=item(kind,x,y,plan.items,{level,id:code,code,...extra})
+    plan.items.push(o)
+    return o
+  }
+  for(let level=1;level<=5;level++){
+    const departmentId='D'+level
+    const code='F'+level
+    for(let i=0;i<10;i++){
+      const n=(level-1)*10+i+1, x=i*450, ward='R'+String(n).padStart(3,'0')
+      add('room',x,0,level,ward,{w:450,d:450,name:'Палата '+n,use:'ward',departmentId})
+      add('window',x+135,0,level,'WIN-'+ward)
+      add('door',x+170,450,level,'DOOR-'+ward)
+      add('hub',x+20,320,level,'HUB-'+ward)
+      for(let j=0;j<2;j++){
+        const num=(n-1)*2+j+1
+        add('bed',x+(j?275:60),30,level,'BED-'+String(num).padStart(3,'0'),{name:'Койка '+num})
+      }
+    }
+    add('room',0,450,level,'HALL-'+code,{w:4500,d:340,use:'hall',name:'Коридор '+level,departmentId})
+    add('hub',30,480,level,'HUB-HALL-'+code)
+    add('wheelchair',200,580,level,'CHAIR-'+code)
+    add('room',4500,450,level,'LIFT-'+code,{w:350,d:340,use:'other',name:'Лифт '+level,connector:'lift',connectorId:'LIFT-A',departmentId})
+    add('door',4500,560,level,'DOOR-LIFT-'+code,{w:0,d:110,angle:1})
+    add('hub',4520,480,level,'HUB-LIFT-'+code)
+  }
+  return plan
+}
