@@ -21,7 +21,7 @@ La entrega duplicada mantiene una sola solicitud abierta. Entrar en la habitaci�
 
 ## Capturas de pantalla
 
-[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+[![Hospital SDK · Studio](docs/screenshots/h01/soft/wide.png)](docs/screenshots/README.md)
 
 [Plano y turno en Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 

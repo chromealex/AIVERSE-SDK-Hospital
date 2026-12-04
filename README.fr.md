@@ -21,7 +21,7 @@ La réception en double laisse une seule demande ouverte. L’entrée dans la ch
 
 ## Captures d’écran
 
-[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+[![Hospital SDK · Studio](docs/screenshots/h01/soft/wide.png)](docs/screenshots/README.md)
 
 [Plan et service dans Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 

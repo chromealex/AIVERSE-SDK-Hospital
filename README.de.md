@@ -21,7 +21,7 @@ Ein doppelt zugestelltes Ereignis erzeugt nur einen Auftrag. Das Betreten des Zi
 
 ## Bildschirmfotos
 
-[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+[![Hospital SDK · Studio](docs/screenshots/h01/soft/wide.png)](docs/screenshots/README.md)
 
 [Grundriss und Schicht in Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 

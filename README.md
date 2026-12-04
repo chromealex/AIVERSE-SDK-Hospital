@@ -23,7 +23,7 @@ A duplicate event must leave a single request open. Entering the room must not c
 
 ## Screenshots
 
-[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+[![Hospital SDK · Studio](docs/screenshots/h01/soft/wide.png)](docs/screenshots/README.md)
 
 [Studio floor editor and shift review](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
