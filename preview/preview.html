@@ -20,7 +20,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
   </section>
 </div>
 <aside class="inspect"><h3>Local selection · read-only</h3><dl id="inspection"><dt>Object</dt><dd>None</dd></dl></aside>
-<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Middle/Shift: pan. Right: look. Wheel: zoom. Fly and Focus use your Studio preview profile. No edits to the project.</div>
+<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Middle/Shift: pan. Right: look. Wheel: zoom. Touch: drag / pinch. Standard gamepad: sticks / triggers. Fly and Focus use your Studio preview profile. No edits to the project.</div>
 <script>
 (() => {
   'use strict';
@@ -70,7 +70,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       this.camera={...presets[this.kind]};this.version=0;this.applied=-1;this.frame=null;this.selection=null;
       this.session='';this.closed=true;this.running=false;this.dirty=false;this.drag=null;
       this.serial=0;this.timer=0;this.refreshRequested=false;
-      this.inputs=[];this.keys=new Set();this.buttons=0;
+      this.inputs=[];this.keys=new Set();this.buttons=0;this.touches=new Set();this.padIndex=null;
       node.querySelector('[data-action=reset]').onclick=()=>this.change({...presets[this.kind]});
       node.querySelector('[data-action=refresh]').onclick=()=>this.kick();
       this.focusButton.onclick=()=>this.focus();
@@ -79,7 +79,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       this.area.addEventListener('pointerup',e=>this.up(e));
       const cancel=()=>this.cancelInput();
       this.area.addEventListener('pointercancel',cancel);
-      this.area.addEventListener('lostpointercapture',()=>{if(this.drag)cancel();});
+      this.area.addEventListener('lostpointercapture',e=>{if(this.drag?.id===e.pointerId||this.touches.has(e.pointerId))cancel();});
       this.area.addEventListener('contextmenu',e=>e.preventDefault());
       this.area.addEventListener('wheel',e=>{
         e.preventDefault();this.enqueue(0,0,e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?this.area.clientHeight:1),0,e.shiftKey);
@@ -95,12 +95,22 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       let last=performance.now();
       this.keyboardTimer=setInterval(()=>{
         const now=performance.now(),dt=(now-last)/1000;last=now;
-        if(!this.closed&&!document.hidden&&document.activeElement===this.area&&this.keys.size)this.enqueue(0,0,0,dt);
+        if(this.closed||document.hidden||document.activeElement!==this.area||!document.hasFocus())return;
+        let pad;
+        try{pad=Array.from(navigator.getGamepads?.()??[]).find(p=>p&&p.connected&&p.mapping==='standard'&&p.axes.length>=4&&p.buttons.length>=17);}
+        catch{ /* Native WebViews may disable the browser Gamepad API. */ }
+        if(this.padIndex!==null&&this.padIndex!==pad?.index){
+          this.padIndex=null;this.enqueue(0,0,0,0,false,undefined,undefined,{connected:false});
+        }
+        if(pad){
+          this.padIndex=pad.index;
+          this.enqueue(0,0,0,dt,false,undefined,undefined,{connected:true,axes:pad.axes.slice(0,4),buttons:pad.buttons.slice(0,17).map(b=>b.value)});
+        }else if(this.keys.size)this.enqueue(0,0,0,dt);
       },50);
     }
     text(s){this.status.textContent=s;}
     async open(map){
-      this.closed=false;this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;
+      this.closed=false;this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;this.touches.clear();this.padIndex=null;
       this.keyHint.textContent='Fly: configured keys';this.focusButton.textContent='Focus';
       const epoch=++this.serial;this.applied=-1;this.frame=null;this.selection=null;this.focusButton.disabled=true;
       this.img.hidden=true;this.img.removeAttribute('src');this.text('Opening '+map);
@@ -118,19 +128,19 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
     }
     async close(){
       this.closed=true;++this.serial;clearTimeout(this.timer);this.timer=0;this.dirty=false;this.refreshRequested=false;this.frame=null;this.selection=null;
-      this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;
+      this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;this.touches.clear();this.padIndex=null;
       this.focusButton.disabled=true;this.img.hidden=true;this.img.removeAttribute('src');
       const id=this.session;this.session='';if(id)await call('close',{session:id}).catch(()=>{});
     }
     change(camera){
       if(this.closed)return;
-      this.inputs=[];
+      // Preserve physical release/cancel samples during camera changes.
       this.camera={...camera,x:clamp(camera.x,-1e6,1e6),y:clamp(camera.y,-1e6,1e6),z:clamp(camera.z,-1e6,1e6)};
       this.version++;this.kick();
     }
     extent(){
       const r=this.area.getBoundingClientRect(),w=Math.max(2,r.width),h=Math.max(2,r.height);
-      const moving=!!this.drag,side=moving?256:512,area=moving?192**2:384**2;
+      const moving=!!this.drag||this.touches.size>0,side=moving?256:512,area=moving?192**2:384**2;
       const scale=Math.min(1,side/Math.max(w,h),Math.sqrt(area/(w*h)));
       return {width:Math.max(2,Math.floor(w*scale)),height:Math.max(2,Math.floor(h*scale))};
     }
@@ -207,21 +217,31 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
     }
     // Only physical input capture; navigation mappings and math live in
     // the engine's per-session InputFlow. No SDK-side camera resolver.
-    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false,pick){
+    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false,pick,touch,pad){
       if(this.closed||!this.session)return;
       const keys=[...this.keys];
       if(shift&&!keys.includes('ShiftLeft')&&!keys.includes('ShiftRight'))keys.push('ShiftLeft');
       const bounded=(n,limit)=>clamp(Number.isFinite(n)?n:0,-limit,limit);
       if(this.inputs.length>=64){this.cancelInput();return;}
       this.inputs.push({cancel:false,buttons:this.buttons,keys,dx:bounded(dx,4096),dy:bounded(dy,4096),
-        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1),pick});
+        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1),pick,touch,pad});
       this.kick(false);
     }
     cancelInput(){
-      this.keys.clear();this.buttons=0;this.drag=null;
+      this.keys.clear();this.buttons=0;this.drag=null;this.touches.clear();this.padIndex=null;
       if(!this.closed&&this.session){this.inputs=[{cancel:true}];this.kick(false);}
     }
+    touchSample(e,phase){
+      const r=this.area.getBoundingClientRect();
+      return {phase,id:e.pointerId,x:clamp(e.clientX-r.left,-32768,32768),y:clamp(e.clientY-r.top,-32768,32768)};
+    }
     down(e){
+      if(this.closed)return;
+      if(e.pointerType==='touch'){
+        if(this.touches.size>=2||this.touches.has(e.pointerId))return;
+        e.preventDefault();this.area.focus({preventScroll:true});this.area.setPointerCapture(e.pointerId);
+        this.touches.add(e.pointerId);this.enqueue(0,0,0,0,false,undefined,this.touchSample(e,'begin'));return;
+      }
       if(e.button<0||e.button>2||this.closed)return;
       e.preventDefault();this.area.focus({preventScroll:true});this.area.setPointerCapture(e.pointerId);
       this.buttons=e.buttons&7;
@@ -229,12 +249,22 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       this.enqueue(0,0,0,0,e.shiftKey);
     }
     move(e){
+      if(e.pointerType==='touch'){
+        if(this.touches.has(e.pointerId))this.enqueue(0,0,0,0,false,undefined,this.touchSample(e,'move'));
+        return;
+      }
       const d=this.drag;if(!d||d.id!==e.pointerId)return;
       const dx=e.clientX-d.x,dy=e.clientY-d.y;
       d.x=e.clientX;d.y=e.clientY;this.buttons=e.buttons&7;
       this.enqueue(dx,dy,0,0,e.shiftKey);
     }
     up(e){
+      if(e.pointerType==='touch'){
+        if(!this.touches.delete(e.pointerId))return;
+        this.enqueue(0,0,0,0,false,this.framePoint(e.clientX,e.clientY),this.touchSample(e,'end'));
+        if(!this.touches.size)this.kick(true);
+        return;
+      }
       const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;this.buttons=e.buttons&7;
       this.enqueue(e.clientX-d.x,e.clientY-d.y,0,0,e.shiftKey,this.framePoint(e.clientX,e.clientY));
       if(this.frame&&this.frame.width<384&&this.frame.version===this.version)this.kick(true);
