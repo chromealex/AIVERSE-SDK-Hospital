@@ -1,5 +1,7 @@
 # Hospital SDK · H01 · на приёмку
 
+[H01 · Границы поста и регистрации](h01/counters/README.md)
+
 [F3 · Исправление черновика после перезапуска Studio](h01/repair/README.md)
 
 [F1 · Ширина](h01/editing/resize.png) · [Сохранение](h01/editing/saved.png) · [Повторное открытие](h01/editing/reopened.png) · [F2 · Копия](h01/editing/moved.png) · [Исходный пресет](h01/editing/preset-original.png)

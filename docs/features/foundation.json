@@ -47,7 +47,8 @@
     "H01 · verify seated vases, contact occlusion and soft desktop shadows in the editable plan, native Scene and player",
     "H01 · all rigid catalogue assemblies grounded on the mini and Valley maps",
     "H01 · window reflections, bedside lighting and doorway light tied to the current floor layout",
-    "F3 · reopen an incomplete draft, block shift start and navigate missing-item issues to placement tools"
+    "F3 · reopen an incomplete draft, block shift start and navigate missing-item issues to placement tools",
+    "H01 · account for complete counter geometry in selection, preview, collisions and lighting"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

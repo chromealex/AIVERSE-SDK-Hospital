@@ -41,6 +41,7 @@ import {
   empty,
   preset,
   position,
+  placementBox,
   loop,
   nearestWall,
   solid,
@@ -57,6 +58,32 @@ import './style.css'
 
 const icon = 16
 const uid = () => crypto.randomUUID?.() || Date.now() + '-' + Math.random()
+function PlanNote({ error, message }) {
+  const note = useRef()
+  useLayoutEffect(() => {
+    const node = note.current
+    const board = node.parentElement
+    const bounds = board.getBoundingClientRect()
+    const { width, height } = node.getBoundingClientRect()
+    const labels = [...board.querySelectorAll('.hf-scene [data-plan-label]')].map((el) => el.getBoundingClientRect())
+    // Keep dimensions and zone labels readable when the bottom of the plan is selected.
+    const middle = (bounds.width - width) / 2
+    for (let bottom = 18; bottom + height <= bounds.height - 12; bottom += height + 10) {
+      const y = bounds.bottom - bottom - height
+      for (const offset of [middle, 12, bounds.width - width - 12]) {
+        const x = bounds.left + offset
+        if (labels.some((r) => x < r.right + 9 && x + width > r.left - 9 &&
+            y < r.bottom + 9 && y + height > r.top - 9)) continue
+        node.style.left = offset + width / 2 + 'px'
+        node.style.bottom = bottom + 'px'
+        return
+      }
+    }
+    node.style.left = ''
+    node.style.bottom = ''
+  })
+  return <div ref={note} className={'hf-note ' + (error ? 'bad' : '')} role="status">{error || message}</div>
+}
 function Field({ title, val, change, metric = false, locked = false }) {
   const [text, set] = useState('')
   useEffect(() => set(metric ? metres(val) : String(val ?? '')), [val, metric])
@@ -86,7 +113,7 @@ function Field({ title, val, change, metric = false, locked = false }) {
   )
 }
 function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate, copy, issues, focus }) {
-  const o = ghost || obj
+  const o = placementBox(ghost || obj)
   return (
     <>
       <h2>{names[o?.kind] || floorName}</h2>
@@ -1058,11 +1085,7 @@ function App({ api }) {
               </B>
             )}
           </div>
-          {(error || msg) && (
-            <div className={'hf-note ' + (error ? 'bad' : '')} role="status">
-              {error || msg}
-            </div>
-          )}
+          {(error || msg) && <PlanNote error={error} message={msg} />}
           {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
         </div>
         {inspect && (

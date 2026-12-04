@@ -68,6 +68,11 @@ def check(project, preset, level):
         if kind == 'window':
             continue
         xyz = np.vstack(list(geometry.values()))
+        if kind in ('desk', 'reception'):
+            # Projected placement bounds include cabinet backs and foliage, in centimetres.
+            xz = xyz[:, [0, 2]] * 100
+            np.testing.assert_array_equal(np.floor(xz.min(axis=0)), [-256, -129])
+            np.testing.assert_array_equal(np.ceil(xz.max(axis=0)), [256, 101])
         gap = xyz[:, 1].min() - .14
         assert abs(gap) < .0005, (code, gap)
         # Check each support separately. A pair of rear tyres can otherwise

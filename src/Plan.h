@@ -79,7 +79,18 @@ struct Box {
     int x, y, w, d, level;
     explicit Box(const J &o)
         : x(integer(o, "x", -50000, 50000)), y(integer(o, "y", -50000, 50000)), w(integer(o, "w", 0, 5000)),
-          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 1) : 1) {}
+          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 1) : 1) {
+        // Keep the model pivot from the saved plan. Match panel/plan.js placementBox.
+        const auto kind = o.getStr("kind");
+        if (w && d && (kind == "desk" || kind == "reception")) {
+            const int turn = integer(o, "angle", 0, 3);
+            const int width = turn % 2 ? 230 : 512, depth = turn % 2 ? 512 : 230;
+            x += w / 2 - width / 2 + (turn == 1 ? 14 : turn == 3 ? -14 : 0);
+            y += d / 2 - depth / 2 + (turn == 2 ? 14 : turn == 0 ? -14 : 0);
+            w = width + w % 2;
+            d = depth + d % 2;
+        }
+    }
     bool contains(Box b) const { return level == b.level && b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.d <= y + d; }
     bool touches(Box b) const {
         return contains(b) && ((!b.w && (b.x == x || b.x == x + w)) || (!b.d && (b.y == y || b.y == y + d)));

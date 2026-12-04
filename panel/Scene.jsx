@@ -1,5 +1,5 @@
 import React from 'react'
-import { boundary, line, solid, metres, names, doorwayLight, roomLayers } from './plan'
+import { boundary, line, solid, metres, names, placementBox, doorwayLight, roomLayers } from './plan'
 import art from './art'
 import shadows from './shadows'
 
@@ -125,6 +125,10 @@ export function Defs() {
       <pattern id="htile" width="75" height="75" patternUnits="userSpaceOnUse">
         <path d="M75 0H0V75" fill="none" stroke="#988f80" strokeWidth="1.3" opacity=".29" />
       </pattern>
+      <linearGradient id="hcounter" x1="0" y1="0" x2="0" y2="1">
+        <stop stopColor="#ffe8b5" stopOpacity=".88" />
+        <stop offset="1" stopColor="#ffda94" stopOpacity="0" />
+      </linearGradient>
       <linearGradient id="hspill" x1="0" y1="0" x2="0" y2="1">
         <stop stopColor="#fff8e8" stopOpacity=".85" />
         <stop offset=".4" stopColor="#f1f6ff" stopOpacity=".54" />
@@ -477,6 +481,9 @@ function FloorLight({ room, items, objects, doors }) {
             />
           )
         })}
+        {casters.filter((o) => o.kind === 'desk' || o.kind === 'reception').map((o) => (
+          <CounterLight key={o.id} o={o} />
+        ))}
       </g>
     </g>
   )
@@ -497,7 +504,16 @@ function Landing({ room: r }) {
     />
   )
 }
+function CounterLight({ o }) {
+  const x = o.x + o.w / 2, y = o.y + o.d / 2
+  return (
+    <g data-counter-light={o.id} transform={matrix + ` translate(${x} ${y}) rotate(${o.angle * 90})`}>
+      <rect x="-194" y="91" width="388" height="34" rx="12" fill="url(#hcounter)" filter="url(#hblur)" />
+    </g>
+  )
+}
 function Furniture({ o }) {
+  const box = placementBox(o)
   const [cx, cy] = xy(o.x + o.w / 2, o.y + o.d / 2),
     span = spans[o.kind]
   return (
@@ -510,7 +526,7 @@ function Furniture({ o }) {
         href={art[o.kind + o.angle] || art[o.kind + '0']}
         pointerEvents="none"
       />
-      <rect transform={matrix} x={o.x} y={o.y} width={o.w} height={o.d} fill="transparent" />
+      <rect transform={matrix} x={box.x} y={box.y} width={box.w} height={box.d} fill="transparent" />
     </g>
   )
 }
@@ -569,7 +585,7 @@ function Dims({ o, unit, raised }) {
         <path d={'M0 0H' + l + ' M0 -8V8 M' + l + ' -8v16'} />
         <path fill="white" d={'M0 0l10 -4v8Z M' + l + ' 0l-10 -4v8Z'} />
         <g transform={'translate(' + l / 2 + ' 0) rotate(' + -angle + ') scale(' + unit + ')'}>
-          <rect x="-35" y="-14" width="70" height="28" rx="6" fill="#0f2434" stroke="none" />
+          <rect data-plan-label="" x="-35" y="-14" width="70" height="28" rx="6" fill="#0f2434" stroke="none" />
           <text fill="white" stroke="none" fontSize="16" fontWeight="600" textAnchor="middle" y="6">
             {metres(value)}
           </text>
@@ -600,6 +616,7 @@ function Badge({ x, y, label, alert = false, unit }) {
   return (
     <g transform={'translate(' + a + ' ' + b + ') scale(' + unit + ')'} pointerEvents="none">
       <rect
+        data-plan-label=""
         x={-label.length * 3.8 - 10}
         y="-13"
         width={label.length * 7.6 + 20}
@@ -768,7 +785,7 @@ export function Scene({
         .map((o) => (
           <polygon
             key={o.id}
-            points={footprint(o)}
+            points={footprint(placementBox(o))}
             fill="#fc6b451f"
             stroke="#d14729"
             strokeWidth={3 * unit}
@@ -846,12 +863,12 @@ export function Scene({
       {sel && !ghost && !mini && (
         <g pointerEvents="none">
           <polygon
-            points={footprint(sel)}
+            points={footprint(placementBox(sel))}
             fill={invalidSelection ? '#fc6b451f' : '#12e3d916'}
             stroke={invalidSelection ? '#ff7954' : '#12d7c9'}
             strokeWidth={3 * unit}
           />
-          {!state && <Dims o={sel} unit={unit} />}
+          {!state && <Dims o={placementBox(sel)} unit={unit} />}
         </g>
       )}
       {ghost && (
@@ -872,7 +889,7 @@ export function Scene({
             <Opening o={ghost} h={130} />
           )}
           <polygon
-            points={outline(ghost, ghost.kind === 'room')
+            points={outline(placementBox(ghost), ghost.kind === 'room')
               .map((p) => p.join(','))
               .join(' ')}
             fill={error ? '#ff643961' : '#26edcc61'}
@@ -889,7 +906,7 @@ export function Scene({
               fill="url(#hactive)"
             />
           )}
-          <Dims o={ghost} unit={unit} raised={ghost.kind === 'room'} />
+          <Dims o={placementBox(ghost)} unit={unit} raised={ghost.kind === 'room'} />
         </g>
       )}
     </svg>

@@ -48,6 +48,21 @@ def badge():return read()['devices']['Badge']
 def tick(seconds):return call('step',seconds=seconds)['state']['tick']
 def press(i,key):return event('Band','device.button',i,0,dict(pressId=key))
 
+def counter_limits():
+    room=dict(fixture['items'][0],x=0,y=0,w=1200,d=1200)
+    for kind,depth in [('desk',182),('reception',224)]:
+        for turn,(left,top) in enumerate([(256,129),(101,256),(256,101),(129,256)]):
+            w,d=(depth,508) if turn%2 else (508,depth)
+            counter=dict(kind=kind,id='COUNTER',code='COUNTER',angle=turn,
+                         x=left-w//2,y=top-d//2,w=w,d=d)
+            def errors(dx,dy):
+                plan=dict(fixture,items=[room,dict(counter,x=counter['x']+dx,y=counter['y']+dy)])
+                return [e for e in call('validate',plan=plan)['issues'] if e['id']=='COUNTER']
+            assert not errors(0,0)
+            assert errors(-1,0) and errors(0,-1)
+    print('Counters: four rotations, touching walls and one-centimetre crossings')
+
+counter_limits()
 assert call('read')=={}
 missing=copy.deepcopy(fixture)
 missing['items']=[o for o in missing['items'] if o['kind'] not in ('bed','chair','wheelchair')]

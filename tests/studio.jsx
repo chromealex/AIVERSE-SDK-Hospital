@@ -52,6 +52,11 @@ async function pointer(type, x, y, target) {
 async function frame(name) {
   await delay(420)
   const el = document.querySelector('.hf')
+  const note = el.querySelector('.hf-note')?.getBoundingClientRect()
+  if (note && [...board().querySelectorAll('[data-plan-label]')].some((label) => {
+    const r = label.getBoundingClientRect()
+    return Math.max(r.left - note.right, note.left - r.right, r.top - note.bottom, note.top - r.bottom) < 7.95
+  })) throw Error('Message overlaps plan label at ' + name)
   const controls = [
     ...el.querySelectorAll('aside input,aside select,aside button,.hf-dock button,.hf-dock label'),
   ]
@@ -755,10 +760,24 @@ async function exercise() {
     board().querySelectorAll('[data-reading-light]').length !== 2
   ) throw Error('Missing or misplaced ward lighting')
   const initial = deskX()
+  const counter = piece('DESK-1').querySelector('rect')
+  const glow = () => hallLight.querySelector('[data-counter-light="DESK-1"]')?.getAttribute('transform')
+  const originalGlow = glow()
+  if (!originalGlow || initial !== 162 || Number(counter.getAttribute('width')) !== 512 ||
+      Number(counter.getAttribute('height')) !== 230) throw Error('Incomplete counter bounds')
+  // Grab the rear cabinets beyond the old rectangle. A 1.75 m move crosses the wall by 3 cm.
+  await pointer('down', 400, 640)
+  await pointer('move', 400, 465, board())
+  await frame('counter-wall')
+  await pointer('up', 400, 465, board())
+  if (!document.querySelector('.hf-note')?.innerText.includes('за стену') ||
+      Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 622 ||
+      glow() !== originalGlow) throw Error('Rear cabinets crossed wall')
+  await frame('counter-selected')
   await pointer('down', 400, 750, piece('DESK-1'))
   await pointer('move', 400, 675, board())
   await pointer('up', 400, 675, board())
-  if (deskX() !== initial || Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 585)
+  if (deskX() !== initial || Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 547 || glow() === originalGlow)
     throw Error('Desk move')
   await pointer('down', 200, 150, piece('BED-1'))
   await pointer('up', 200, 150, board())
@@ -784,7 +803,7 @@ async function exercise() {
     piece('BED-3') ||
     Number(shadow('DESK-1')?.getAttribute('y')) !== originalY ||
     deskX() !== initial ||
-    Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 660
+    Number(piece('DESK-1').querySelector('rect').getAttribute('y')) !== 622 || glow() !== originalGlow
   )
     throw Error('Edited source preset')
   if (board().querySelector('[data-reflection="DESK-1"]')?.getAttribute('transform') === reflectedDesk)

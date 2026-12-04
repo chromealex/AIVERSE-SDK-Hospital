@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {doorwayLight,roomLayers,preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
+import {placementBox,doorwayLight,roomLayers,preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
 
 test('presets are clean copies, all items fit, exports match',()=>{
  for(const mini of [true,false]){
@@ -104,4 +104,24 @@ test('daylight crosses shared doors once and follows the current openings', () =
   const wing = [...items, dark, side]
   assert.equal(doorwayLight(wing).has(dark), false)
   assert.deepEqual(doorwayLight([...wing, {kind:'window', x:0, y:520, w:0, d:180}]).get(dark), [side])
+})
+
+test('desk and reception include rear cabinets on all sides without shifting the saved pivot', () => {
+  const room = item('room', 0, 0, [], {w: 1200, d: 1200})
+  const limits = [[344,471,512,230], [499,344,230,512], [344,499,512,230], [471,344,230,512]]
+  for (const kind of ['desk','reception']) for (const [angle, expected] of limits.entries()) {
+    const counter = item(kind, 0, 0, [], {angle})
+    if (angle % 2) [counter.w,counter.d] = [counter.d,counter.w]
+    counter.x = 600 - counter.w / 2
+    counter.y = 600 - counter.d / 2
+    const box = placementBox(counter)
+    assert.deepEqual([box.x,box.y,box.w,box.d], expected)
+    const flush = {...counter, x: counter.x - box.x, y: counter.y - box.y}
+    assert.equal(position(flush,[room]), '')
+    assert.match(position({...flush, y: flush.y-1},[room]), /стену/)
+    const hub = item('hub',box.x,box.y,[])
+    assert.match(position(hub,[room,counter]), /занято/)
+    assert.match(position(counter,[room,hub]), /занято/)
+    assert.equal(position({...hub,x:box.x-hub.w},[room,counter]), '')
+  }
 })

@@ -121,6 +121,20 @@ export const line = (o) => ['door', 'window', 'wall', 'entrance'].includes(o.kin
 export const solid = (o) => o.kind !== 'room' && !line(o)
 export const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.d
 export const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d
+// Keep the saved model pivot. The rear cabinets and front trim are asymmetric.
+// Outward-rounded local GLB bounds in cm: X [-256,256], Y [-129,101].
+export function placementBox(o) {
+  if (!o || (o.kind !== 'desk' && o.kind !== 'reception')) return o
+  const [dx, dy] = [[0, -14], [14, 0], [0, 14], [-14, 0]][o.angle]
+  const [w, d] = o.angle % 2 ? [230, 512] : [512, 230]
+  return {
+    ...o,
+    x: o.x + Math.floor(o.w / 2) - w / 2 + dx,
+    y: o.y + Math.floor(o.d / 2) - d / 2 + dy,
+    w: w + o.w % 2,
+    d: d + o.d % 2,
+  }
+}
 export function boundary(r, p) {
   return (
     inside(r, p.x, p.y) &&
@@ -210,9 +224,10 @@ export function position(p, items) {
     if (Math.min(p.w, p.d) < 80) return 'Минимальный размер — 0,8 м'
     if (rooms.some((r) => overlaps(r, p))) return 'Комнаты пересекаются'
   } else if (solid(p)) {
-    if (!rooms.some((r) => inside(r, p.x, p.y) && inside(r, p.x + p.w, p.y + p.d)))
+    const box = placementBox(p)
+    if (!rooms.some((r) => inside(r, box.x, box.y) && inside(r, box.x + box.w, box.y + box.d)))
       return 'Предмет выходит за стену'
-    if (rest.some((q) => solid(q) && overlaps(q, p))) return 'Место занято · переместите предмет'
+    if (rest.some((q) => solid(q) && overlaps(placementBox(q), box))) return 'Место занято · переместите предмет'
   } else if (p.kind !== 'wall') {
     if (rooms.filter((r) => boundary(r, p)).length !== (p.kind === 'door' ? 2 : 1))
       return p.kind === 'door' ? 'Выберите общую стену двух комнат' : 'Нужна внешняя стена'
