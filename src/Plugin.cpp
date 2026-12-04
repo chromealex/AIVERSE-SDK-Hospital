@@ -174,13 +174,97 @@ J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
     db.query("INSERT INTO documents VALUES(?,?)",{key,canonical(body).dump(-1)});
     return occupancyView(plan,rev,store);
 }
+// Immutable layout snapshots use the existing transactional document store.
+S layoutKey(int revision) { return "layout:revision:" + std::to_string(revision); }
+int publishedRevision(Db &db) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='layout:published'");
+    return bytes.empty()?0:std::stoi(bytes);
+}
+J layoutRecord(Db &db,int revision,const J &draft) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id=?",{layoutKey(revision)});
+    if (!bytes.empty()) return J::parse(bytes);
+    // A project saved before H02.7 has only its latest draft. Never invent older revisions.
+    if (revision>0 && draft.getInt("revision")==revision)
+        return put(J::object(),"revision",n(revision),"plan",draft["plan"],"reason",str("legacy"));
+    throw std::invalid_argument("Unknown layout revision");
+}
+void archiveDraft(Db &db,const J &draft) {
+    const int rev=int(draft.getInt("revision"));
+    if (rev<=0) return;
+    if (db.query("SELECT data FROM documents WHERE id=?",{layoutKey(rev)}).empty())
+        db.query("INSERT INTO documents VALUES(?,?)",{layoutKey(rev),
+            put(J::object(),"revision",n(rev),"plan",draft["plan"],"reason",str("legacy")).dump(-1)});
+}
+J writeDraft(Db &db,const J &old,const J &plan,const S &reason,int restoredFrom=0) {
+    shape(plan);
+    checkUnderlays(db,plan);
+    auto occupancy=loadOccupancy(db);
+    if (old.getInt("revision")>0 && reconcileOccupancy(old["plan"],plan,occupancy))
+        saveOccupancy(db,occupancy);
+    archiveDraft(db,old);
+    const int revision=int(old.getInt("revision"))+1;
+    check(revision<=10000000,"Layout revision limit");
+    auto draft=put(J::object(),"revision",n(revision),"plan",plan);
+    auto record=put(J::object(),"revision",n(revision),"plan",plan,"reason",str(reason),
+                    "savedAt",str(utc(std::time(nullptr))));
+    if(restoredFrom) record.set("restoredFrom",n(restoredFrom));
+    db.query("INSERT INTO documents VALUES(?,?)",{layoutKey(revision),record.dump(-1)});
+    db.query("INSERT OR REPLACE INTO documents VALUES('draft',?)",{draft.dump(-1)});
+    return draft;
+}
+J layoutOperation(Db &db,const S &project,const S &op,const J &args,const J &draft) {
+    const int current=int(draft.getInt("revision")), published=publishedRevision(db);
+    if(op=="layout_list") {
+        const int before=args.has("beforeRevision")?integer(args,"beforeRevision",1,10000001):current+1;
+        auto revisions=J::array();
+        // New records are contiguous from the first archived legacy draft.
+        for(int rev=std::min(current,before-1);rev>0 && revisions.size()<30;--rev) {
+            auto bytes=db.query("SELECT data FROM documents WHERE id=?",{layoutKey(rev)});
+            if(bytes.empty() && rev!=current) break;
+            auto record=bytes.empty()?layoutRecord(db,rev,draft):J::parse(bytes);
+            record.erase("plan");
+            revisions.push(record);
+        }
+        auto result=put(J::object(),"currentRevision",n(current),"publishedRevision",n(published),"revisions",revisions);
+        if(revisions.size()==30) {
+            int last=int(revisions[29].getInt("revision"));
+            if(last>1 && !db.query("SELECT data FROM documents WHERE id=?",{layoutKey(last-1)}).empty())
+                result.set("nextBeforeRevision",n(last));
+        }
+        return result;
+    }
+    if(op=="layout_get" || op=="layout_published") {
+        const int target=op=="layout_published"?published:integer(args,"targetRevision",1,10000000);
+        if(!target) return put(J::object(),"publishedRevision",n(0));
+        return put(J::object(),"record",layoutRecord(db,target,draft),"currentRevision",n(current),
+                   "publishedRevision",n(published));
+    }
+    check(current>0 && integer(args,"revision",0,10000000)==current,
+          "Draft changed. Reopen the saved project.");
+    if(op=="layout_restore") {
+        const int target=integer(args,"targetRevision",1,10000000);
+        check(target<current,"Choose an earlier layout revision");
+        auto record=layoutRecord(db,target,draft);
+        return put(J::object(),"draft",writeDraft(db,draft,record["plan"],"restore",target),
+                   "publishedRevision",n(published));
+    }
+    check(op=="layout_publish","Unknown layout operation");
+    check(integer(args,"publishedRevision",0,10000000)==published,"Published layout changed. Refresh.");
+    Floor floor(draft["plan"],project);
+    check(!floor.issues.size(),floor.issues.size()?floor.issues[0].getStr("message"):"");
+    checkUnderlays(db,draft["plan"]);
+    archiveDraft(db,draft);
+    db.query("INSERT OR REPLACE INTO documents VALUES('layout:published',?)",{std::to_string(current)});
+    return put(J::object(),"publishedRevision",n(current),"currentRevision",n(current));
+}
 J execute(const S &project, const J &args) {
     check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
     check(role == "tester" || role == "coordinator" || role == "observer", "Access denied");
     check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
-    const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read";
+    const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read" ||
+                         op == "layout_list" || op == "layout_get" || op == "layout_published";
     check(reading || role != "observer", "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
@@ -196,6 +280,13 @@ J execute(const S &project, const J &args) {
     if (op=="occupancy_read" || op=="occupancy_set") {
         auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
         auto result=occupancyOperation(db,op,args,bytes.empty()?J::object():J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op=="layout_list" || op=="layout_get" || op=="layout_published" ||
+        op=="layout_restore" || op=="layout_publish") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=layoutOperation(db,project,op,args,bytes.empty()?J::object():J::parse(bytes));
         db.query("COMMIT");
         return result;
     }
@@ -220,11 +311,7 @@ J execute(const S &project, const J &args) {
         if (op == "template") {
             db.query("INSERT OR REPLACE INTO documents VALUES('template',?)", {plan.dump(-1)});
         } else {
-            auto occupancy=loadOccupancy(db);
-            if (!draft.empty() && reconcileOccupancy(J::parse(draft)["plan"],plan,occupancy))
-                saveOccupancy(db,occupancy);
-            draft = put(J::object(), "revision", n(++revision), "plan", plan).dump(-1);
-            db.query("INSERT OR REPLACE INTO documents VALUES('draft',?)", {draft});
+            draft=writeDraft(db,draft.empty()?J::object():J::parse(draft),plan,op).dump(-1);
         }
         if (op == "start") {
             auto state = Shift::start(plan, project);
@@ -347,7 +434,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read or occupancy_set.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore or layout_publish.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");
