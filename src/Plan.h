@@ -138,7 +138,11 @@ struct Floor {
             auto k = p.getStr("kind"), c = p.getStr("code");
             if (c.empty() || c.size() > 48 || !codes.insert(c).second)
                 error(p, "Нужен уникальный код");
+            if (k == "hub" && (c == "Band" || c == "Badge" || c == "Tag"))
+                error(p, "Код зарезервирован для устройства");
             if (k == "room") {
+                if (std::min(Box(p).w, Box(p).d) < 80)
+                    error(p, "Минимальный размер — 0,8 м");
                 if (p.getStr("name").empty() || p.getStr("name").size() > 96)
                     error(p, "Укажите название");
                 if (p.getStr("use") == "hall" && hall.empty())
@@ -194,11 +198,16 @@ struct Floor {
             error(primary == rooms.end() ? plan : **primary, "Добавьте кровать в основную палату",
                   primary == rooms.end() ? "room" : "bed");
         }
-        if (seat.empty())
-            error(plan, "Добавьте кресло для метки", rooms.empty() ? "room" : "chair");
+        if (seat.empty()) {
+            const auto corridor = std::find_if(rooms.begin(), rooms.end(), [&](const J *r) {
+                return r->getStr("use") == "hall" && r->getStr("code") == hall;
+            });
+            error(corridor == rooms.end() ? plan : **corridor, "Добавьте кресло для метки",
+                  rooms.empty() ? "room" : "chair");
+        }
         for (auto r : rooms)
             if (!covered.count(r->getStr("code")))
-                error(*r, "В зоне нужен шлюз");
+                error(*r, "В зоне нужен шлюз", "hub");
         std::set<S> seen{hall};
         for (auto p : openings) {
             Box b(*p);

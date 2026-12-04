@@ -67,7 +67,26 @@ assert call('read')=={}
 missing=copy.deepcopy(fixture)
 missing['items']=[o for o in missing['items'] if o['kind'] not in ('bed','chair','wheelchair')]
 tools={e.get('tool'):e.get('id') for e in call('validate',plan=missing)['issues']}
-assert tools=={'bed':'R204','chair':None},tools
+assert tools=={'bed':'R204','chair':'C1'},tools
+# Missing objects must be actionable, even when the target room is on another level.
+no_hubs=copy.deepcopy(fixture)
+no_hubs['items']=[o for o in no_hubs['items'] if o['kind']!='hub']
+for o in no_hubs['items']:
+    o['level']=0
+missing_hubs=call('validate',plan=no_hubs)['issues']
+assert {(e['id'],e.get('tool')) for e in missing_hubs}=={('R204','hub'),('C1','hub')},missing_hubs
+# The editor and native validation must agree on the minimum room size.
+tiny=copy.deepcopy(fixture)
+tiny['items'].append(dict(fixture['items'][0],id='TINY',code='TINY',x=1000,y=0,w=79,d=100))
+assert any(e['id']=='TINY' and '0,8' in e['message'] for e in call('validate',plan=tiny)['issues'])
+tiny['items'][-1]['w']=80
+assert not any(e['id']=='TINY' and '0,8' in e['message'] for e in call('validate',plan=tiny)['issues'])
+# Reserved runtime device IDs must be rejected during validation, not only during start.
+for reserved in ('Band','Badge','Tag'):
+    conflict=copy.deepcopy(fixture)
+    next(o for o in conflict['items'] if o['id']=='HUB-1')['code']=reserved
+    issues=call('validate',plan=conflict)['issues']
+    assert any(e['id']=='HUB-1' and 'зарезервирован' in e['message'] for e in issues),issues
 assert all(e['tool']=='room' for e in call('validate',plan=dict(missing,items=[]))['issues'])
 assert not call('validate',plan=fixture)['issues']
 assert not call('validate',plan=mini)['issues']

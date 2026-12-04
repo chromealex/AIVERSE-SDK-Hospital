@@ -407,10 +407,13 @@ async function exercise() {
     return
   }
   const missingBed = 'Добавьте кровать в основную палату'
+  const missingChair = 'Добавьте кресло для метки'
+  const missingHub = 'В зоне нужен шлюз'
   if (phase === 'repair') {
     await wait(() => find(missingBed), 'Missing saved draft issue')
     const has = (id) => board().querySelector('[data-id="' + id + '"]')
-    if (has('BED-1') || has('R205') || !has('DOOR-1') || !has('HUB-2')) throw Error('Wrong draft')
+    if (has('BED-1') || has('CHAIR-1') || has('WHEELCHAIR-1') || has('HUB-1') ||
+        has('R205') || !has('DOOR-1') || !has('HUB-2')) throw Error('Wrong draft')
     await click('Смена')
     if (find('Вызов') || find('Смена').getAttribute('aria-pressed') !== 'false' ||
         !document.querySelector('.hf-note')?.innerText.includes(missingBed))
@@ -424,10 +427,29 @@ async function exercise() {
     await frame('draft-placement')
     await pointer('down', 200, 150)
     await pointer('up', 200, 150, board())
-    await wait(() => has('BED-1') && !document.querySelector('.hf-issues'), 'Repair floor')
+    await wait(() => has('BED-1') && !find(missingBed), 'Repair bed')
+    await click('Мебель')
+    await click('Свернуть каталог')
+    await click(missingHub)
+    if (find('Шлюз')?.getAttribute('aria-pressed') !== 'true') throw Error('Hub tool not ready')
+    await pointer('move', 50, 325)
+    await pointer('down', 50, 325)
+    await pointer('up', 50, 325, board())
+    await wait(() => has('HUB-1') && !find(missingHub), 'Repair hub')
+    await frame('draft-hub-restored')
+    await click('Устройства')
+    await click('Свернуть каталог')
+    await click(missingChair)
+    if (find('Кресло')?.getAttribute('aria-pressed') !== 'true') throw Error('Chair tool not ready')
+    await pointer('move', 400, 650)
+    await pointer('down', 400, 650)
+    await pointer('up', 400, 650, board())
+    await wait(() => has('CHAIR-1') && !document.querySelector('.hf-issues'), 'Repair floor')
+    await frame('draft-chair-restored')
     await click('Смена')
     await wait(() => find('Вызов'), 'Start after repair')
-    if (!has('BED-1') || !has('HUB-2') || !has('DOOR-1')) throw Error('Lost layout after repair')
+    if (!has('BED-1') || !has('HUB-1') || !has('HUB-2') || !has('CHAIR-1') ||
+        !has('DOOR-1')) throw Error('Lost layout after repair')
     await frame('draft-started')
     return
   }
@@ -448,10 +470,17 @@ async function exercise() {
     if (find('Комната')?.getAttribute('aria-pressed') !== 'true') throw Error('Room tool not ready')
     await click('Пресеты')
     await choose('Палата 204')
-    await pointer('down', 200, 150, board().querySelector('[data-id="BED-1"]'))
-    await pointer('up', 200, 150, board())
-    await click('Удалить')
-    await wait(() => find(missingBed), 'Missing bed issue')
+    for (const [id, x, y] of [
+      ['BED-1', 200, 150], ['CHAIR-1', 475, 150], ['WHEELCHAIR-1', 400, 650], ['HUB-1', 50, 325],
+    ]) {
+      const target = board().querySelector('[data-id="' + id + '"]')
+      if (!target) throw Error('Missing ' + id + ' before removal')
+      await pointer('down', x, y, target)
+      await pointer('up', x, y, board())
+      await click('Удалить')
+      await wait(() => !board().querySelector('[data-id="' + id + '"]'), 'Remove ' + id)
+    }
+    await wait(() => find(missingBed) && find(missingChair) && find(missingHub), 'Missing object issues')
     await click('Сохранить')
     await wait(() => document.querySelector('.hf-note')?.innerText.includes('Черновик сохранён'), 'Save incomplete')
     await frame('draft-saved')
