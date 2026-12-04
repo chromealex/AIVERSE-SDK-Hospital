@@ -1,0 +1,12 @@
+{
+  "id": "hospital-sdk",
+  "status": "development",
+  "requires": [
+    {
+      "id": "medical-sdk",
+      "repository": "https://github.com/chromealex/AIVERSE-SDK-Medical",
+      "baseline": "1.5.2",
+      "abi": "aiverse-medical-1"
+    }
+  ]
+}
