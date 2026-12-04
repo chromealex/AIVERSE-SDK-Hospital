@@ -240,7 +240,7 @@
       "type": "part009",
       "owner": 0,
       "pos": [
-        28.175,
+        28.14,
         27.175
       ],
       "components": {
@@ -291,7 +291,7 @@
       "type": "part012",
       "owner": 0,
       "pos": [
-        37.175,
+        37.21,
         27.175
       ],
       "components": {
@@ -411,7 +411,7 @@
       "owner": 0,
       "pos": [
         26.6,
-        34.25
+        34.285
       ],
       "components": {
         "Transform": {
@@ -445,7 +445,7 @@
       "owner": 0,
       "pos": [
         37.4,
-        34.25
+        34.285
       ],
       "components": {
         "Transform": {

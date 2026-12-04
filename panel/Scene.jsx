@@ -152,6 +152,7 @@ function Wall({ o, h = 126, ghost = false }) {
   const { x, y, w, d } = o,
     X = x + w,
     Y = y + d,
+    capY = d ? Y : y,
     dx = d ? 13 : 0,
     dy = w ? -13 : 0
   const face = (z) => [
@@ -193,10 +194,10 @@ function Wall({ o, h = 126, ghost = false }) {
       />
       <polygon
         points={pts([
-          [x, y, 0],
-          [x + dx, y + dy, 0],
-          [x + dx, y + dy, h],
-          [x, y, h],
+          [x, capY, 0],
+          [x + dx, capY + dy, 0],
+          [x + dx, capY + dy, h],
+          [x, capY, h],
         ])}
         fill={ghost ? '#14ada5' : '#ad9f93'}
       />
@@ -376,10 +377,23 @@ function perimeter(r, edge, items) {
     { start: end, end },
   ].sort((u, v) => u.start - v.start)
   for (const q of segments) {
-    if (q.start > at)
+    if (q.start > at) {
+      // The top projects towards +x and -y. Bridge the outside of the
+      // north-east joint, keeping the opening coordinates unchanged.
+      const extra =
+        edge === 0 &&
+        q.start === end &&
+        !items.some((o) => o.kind === 'room' && o !== r && o.x === end && o.y === s.y)
+          ? 13
+          : 0
       parts.push(
-        <Wall key={'w' + at} o={{ ...s, accent: s.d ? r.accent : null, [a]: at, [b]: q.start - at }} h={h} />,
+        <Wall
+          key={'w' + at}
+          o={{ ...s, accent: s.d ? r.accent : null, [a]: at, [b]: q.start - at + extra }}
+          h={h}
+        />,
       )
+    }
     if (q.opening && !covered.some((c) => c.start <= q.start && c.end >= q.end))
       parts.push(
         <g key={q.opening.id} data-id={q.opening.id}>

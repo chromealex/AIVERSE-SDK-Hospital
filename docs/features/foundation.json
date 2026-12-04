@@ -31,7 +31,8 @@
     "H01 editable twelve-bed teaching preset based on a published ward diagram",
     "Whole hospital teaching layout · main and lower levels, public and emergency entrances",
     "Valley · specialty equipment in the catalogue, editable plan and both native projects",
-    "Valley · waiting, lounge, office and dining furniture with photo-referenced finishes"
+    "Valley · waiting, lounge, office and dining furniture with photo-referenced finishes",
+    "H01 · close wall returns at room corners without narrowing openings"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

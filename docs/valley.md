@@ -6,6 +6,12 @@
 
 ![Основной уровень в Studio](screenshots/h01/valley/overview.png)
 
+## Углы и проёмы
+
+[Угол вестибюля в Studio](screenshots/h01/valley/corner.png) · [Тамбур крупно](screenshots/h01/valley/vestibule.png) · [Вход в редакторе](screenshots/h01/valley/entrance.png)
+
+На наружном повороте более высокая стена доходит до внешней грани соседней. У стен разной высоты остаётся ступенька сверху. Проёмы сохраняют исходные размеры.
+
 ## Мебель и отделка
 
 [Запись из Studio](screenshots/h01/valley/valley.mp4) · [Мебель](screenshots/h01/valley/furniture.png) · [Оборудование](screenshots/h01/valley/equipment.png) · [Вестибюль в билде](screenshots/h01/valley/finalplayer.png)
@@ -50,4 +56,4 @@ python3 tools/model.py examples/valley.json "$OUT/lower" 0
 python3 tests/entrances.py "$OUT/lower/Foundation" "$OUT/main/Foundation"
 ```
 
-Проверка читает границы геометрии стен из GLB, проверяет все три проёма и наличие объектов на соответствующем уровне. Визуальные проверки проводились на macOS arm64 с Metal.
+Проверка читает границы геометрии стен из GLB, проверяет четыре точки вокруг каждого из 156 стыков, 88 проёмов, включая три наружных входа, и наличие объектов на соответствующем уровне. Визуальные проверки проводились на macOS arm64 с Metal.

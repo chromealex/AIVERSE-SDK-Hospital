@@ -80,8 +80,10 @@ def block(x,y,z,w,d,h,color,r=0):
         bevel.segments=2
     return obj
 
+WALL_WIDTH = 14
+
 def wall(length,height,color='c8bcaf'):
-    block(0,0,height/2,length,14,height,color,.6)
+    block(0,0,height/2,length,WALL_WIDTH,height,color,.6)
     block(0,0,height+.25,length+.6,14.8,1.8,'e1d8d3',.5)
     for side in [-1,1]:
         block(0,side*7.4,8,length,1.8,16,'91977d',.5)
@@ -145,6 +147,8 @@ for r in rooms:
             place(r['code']+'.Landscape',x+w-10,y+133,106,kit.picture)
         place(r['code']+'.Headwall',x+w*.38,y+10,112,kit.rail)
         place(r['code']+'.Number',x+w*.48,y+d+9,78,lambda:plaque(r))
+runs=[]
+junctions={}
 for (vertical,constant),seg in spans.items():
     along,across,length=('y','x','d') if vertical else ('x','y','w')
     cuts=[(q[along],q[along]+q[length]) for q in items if q['kind'] in ('door','window','entrance') and q[across]==constant and q[length]]
@@ -152,10 +156,32 @@ for (vertical,constant),seg in spans.items():
     for a,b in zip(ticks,ticks[1:]):
         owners=[entry for entry in seg if entry[0]<=a and entry[1]>=b]
         if not owners or any(u<=a and v>=b for u,v in cuts):continue
-        middle=(a+b)/2
-        x,y=(constant,middle) if vertical else (middle,constant)
         owner=min(owners,key=lambda e:e[2])
-        place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],accents[owner[3]] if vertical else 'c8bcaf'),-90 if vertical else 0)
+        ends=[(constant,t) if vertical else (t,constant) for t in (a,b)]
+        for point in ends:
+            junctions.setdefault(point,[]).append((owner[2],vertical))
+        runs.append((vertical,constant,a,b,owner,ends))
+
+# At an L joint the higher wall owns the full corner square. A continuous
+# run already fills a T or cross junction. Never extend into an opening.
+def corner_return(point,vertical):
+    arms=junctions[point]
+    if len(arms)!=2 or arms[0][1]==arms[1][1] or max(arms)[1]!=vertical:
+        return 0
+    for q in items:
+        if q['kind'] not in ('door','window','entrance'):
+            continue
+        if q['x']<=point[0]<=q['x']+q['w'] and q['y']<=point[1]<=q['y']+q['d']:
+            return 0
+    return WALL_WIDTH/2
+
+for vertical,constant,a,b,owner,ends in runs:
+    a-=corner_return(ends[0],vertical)
+    b+=corner_return(ends[1],vertical)
+    middle=(a+b)/2
+    x,y=(constant,middle) if vertical else (middle,constant)
+    color=accents[owner[3]] if vertical else 'c8bcaf'
+    place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0)
 if len(items)<=75:
     for obj in items:furnish(obj)
 
