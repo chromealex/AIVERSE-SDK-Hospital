@@ -99,6 +99,11 @@ struct Box {
     }
     bool overlaps(Box b) const { return building == b.building && level == b.level && x < b.x + b.w && b.x < x + w && y < b.y + b.d && b.y < y + d; }
 };
+inline S underlayId(const J &o) {
+    auto id = label(o, "assetId");
+    check(id.size() == 32 && id.find_first_not_of("0123456789abcdef") == S::npos, "Invalid underlay ID");
+    return id;
+}
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
@@ -130,6 +135,23 @@ inline void shape(const J &plan) {
             auto building = buildingOf(entry);
             check(buildings.count(building), "Unknown building");
             check(levels.emplace(building, integer(entry, "level", 0, 31)).second, "Repeated level");
+        }
+    }
+    if (plan.has("underlays")) {
+        check(plan["underlays"].isArray() && plan["underlays"].size() <= 512, "Invalid underlays");
+        std::set<std::pair<S,int>> seen;
+        for (auto &ref : plan["underlays"].items()) {
+            auto building = buildingOf(ref);
+            check(buildings.count(building) && seen.emplace(building, integer(ref, "level", 0, 31)).second,
+                  "Invalid underlay floor");
+            underlayId(ref);
+            const auto width = integer(ref, "pixelWidth", 1, 4096), height = integer(ref, "pixelHeight", 1, 4096);
+            const auto cm = integer(ref, "widthCm", 1, 100000);
+            check(int64_t(cm) * height <= int64_t(100000) * width, "Invalid underlay size");
+            integer(ref, "x", -100000, 100000);
+            integer(ref, "y", -100000, 100000);
+            integer(ref, "opacity", 0, 100);
+            check(ref["calibrated"].type() == J::Type::Bool, "Invalid calibration flag");
         }
     }
     std::set<S> ids;

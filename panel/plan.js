@@ -190,7 +190,7 @@ export function renameBuilding(plan,id,name) {
   return {...plan,buildings:[...(plan.buildings || []).filter(b=>b.id!==id),{id,name:name.trim()}]}
 }
 export function removeBuilding(plan,id) {
-  if (id === mainBuilding || !buildings(plan).some(b=>b.id===id) || plan.items.some(o=>buildingOf(o)===id) || departments(plan,id).length) return null
+  if (id === mainBuilding || !buildings(plan).some(b=>b.id===id) || plan.items.some(o=>buildingOf(o)===id) || departments(plan,id).length || (plan.underlays||[]).some(o=>buildingOf(o)===id)) return null
   return {...plan,buildings:(plan.buildings || []).filter(b=>b.id!==id),levels:(plan.levels || []).filter(o=>buildingOf(o)!==id)}
 }
 export function addDepartment(plan,building) {
@@ -208,14 +208,14 @@ export function removeDepartment(plan,id) {
   return {...plan,departments:plan.departments.filter(d=>d.id!==id)}
 }
 export function floorLevels(plan, building = mainBuilding) {
-  return [...new Set([1, ...(plan.levels || []).filter(o=>buildingOf(o)===building).map(o => o.level), ...plan.items.filter(o=>buildingOf(o)===building).map(o => o.level ?? 1)])].sort((a,b) => a-b)
+  return [...new Set([1, ...(plan.levels || []).filter(o=>buildingOf(o)===building).map(o => o.level), ...plan.items.filter(o=>buildingOf(o)===building).map(o => o.level ?? 1), ...(plan.underlays||[]).filter(o=>buildingOf(o)===building).map(o=>o.level)])].sort((a,b) => a-b)
 }
 export function addFloor(plan, level, building = mainBuilding) {
   if (!buildings(plan).some(b=>b.id===building) || !Number.isInteger(level) || level < 0 || level > maxLevel || floorLevels(plan,building).includes(level)) return null
   return { ...plan, levels: [...(plan.levels || []), {level,...(building===mainBuilding?{}:{building})}] }
 }
 export function removeFloor(plan, level, building = mainBuilding) {
-  if (level === 1 || !floorLevels(plan,building).includes(level) || plan.items.some(o => buildingOf(o)===building && (o.level ?? 1) === level)) return null
+  if (level === 1 || !floorLevels(plan,building).includes(level) || plan.items.some(o => buildingOf(o)===building && (o.level ?? 1) === level) || (plan.underlays||[]).some(o=>buildingOf(o)===building && o.level===level)) return null
   return { ...plan, levels: (plan.levels || []).filter(o => buildingOf(o)!==building || o.level !== level) }
 }
 export const floorLabel = level => level === 0 ? 'Нижний' : level === 1 ? 'Основной' : 'Этаж ' + level

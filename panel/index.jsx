@@ -67,6 +67,7 @@ import {
   boundary,
 } from './plan'
 import { valley, ocean } from './hospitals'
+import { findUnderlay,setUnderlay,heightCm,calibrate,importRaster,storeRaster,readRaster } from './underlay.js'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
 import { Controls, Monitor, journalRows } from './Shift'
 import './style.css'
@@ -472,7 +473,10 @@ function App({ api }) {
     [role, as] = useState('tester'),
     [log, setLog] = useState([]),
     [chosenTask, selectTask] = useState(''),
-    [latency, setLatency] = useState(0)
+    [latency, setLatency] = useState(0),
+    [raster, setRaster] = useState(null),
+    [calibration, setCalibration] = useState(null),
+    [calibrationDistance, setCalibrationDistance] = useState('10')
   const svg = useRef(),
     drag = useRef(),
     past = useRef([]),
@@ -484,7 +488,9 @@ function App({ api }) {
     draftRevision = useRef(0),
     timer = useRef(),
     last = useRef(),
-    board = useRef()
+    board = useRef(),
+    context = useRef(),
+    upload = useRef()
   const [size, resize] = useState([1200, 740]),
     [view, pan] = useState(null)
   const state = shift ? doc.state : null,
@@ -496,12 +502,58 @@ function App({ api }) {
     levels = floorLevels(whole,building),
     multi = levels.length > 1,
     active = floorOf(whole, level,building),
+    underlay = !shift ? findUnderlay(plan,building,level) : null,
     ratio = size[0] / size[1],
-    base = fit(active, ratio)
+    base = fit(underlay ? {...active,items:[...active.items,{x:underlay.x,y:underlay.y,w:underlay.widthCm,d:heightCm(underlay)}]} : active, ratio)
   const cam = view ? { ...view, h: view.w / ratio } : base
   const unit = cam.w / size[0],
     obj = active.items.find((o) => o.id === selected),
     error = ghost ? position(ghost, plan.items) : ''
+  context.current = {plan,building,level,shift}
+  const assetId = underlay?.assetId
+  useEffect(()=>{
+    let current=true
+    setRaster(null)
+    if(assetId) readRaster(api,underlay).then(data=>{
+      if(current) setRaster({assetId,data})
+    }).catch(e=>{if(current) flash(e.message)})
+    return ()=>{current=false}
+  },[assetId])
+  async function importUnderlay(file) {
+    if (!file || busy.current) return
+    const before=context.current
+    busy.current=true
+    setPending(true)
+    try {
+      const decoded=await importRaster(file)
+      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+      const ref=await storeRaster(params=>api({...params,role}),id,decoded)
+      const now=context.current
+      if(now.plan!==before.plan || now.building!==before.building || now.level!==before.level || now.shift) throw Error('План изменился — повторите импорт')
+      if(ref.widthCm<1) throw Error('Недопустимые пропорции')
+      changeMetadata(setUnderlay(plan,building,level,ref))
+      pan(null)
+      flash('Подложка импортирована · укажите масштаб')
+    } catch(e) {flash(e.message)}
+    finally {busy.current=false;setPending(false)}
+  }
+  function updateUnderlay(patch) {
+    if (!underlay) return false
+    return changeMetadata(setUnderlay(plan,building,level,{...underlay,...patch}))
+  }
+  function calibrationClick(e) {
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.current.getScreenCTM().inverse())
+    const point=inverse(p.x,p.y)
+    if(point[0]<underlay.x || point[1]<underlay.y || point[0]>underlay.x+underlay.widthCm || point[1]>underlay.y+heightCm(underlay)) {
+      flash('Укажите точку внутри подложки');return
+    }
+    if(!calibration.points.length) {setCalibration({...calibration,points:[point]});return}
+    const next=calibrate(underlay,calibration.points[0],point,calibration.distance)
+    if(!next){flash('Не удалось откалибровать · выберите другие точки');setCalibration({...calibration,points:[]});return}
+    changeMetadata(setUnderlay(plan,building,level,next))
+    pan(null)
+    flash('Масштаб подложки установлен')
+  }
   function flash(message) {
     notice(message)
     clearTimeout(timer.current)
@@ -646,6 +698,7 @@ function App({ api }) {
     drag.current = null
     clipboard.current = null
     angle.current = 0
+    setCalibration(null)
   }
   function changeLevel(next) {
     setLevel(next)
@@ -815,6 +868,10 @@ function App({ api }) {
       if (!shift) activate('select')
       return
     }
+    if (calibration && !shift && e.button===0 && underlay) {
+      calibrationClick(e)
+      return
+    }
     if (svg.current.hasPointerCapture && e.isTrusted) svg.current.setPointerCapture(e.pointerId)
     if (e.button === 1) {
       drag.current = { pan: true, sx: e.clientX, sy: e.clientY, cam }
@@ -844,7 +901,7 @@ function App({ api }) {
       pan({ ...g.cam, x: g.cam.x - (e.clientX - g.sx) * unit, y: g.cam.y - (e.clientY - g.sy) * unit })
       return
     }
-    if (shift) return
+    if (shift || calibration) return
     const { x, y } = point(e)
     if (g?.o) {
       if (Math.abs(e.clientX - g.origin) + Math.abs(e.clientY - g.top) < 4) return
@@ -1132,6 +1189,9 @@ function App({ api }) {
                 : null
             }
             task={task}
+            underlay={underlay}
+            raster={raster?.assetId===assetId ? raster?.data : null}
+            calibrationPoints={calibration?.points || []}
           />
           <div className="hf-zoom">
             <B onClick={() => pan(null)} title="Уместить этаж">
@@ -1227,6 +1287,31 @@ function App({ api }) {
                 />
                 {!ghost && (
                   <div className="hf-extra">
+                    <h3>Подложка этажа</h3>
+                    <input type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" ref={upload} hidden onChange={e=>{
+                      const file=e.target.files?.[0]
+                      e.target.value=''
+                      importUnderlay(file)
+                    }} />
+                    <B disabled={pending} onClick={()=>upload.current?.click()}>{underlay?'Заменить подложку PNG / JPEG':'Импорт PNG / JPEG'}</B>
+                    {underlay && <>
+                      <small>{underlay.pixelWidth} × {underlay.pixelHeight} · {underlay.calibrated?'Масштаб задан':'Без калибровки'}</small>
+                      <label>Прозрачность
+                        <input type="range" min="0" max="100" value={underlay.opacity} onChange={e=>updateUnderlay({opacity:Number(e.target.value)})}/>
+                      </label>
+                      <label>Расстояние между точками, м
+                        <Input value={calibrationDistance} onChange={e=>setCalibrationDistance(e.target.value)} />
+                      </label>
+                      <B disabled={pending || !raster || underlay.opacity===0} onClick={()=>{
+                        const distance=Number(calibrationDistance.replace(',','.'))*100
+                        if(!Number.isFinite(distance) || distance<10 || distance>100000){flash('Введите расстояние от 0,1 до 1000 м');return}
+                        activate('select')
+                        setCalibration({distance,points:[]})
+                        flash('Выберите две точки на чертеже')
+                      }}>{calibration? (calibration.points.length?'Укажите вторую точку':'Укажите первую точку'):'Калибровать по двум точкам'}</B>
+                      {calibration && <B onClick={()=>setCalibration(null)}>Отменить калибровку</B>}
+                      <B disabled={pending} onClick={()=>{changeMetadata(setUnderlay(plan,building,level,null));pan(null)}}>Удалить подложку</B>
+                    </>}
                     <h3>Корпус и отделения</h3>
                     <Field title="Название корпуса" val={buildingList.find(b=>b.id===building)?.name} change={name=>changeMetadata(renameBuilding(plan,building,name))} />
                     <B disabled={pending || buildingList.length>=16} onClick={createBuilding}>Добавить корпус</B>
