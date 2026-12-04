@@ -1,0 +1,793 @@
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import { StudioButton as B, StudioInput as Input, StudioSelect as Select } from 'studio-ui'
+import 'studio-ui/ClinicalWorkspace.css'
+import 'studio-ui/MedicalFields.css'
+import {
+  Undo2,
+  Redo2,
+  Minus,
+  Plus,
+  LayoutGrid,
+  MousePointer2,
+  Trash2,
+  Copy,
+  RotateCw,
+  X,
+  PanelRight,
+  Focus,
+  FolderOpen,
+  Save,
+  Play,
+  Pause,
+  StepForward,
+  Radio,
+  ChevronDown,
+  ArrowLeft,
+} from 'lucide-react'
+import {
+  item,
+  names,
+  categories,
+  empty,
+  preset,
+  position,
+  loop,
+  nearestWall,
+  solid,
+  line,
+  area,
+  metres,
+  inside,
+  boundary,
+} from './plan'
+import { Scene, Thumb, xy, inverse } from './Scene'
+import { Controls, Monitor } from './Shift'
+import './style.css'
+
+const icon = 16
+const uid = () => crypto.randomUUID?.() || Date.now() + '-' + Math.random()
+function Field({ title, val, change, metric = false, locked = false }) {
+  const [text, set] = useState('')
+  useEffect(() => set(metric ? metres(val) : String(val ?? '')), [val, metric])
+  function commit() {
+    let value = metric ? Math.round(Number(text.replace(',', '.').replace(/\s*м$/, '')) * 100) : text.trim()
+    if ((metric && (!Number.isFinite(value) || value < 5 || value > 5000)) || (!metric && !value)) {
+      set(metric ? metres(val) : val)
+      return
+    }
+    if (value !== val) change?.(value)
+    set(metric ? metres(value) : value)
+  }
+  return (
+    <label>
+      {title}
+      <Input
+        value={text}
+        readOnly={locked}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => set(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.target.blur()
+        }}
+      />
+    </label>
+  )
+}
+function Inspector({ obj, ghost, snap, toggle, patch, remove, rotate, copy, issues, focus }) {
+  const o = ghost || obj
+  return (
+    <>
+      <h2>{names[o?.kind] || 'Этаж 1'}</h2>
+      {o && (
+        <div className="hf-fields" key={o.id}>
+          <Field title="Название" val={o.name} locked={!!ghost} change={(name) => patch({ name })} />
+          {o.w > 0 && (
+            <Field
+              title={line(o) ? 'Длина' : 'Ширина'}
+              metric
+              val={o.w}
+              locked={!!ghost || solid(o)}
+              change={(w) => patch({ w })}
+            />
+          )}
+          {o.d > 0 && (
+            <Field
+              title={line(o) ? 'Длина' : 'Глубина'}
+              metric
+              val={o.d}
+              locked={!!ghost || solid(o)}
+              change={(d) => patch({ d })}
+            />
+          )}
+          {o.kind === 'room' && <Field title="Площадь" locked val={area(o)} />}
+        </div>
+      )}
+      <label className="hf-snap">
+        Привязка к сетке
+        <B role="switch" aria-label="Привязка к сетке" aria-checked={snap} onClick={toggle}>
+          <i />
+        </B>
+      </label>
+      {o && !ghost && (
+        <div className="hf-fields">
+          <Field title="Код" val={o.code} change={(code) => patch({ code })} />
+          {o.kind === 'room' && (
+            <label>
+              Назначение
+              <Select value={o.use} onChange={(e) => patch({ use: e.target.value })}>
+                <option value="ward">Палата</option>
+                <option value="hall">Коридор</option>
+                <option value="other">Помещение</option>
+              </Select>
+            </label>
+          )}
+          <div className="hf-row">
+            <B aria-label="Повернуть" title="Повернуть · R" onClick={rotate}>
+              <RotateCw size={icon} />
+            </B>
+            <B aria-label="Копировать" title="Копировать" onClick={copy}>
+              <Copy size={icon} />
+            </B>
+            <B aria-label="Удалить" title="Удалить" onClick={remove}>
+              <Trash2 size={icon} />
+            </B>
+          </div>
+        </div>
+      )}
+      {!o && (
+        <p>
+          Выберите инструмент внизу. Потяните по сетке, чтобы построить комнату или стену. Колесо меняет
+          масштаб, средняя кнопка перемещает план.
+        </p>
+      )}
+      {issues.length > 0 && !ghost && (
+        <section className="hf-issues">
+          <h3>Проверка этажа · {issues.length}</h3>
+          {issues.map((e, i) => (
+            <B key={i} onClick={() => focus(e.id)}>
+              {e.message}
+            </B>
+          ))}
+        </section>
+      )}
+    </>
+  )
+}
+function Presets({ choose, close, doc }) {
+  return (
+    <div className="hf-backdrop" onClick={close}>
+      <section role="dialog" aria-label="Пресеты" onClick={(e) => e.stopPropagation()}>
+        <div className="hf-row">
+          <h2>Новый план</h2>
+          <B aria-label="Закрыть" onClick={close}>
+            <X size={18} />
+          </B>
+        </div>
+        <p>Откроется редактируемая копия. Сохранённый проект останется доступен до следующей записи.</p>
+        <div className="hf-options">
+          {[
+            [empty(), 'С нуля'],
+            [preset(false), 'Палата 204'],
+            [preset(true), 'Мини-отделение'],
+            [doc.template, 'Мой шаблон'],
+            [doc.draft?.plan, 'Открыть сохранённый'],
+          ].map(
+            ([p, label], i) =>
+              p && (
+                <B key={label} onClick={() => choose(p)}>
+                  <Scene mini plan={p} cam={fit(p, 1.46, true)} />
+                  <strong>{label}</strong>
+                  <small>
+                    Комнат · {p.items.filter((o) => o.kind === 'room').length}　 Коек ·{' '}
+                    {p.items.filter((o) => o.kind === 'bed').length}
+                  </small>
+                  <small>
+                    {i === 0 ? 'Строительство' : i < 3 ? 'Вызов и потеря связи' : 'Редактирование'}
+                  </small>
+                </B>
+              ),
+          )}
+        </div>
+      </section>
+    </div>
+  )
+}
+function fit(plan, ratio, mini = false) {
+  const items = plan.items,
+    wide = items.some((o) => o.code === 'R205')
+  if (!items.length) return { x: -450, y: -300, w: 1500, h: 1500 / ratio }
+  const points = items.flatMap((o) => [
+    xy(o.x, o.y, 196),
+    xy(o.x + o.w, o.y, 196),
+    xy(o.x, o.y + o.d),
+    xy(o.x + o.w, o.y + o.d),
+  ])
+  const xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1])
+  const l = Math.min(...xs) - (wide && !mini && Math.min(...xs) > -1 ? 480 : 75),
+    r = Math.max(...xs) + 54,
+    t = Math.min(...ys) - 36,
+    b = Math.max(...ys) + 35
+  const w = Math.max(r - l, (b - t) * ratio),
+    h = w / ratio
+  return { x: (l + r - w) / 2, y: (t + b - h) / 2, w, h }
+}
+function App({ api }) {
+  const [plan, setPlan] = useState(preset(true)),
+    [doc, setDoc] = useState({}),
+    [shift, mode] = useState(false),
+    [chooser, show] = useState(false),
+    [tool, pick] = useState('select'),
+    [category, categorySet] = useState('Все'),
+    [selected, select] = useState(''),
+    [ghost, preview] = useState(null),
+    [snap, toggle] = useState(true),
+    [issues, errors] = useState([]),
+    [msg, notice] = useState(''),
+    [inspect, display] = useState(true),
+    [speed, rate] = useState(0),
+    [role, as] = useState('tester'),
+    [log, setLog] = useState([]),
+    [latency, setLatency] = useState(0)
+  const svg = useRef(),
+    drag = useRef(),
+    past = useRef([]),
+    future = useRef([]),
+    clipboard = useRef(),
+    angle = useRef(0),
+    busy = useRef(false),
+    live = useRef({}),
+    timer = useRef(),
+    last = useRef(),
+    board = useRef()
+  const [size, resize] = useState([1200, 740]),
+    [view, pan] = useState(null)
+  const state = shift ? doc.state : null,
+    active = state?.plan || plan,
+    ratio = size[0] / size[1],
+    base = fit(active, ratio)
+  const cam = view ? { ...view, h: view.w / ratio } : base
+  const unit = cam.w / size[0],
+    obj = active.items.find((o) => o.id === selected),
+    error = ghost ? position(ghost, plan.items) : ''
+  function flash(message) {
+    notice(message)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => notice(''), 4200)
+  }
+  async function request(params) {
+    const t = performance.now()
+    const reply = await api(params)
+    setLatency(Math.round(performance.now() - t))
+    return reply
+  }
+  function update(d) {
+    live.current = d
+    setDoc(d)
+  }
+  async function read(initial = false) {
+    try {
+      const d = await request({ action: 'read', role })
+      update(d)
+      if (initial && d.draft) choose(d.draft.plan)
+      if (!initial && d.state) {
+        mode(true)
+        select(d.state.plan.items.find((o) => o.code === d.state.ward)?.id)
+        flash('Смена восстановлена')
+      }
+    } catch (e) {
+      flash(e.message)
+    }
+  }
+  useEffect(() => {
+    read(true)
+    return () => clearTimeout(timer.current)
+  }, [])
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width && height) resize([width, height])
+    })
+    ro.observe(board.current)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => {
+    if (shift) return
+    let active = true
+    const id = setTimeout(
+      () =>
+        api({ action: 'validate', plan })
+          .then((d) => {
+            if (active) errors(d.issues)
+          })
+          .catch((e) => flash(e.message)),
+      100,
+    )
+    return () => {
+      active = false
+      clearTimeout(id)
+    }
+  }, [plan, shift])
+  function clear() {
+    preview(null)
+    drag.current = null
+    clipboard.current = null
+    angle.current = 0
+  }
+  function choose(p) {
+    setPlan(p)
+    mode(false)
+    show(false)
+    select('')
+    clear()
+    pan(null)
+    pick('select')
+    past.current = []
+    future.current = []
+    errors([])
+    rate(0)
+  }
+  function edit(items, id) {
+    past.current.push(plan)
+    if (past.current.length > 100) past.current.shift()
+    future.current = []
+    setPlan({ ...plan, items })
+    select(id || '')
+    clear()
+  }
+  function rewind(from, to) {
+    if (!from.current.length) return
+    to.current.push(plan)
+    setPlan(from.current.pop())
+    select('')
+    clear()
+  }
+  function commit(o) {
+    const why = position(o, plan.items)
+    if (why) {
+      flash(why)
+      return
+    }
+    const items = plan.items.some((a) => a.id === o.id)
+      ? plan.items.map((a) => (a.id === o.id ? o : a))
+      : [...plan.items, o]
+    const closed = o.kind === 'wall' && loop(items)
+    edit(closed || items, closed ? closed.at(-1).id : o.id)
+    if (o.kind !== 'wall' || closed) pick('select')
+  }
+  function patch(values) {
+    if (obj) commit({ ...obj, ...values })
+  }
+  function remove() {
+    if (obj) edit(plan.items.filter((q) => q.id !== selected))
+  }
+  function copy() {
+    if (!obj) return
+    const o = {
+      ...obj,
+      ...item(obj.kind, obj.x, obj.y, plan.items),
+      w: obj.w,
+      d: obj.d,
+      angle: obj.angle,
+      use: obj.use,
+    }
+    clear()
+    clipboard.current = o
+    preview(o)
+    pick(o.kind)
+  }
+  function rotate() {
+    if (ghost) {
+      angle.current = (angle.current + 1) % 4
+      const o = { ...ghost, w: ghost.d, d: ghost.w, angle: (ghost.angle + 1) % 4 }
+      preview(o)
+      if (clipboard.current) clipboard.current = o
+    } else if (obj) patch({ angle: (obj.angle + 1) % 4, w: obj.d, d: obj.w })
+  }
+  function focus(id) {
+    const o = plan.items.find((q) => q.id === id)
+    if (!o) return
+    select(id)
+    pick('select')
+    const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
+    pan({ ...cam, x: x - cam.w / 2, y: y - cam.h / 2 })
+  }
+  function zoom(f, x = cam.x + cam.w / 2, y = cam.y + cam.h / 2) {
+    const w = Math.max(260, Math.min(10000, cam.w * f))
+    pan({ x: x - ((x - cam.x) * w) / cam.w, y: y - ((y - cam.y) * w) / cam.w, w })
+  }
+  function point(e) {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current.getScreenCTM().inverse())
+    const [a, b] = inverse(p.x, p.y)
+    const fix = (v, key, dim) => {
+      if (!snap) return Math.round(v)
+      let nearest = Math.round(v / 25) * 25
+      for (const q of plan.items.filter((q) => q.kind === 'room' || q.kind === 'wall'))
+        for (const corner of [q[key], q[key] + q[dim]]) if (Math.abs(corner - v) < 10) nearest = corner
+      return nearest
+    }
+    return { x: fix(a, 'x', 'w'), y: fix(b, 'y', 'd'), a: p.x, b: p.y }
+  }
+  function start(e) {
+    e.preventDefault()
+    if (svg.current.hasPointerCapture && e.isTrusted) svg.current.setPointerCapture(e.pointerId)
+    if (e.button === 1) {
+      drag.current = { pan: true, sx: e.clientX, sy: e.clientY, cam }
+      return
+    }
+    const p = point(e),
+      hit = e.target.closest('[data-id]')?.dataset.id,
+      edge = e.target.closest('[data-edge]')?.dataset.edge
+    if (shift) {
+      select(hit || '')
+      display(true)
+      return
+    }
+    if (tool === 'select') {
+      select(hit || '')
+      const o = plan.items.find((o) => o.id === hit)
+      if (o) drag.current = { p, o, edge, origin: e.clientX, top: e.clientY }
+    } else if ((tool === 'room' || tool === 'wall') && !clipboard.current) drag.current = { p }
+    else {
+      move(e)
+      drag.current = { place: true }
+    }
+  }
+  function move(e) {
+    const g = drag.current
+    if (g?.pan) {
+      pan({ ...g.cam, x: g.cam.x - (e.clientX - g.sx) * unit, y: g.cam.y - (e.clientY - g.sy) * unit })
+      return
+    }
+    if (shift) return
+    const { x, y } = point(e)
+    if (g?.o) {
+      if (Math.abs(e.clientX - g.origin) + Math.abs(e.clientY - g.top) < 4) return
+      const { o, p, edge } = g,
+        dx = x - p.x,
+        dy = y - p.y
+      let next = { ...o, x: o.x + dx, y: o.y + dy }
+      if (edge !== undefined && o.kind === 'room') {
+        next = {
+          ...o,
+          ...[{ y: o.y + dy, d: o.d - dy }, { w: o.w + dx }, { d: o.d + dy }, { x: o.x + dx, w: o.w - dx }][
+            edge
+          ],
+        }
+      } else if (o.kind === 'door' || o.kind === 'window') next = nearestWall(o, plan.items, x, y)
+      preview(next)
+    } else if (tool !== 'select') {
+      let q = clipboard.current || item(tool, x, y, plan.items)
+      if (!clipboard.current && (tool === 'room' || tool === 'wall')) {
+        if (!g?.p) return
+        const a = g.p
+        let w = Math.abs(x - a.x),
+          d = Math.abs(y - a.y)
+        if (tool === 'wall') {
+          if (w >= d) d = 0
+          else w = 0
+        }
+        preview({ ...q, x: w ? Math.min(x, a.x) : a.x, y: d ? Math.min(y, a.y) : a.y, w, d })
+      } else if (tool === 'door' || tool === 'window') preview(nearestWall(q, plan.items, x, y))
+      else {
+        if (!clipboard.current && angle.current % 2) q = { ...q, w: q.d, d: q.w }
+        preview({
+          ...q,
+          x: x - Math.round(q.w / 2),
+          y: y - Math.round(q.d / 2),
+          angle: clipboard.current ? q.angle : angle.current,
+        })
+      }
+    }
+  }
+  function up() {
+    const g = drag.current
+    drag.current = null
+    if (!g || g.pan || !ghost) return
+    if ((line(ghost) ? Math.max(ghost.w, ghost.d) : Math.min(ghost.w, ghost.d)) <= 0) {
+      preview(null)
+      return
+    }
+    if (error) {
+      flash(error)
+      if (!g.place) preview(null)
+      return
+    }
+    commit(ghost)
+  }
+  function activate(k) {
+    clear()
+    select('')
+    pick(k)
+  }
+  useEffect(() => {
+    function key(e) {
+      if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
+      if (e.key === 'Escape') {
+        show(false)
+        activate('select')
+        return
+      }
+      if (shift) return
+      if (e.key.toLowerCase() === 'r') rotate()
+      if (e.key === 'Delete' || e.key === 'Backspace') remove()
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        e.shiftKey ? rewind(future, past) : rewind(past, future)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  async function save(action) {
+    if (busy.current) return
+    busy.current = true
+    try {
+      if (action === 'start') {
+        const data = await api({ action: 'validate', plan })
+        if (data.issues.length) {
+          errors(data.issues)
+          display(true)
+          flash(data.issues[0].message)
+          return
+        }
+      }
+      const next = await request({ action, role, plan, revision: doc.draft?.revision || 0 })
+      update(next)
+      if (action === 'start') {
+        pan(cam)
+        mode(true)
+        rate(0)
+        clear()
+        setLog([])
+        last.current = null
+        pick('select')
+      } else flash(action === 'save' ? 'Черновик сохранён' : 'Шаблон сохранён')
+    } catch (e) {
+      flash(e.message)
+    } finally {
+      busy.current = false
+    }
+  }
+  async function run(actions) {
+    if (busy.current) return
+    busy.current = true
+    try {
+      for (const cmd of [].concat(actions)) {
+        const d = live.current,
+          s = d.state
+        let c = { ...cmd }
+        if (cmd.type) {
+          const { type, id, value, late, repeat } = cmd
+          const event = repeat
+            ? last.current
+            : {
+                schema: 1,
+                source: 'demo',
+                siteId: 'demo',
+                entity: 'device',
+                eventId: uid(),
+                id,
+                type,
+                value,
+                version: (s.versions[id + '/' + type] || 0) + 1,
+                occurredAt: new Date(Date.UTC(2026, 0, 1, 0, 0, Math.max(0, s.tick - (late || 0))))
+                  .toISOString()
+                  .replace('.000Z', 'Z'),
+              }
+          if (!event) continue
+          if (id === 'Band' && type === 'device.button') last.current = event
+          c = { action: 'event', event }
+        } else c.commandId = uid()
+        const next = await request({ ...c, run: d.run, seq: d.seq, role })
+        update(next)
+        const note = next.duplicate ? 'Повтор · без изменений' : cmd.note || cmd.type || cmd.action
+        setLog((l) => [[next.state.tick, note], ...l].slice(0, 10))
+        if (next.history) flash('Повтор совпал · ' + next.history.length + ' событий')
+      }
+    } catch (e) {
+      flash(e.message)
+      rate(0)
+    } finally {
+      busy.current = false
+    }
+  }
+  useEffect(() => {
+    if (!shift || !speed) return
+    const t = setInterval(() => run({ action: 'step', seconds: speed, note: 'Ход смены' }), 1000)
+    return () => clearInterval(t)
+  }, [speed, shift, role])
+  async function changeRole(r) {
+    rate(0)
+    try {
+      const next = await request({ action: 'read', role: r })
+      update(next)
+      as(r)
+      setLog([])
+    } catch (e) {
+      flash(e.message)
+    }
+  }
+  const events = {
+    onPointerDown: start,
+    onPointerMove: move,
+    onPointerUp: up,
+    onPointerCancel: () => clear(),
+    onPointerLeave: () => {
+      if (!drag.current) preview(null)
+    },
+    onWheel: (e) => {
+      const p = point(e)
+      zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, p.a, p.b)
+    },
+    onContextMenu: (e) => e.preventDefault(),
+  }
+  const kinds = categories[category] || Object.keys(names)
+  return (
+    <section
+      className="clinical-workspace hf"
+      data-mac-window={!!window.webkit?.messageHandlers?.aiverse || undefined}
+    >
+      <header className="hf-bar">
+        <strong>Hospital SDK</strong>
+        <div className="hf-tabs">
+          <B
+            aria-pressed={!shift}
+            onClick={() => {
+              mode(false)
+              rate(0)
+            }}
+          >
+            Строить
+          </B>
+          <B aria-pressed={shift} onClick={() => !shift && save('start')}>
+            Смена
+          </B>
+        </div>
+        <div className="hf-row hf-actions">
+          {!shift ? (
+            <>
+              <B aria-label="Отменить" disabled={!past.current.length} onClick={() => rewind(past, future)}>
+                <Undo2 />
+              </B>
+              <B
+                aria-label="Повторить"
+                disabled={!future.current.length}
+                onClick={() => rewind(future, past)}
+              >
+                <Redo2 />
+              </B>
+              <B aria-label="Открыть проект" onClick={() => show(true)}>
+                <FolderOpen />
+              </B>
+              <B className="hf-primary" onClick={() => save('save')}>
+                Сохранить
+              </B>
+            </>
+          ) : (
+            <span className="hf-online">● Автономно</span>
+          )}
+          <B aria-label="Инспектор" onClick={() => display(!inspect)}>
+            <PanelRight />
+          </B>
+        </div>
+      </header>
+      <div className={'hf-main ' + (inspect ? '' : 'hf-wide')}>
+        <div className="hf-board" ref={board}>
+          <Scene
+            plan={active}
+            ghost={ghost}
+            error={error}
+            selected={selected}
+            cam={cam}
+            unit={unit}
+            svgRef={svg}
+            events={events}
+            issues={shift ? [] : issues}
+            state={state}
+          />
+          <div className="hf-zoom">
+            <B onClick={() => pan(null)} title="Уместить этаж">
+              Этаж 1 <Focus size={15} />
+            </B>
+            <B aria-label="Уменьшить" onClick={() => zoom(1.2)}>
+              <Minus />
+            </B>
+            <B aria-label="Увеличить" onClick={() => zoom(1 / 1.2)}>
+              <Plus />
+            </B>
+            {!shift && (
+              <B aria-label="Выбрать" aria-pressed={tool === 'select'} onClick={() => activate('select')}>
+                <MousePointer2 />
+              </B>
+            )}
+          </div>
+          {(error || msg) && (
+            <div className={'hf-note ' + (error ? 'bad' : '')} role="status">
+              {error || msg}
+            </div>
+          )}
+          {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
+        </div>
+        {inspect && (
+          <aside className="medical-fields">
+            {state ? (
+              <Monitor {...{ state, selected, select, role, changeRole, run, log, latency, doc }} />
+            ) : (
+              <>
+                <Inspector
+                  {...{
+                    obj,
+                    ghost,
+                    snap,
+                    toggle: () => toggle(!snap),
+                    patch,
+                    remove,
+                    rotate,
+                    copy,
+                    issues,
+                    focus,
+                  }}
+                />
+                {!ghost && (
+                  <div className="hf-extra">
+                    <B onClick={() => save('template')}>Сохранить как шаблон</B>
+                    {doc.state && <B onClick={() => read(false)}>Вернуться к смене №{doc.run}</B>}
+                  </div>
+                )}
+              </>
+            )}
+          </aside>
+        )}
+      </div>
+      {state ? (
+        <Controls
+          {...{ state, speed, rate, run, role, reset: () => save('start'), repeat: !!last.current }}
+        />
+      ) : (
+        <footer className="hf-shelf">
+          <div className="hf-library">
+            <B onClick={() => show(true)}>
+              <LayoutGrid size={19} />
+              Пресеты
+            </B>
+            <Select aria-label="Категория" value={category} onChange={(e) => categorySet(e.target.value)}>
+              {['Все', ...Object.keys(categories)].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="hf-catalog">
+            {kinds.map((k) => (
+              <B key={k} aria-pressed={tool === k} onClick={() => activate(k)}>
+                <span>
+                  <Thumb kind={k} />
+                </span>
+                {names[k]}
+              </B>
+            ))}
+          </div>
+        </footer>
+      )}
+    </section>
+  )
+}
+export function mount(node, invoke) {
+  const root = createRoot(node)
+  let path
+  return {
+    update(props) {
+      if (path === props.projectPath) return
+      path = props.projectPath
+      const expectedProject = path
+      const api = async (params) =>
+        (await invoke('studio.op', { op: 'hospital_foundation', params, expectedProject })).result
+      root.render(<App key={path} api={api} />)
+    },
+    dispose() {
+      root.unmount()
+    },
+  }
+}

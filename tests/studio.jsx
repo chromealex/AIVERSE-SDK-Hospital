@@ -1,0 +1,179 @@
+// Isolated Studio --dev exercise. No replacement bridge or synthetic replies.
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import Manager from 'studio/panels/generated/PluginManagerPanel'
+import { invoke } from 'studio/bridge'
+import 'studio/theme/tokens.css'
+import 'studio/ui/studio-ui.css'
+import 'studio/styles.css'
+import 'studio/ui/editor-shell.css'
+import 'studio/ui/first-concept.css'
+import 'studio/ui/compact-shell.css'
+import 'studio/ui/studio-page.css'
+
+const delay = (t) => new Promise((r) => setTimeout(r, t))
+const send = async (name, detail = '') => fetch('/mark/' + name, { method: 'POST', body: detail })
+const find = (label) =>
+  [...document.querySelectorAll('button')].find(
+    (b) => b.getAttribute('aria-label') === label || b.textContent.trim() === label,
+  )
+async function wait(fn, why) {
+  for (let i = 0; i < 240; i++) {
+    if (fn()) return
+    await delay(100)
+  }
+  throw Error(why + ' · ' + (document.querySelector('[role=status]')?.textContent || ''))
+}
+async function click(label) {
+  await wait(() => find(label) && !find(label).disabled, label)
+  find(label).click()
+  await delay(270)
+}
+const board = () => document.querySelector('.hf-board>.hf-scene')
+async function pointer(type, x, y, target) {
+  const svg = board(),
+    p = new DOMPoint(0.9915 * x + 0.1305 * y, 0.679 * y - 0.0894 * x).matrixTransform(svg.getScreenCTM())
+  const element = target || document.elementFromPoint(p.x, p.y)
+  if (!element || !svg.contains(element)) throw Error('Off board ' + type + ' ' + x + ',' + y)
+  element.dispatchEvent(
+    new PointerEvent('pointer' + type, {
+      bubbles: true,
+      clientX: p.x,
+      clientY: p.y,
+      pointerId: 1,
+      button: 0,
+      buttons: type === 'up' ? 0 : 1,
+    }),
+  )
+  await delay(48)
+}
+async function frame(name) {
+  await delay(420)
+  const el = document.querySelector('.hf')
+  const controls = [...el.querySelectorAll('aside input,aside select,aside button')].filter(
+    (x) => x.offsetWidth,
+  )
+  const gaps = []
+  for (let i = 0; i < controls.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = controls[i].getBoundingClientRect(),
+        b = controls[j].getBoundingClientRect()
+      if (Math.max(a.top - b.bottom, b.top - a.bottom, a.left - b.right, b.left - a.right) < 7.95)
+        gaps.push([i, j])
+    }
+  await send(
+    name,
+    JSON.stringify({
+      width: el.clientWidth,
+      height: el.clientHeight,
+      gaps,
+      text: el.innerText.slice(0, 1200),
+    }),
+  )
+}
+async function exercise() {
+  let path = ''
+  for (let i = 0; i < 120 && !path; i++) {
+    try {
+      path = (await invoke('studio.snapshot', {})).project.path
+    } catch {}
+    await delay(250)
+  }
+  if (!path) throw Error('No project')
+  const root = createRoot(document.getElementById('root'))
+  root.render(<Manager projectPath={path} />)
+  await click('Open Hospital SDK')
+  await wait(board, 'Plugin mount')
+  await delay(800)
+  if (location.search.includes('restore') || (await (await fetch('/phase')).text()) === 'restore') {
+    const resume = [...document.querySelectorAll('button')].find((b) =>
+      b.textContent.includes('Вернуться к смене'),
+    )
+    if (!resume) throw Error('No saved shift')
+    resume.click()
+    await wait(() => find('Проверить повтор'), 'restore')
+    await click('Проверить повтор')
+    await delay(4400)
+    await frame('07')
+    return
+  }
+  await click('Пресеты')
+  await frame('F2')
+  const choose = async (title) => {
+    const button = [...document.querySelectorAll('.hf-options button')].find((b) =>
+      b.innerText.includes(title),
+    )
+    if (!button) throw Error(title)
+    button.click()
+    await delay(380)
+  }
+  await choose('С нуля')
+  await click('Стена')
+  await pointer('down', -150, 0)
+  await pointer('move', 425, 0)
+  await frame('F1')
+  await pointer('up', 425, 0)
+  await click('Пресеты')
+  await choose('Мини-отделение')
+  await click('Комната')
+  await pointer('down', -400, 450)
+  await pointer('move', 0, 800)
+  await frame('approved')
+  await pointer('up', 0, 800)
+  await click('Отменить')
+  await click('Кровать')
+  await pointer('move', 205, 140)
+  await frame('F3')
+  await click('Выбрать')
+  await click('Пресеты')
+  await choose('Палата 204')
+  await frame('video-start')
+  const wall = board().querySelector('[data-id="C1"][data-edge="2"]')
+  await pointer('down', 250, 790, wall)
+  for (let i = 1; i <= 16; i++) await pointer('move', 250, 790 - i * 5, board())
+  await pointer('up', 250, 710, board())
+  await delay(400)
+  await click('Отменить')
+  await pointer('down', 393, 636, board().querySelector('[data-id="WHEELCHAIR-1"]'))
+  await pointer('up', 393, 636, board())
+  await click('Повернуть')
+  await delay(800)
+  await click('Повернуть')
+  await delay(600)
+  await click('Выбрать')
+  await frame('F4')
+  await click('Смена')
+  await wait(() => find('Вызов'), 'Start')
+  await frame('01')
+  await frame('video-end')
+  await click('Вызов')
+  await click('Доставить')
+  await frame('02')
+  await click('Повтор пакета')
+  await click('Вызов')
+  await frame('03')
+  await click('Принять с Badge')
+  await click('В палату')
+  await click('+5 с')
+  await frame('04')
+  await click('Отключить шлюзы')
+  await click('+19 с')
+  await frame('C3-19')
+  await click('Шаг')
+  await frame('05')
+  await click('Старый пакет')
+  await click('Включить шлюзы')
+  await click('Сигнал')
+  await frame('C3-one')
+  await click('+5 с')
+  await frame('06')
+  await click('Завершить')
+  await frame('closed')
+  await click('Строить')
+  document.getElementById('root').style.width = '390px'
+  await delay(300)
+  await frame('narrow')
+}
+exercise()
+  .then(() => send('done'))
+  .catch((e) => send('failure', String(e)))

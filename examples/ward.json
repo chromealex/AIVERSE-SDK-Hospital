@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "seed": 204,
+  "items": [
+    {
+      "id": "R204",
+      "code": "R204",
+      "kind": "room",
+      "x": 0,
+      "y": 0,
+      "w": 540,
+      "d": 450,
+      "angle": 0,
+      "name": "Палата 204",
+      "use": "ward"
+    },
+    {
+      "id": "WINDOW-1",
+      "code": "WINDOW-1",
+      "kind": "window",
+      "x": 315,
+      "y": 0,
+      "w": 180,
+      "d": 0,
+      "angle": 0,
+      "name": "Окно"
+    },
+    {
+      "id": "DOOR-1",
+      "code": "DOOR-1",
+      "kind": "door",
+      "x": 315,
+      "y": 450,
+      "w": 110,
+      "d": 0,
+      "angle": 0,
+      "name": "Дверь"
+    },
+    {
+      "id": "CABINET-1",
+      "code": "CABINET-1",
+      "kind": "cabinet",
+      "x": 15,
+      "y": 16,
+      "w": 74,
+      "d": 56,
+      "angle": 0,
+      "name": "Шкаф"
+    },
+    {
+      "id": "IV-1",
+      "code": "IV-1",
+      "kind": "iv",
+      "x": 90,
+      "y": 135,
+      "w": 48,
+      "d": 48,
+      "angle": 0,
+      "name": "Капельница"
+    },
+    {
+      "id": "BED-1",
+      "code": "BED-1",
+      "kind": "bed",
+      "x": 150,
+      "y": 26,
+      "w": 115,
+      "d": 220,
+      "angle": 0,
+      "name": "Кровать"
+    },
+    {
+      "id": "TABLE-1",
+      "code": "TABLE-1",
+      "kind": "table",
+      "x": 277,
+      "y": 56,
+      "w": 58,
+      "d": 54,
+      "angle": 0,
+      "name": "Тумба"
+    },
+    {
+      "id": "CHAIR-1",
+      "code": "CHAIR-1",
+      "kind": "chair",
+      "x": 430,
+      "y": 110,
+      "w": 82,
+      "d": 84,
+      "angle": 1,
+      "name": "Кресло"
+    },
+    {
+      "id": "HUB-1",
+      "code": "HUB-1",
+      "kind": "hub",
+      "x": 37,
+      "y": 315,
+      "w": 25,
+      "d": 25,
+      "angle": 0,
+      "name": "Шлюз"
+    },
+    {
+      "id": "C1",
+      "code": "C1",
+      "kind": "room",
+      "x": 0,
+      "y": 450,
+      "w": 540,
+      "d": 340,
+      "angle": 0,
+      "name": "Коридор",
+      "use": "hall"
+    },
+    {
+      "id": "HUB-2",
+      "code": "HUB-2",
+      "kind": "hub",
+      "x": 45,
+      "y": 495,
+      "w": 25,
+      "d": 25,
+      "angle": 0,
+      "name": "Шлюз"
+    },
+    {
+      "id": "WHEELCHAIR-1",
+      "code": "WHEELCHAIR-1",
+      "kind": "wheelchair",
+      "x": 355,
+      "y": 585,
+      "w": 75,
+      "d": 104,
+      "angle": 0,
+      "name": "Коляска"
+    }
+  ]
+}

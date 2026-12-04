@@ -1,0 +1,150 @@
+"""Synthetic Foundation scenarios. Each run uses its own disposable project."""
+from pathlib import Path
+import concurrent.futures
+import copy
+import datetime
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import time
+import statistics
+root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'tools'))
+from headless import Ward
+
+profile=Path(sys.argv[1]).resolve()
+temp=tempfile.TemporaryDirectory()
+project=Path(temp.name)
+service=Ward(profile,project)
+fixture=json.loads((root/'examples/ward.json').read_text())
+mini=json.loads((root/'examples/mini.json').read_text())
+serial=0
+timings=[]
+def call(action,**kw):
+    global serial
+    serial+=1
+    start=time.perf_counter()
+    result=service(dict({'action':action,'role':'tester','commandId':str(serial),'run':1},**kw))
+    timings.append((time.perf_counter()-start)*1000)
+    return result
+
+def expect(msg,fn,*args,**kw):
+    try:fn(*args,**kw)
+    except ValueError as e:
+        assert msg.lower() in str(e).lower(),(msg,str(e))
+        return
+    raise AssertionError(msg)
+
+def event(id,kind,version,at,value,**kw):
+    stamp=datetime.datetime(2026,1,1,tzinfo=datetime.timezone.utc)+datetime.timedelta(seconds=at)
+    return dict(dict(schema=1,siteId='demo',source='demo',entity='device',id=id,type=kind,
+                     version=version,eventId=f'{id}-{kind}-{version}',occurredAt=stamp.strftime('%Y-%m-%dT%H:%M:%SZ'),value=value),**kw)
+def send(e):return service(dict(action='event',event=e,role='tester',run=1))
+def read():return call('read')['state']
+def badge():return read()['devices']['Badge']
+def tick(seconds):return call('step',seconds=seconds)['state']['tick']
+def press(i,key):return event('Band','device.button',i,0,dict(pressId=key))
+
+assert call('read')=={}
+assert not call('validate',plan=fixture)['issues']
+assert not call('validate',plan=mini)['issues']
+bad=copy.deepcopy(fixture)
+bad['items']=[o for o in bad['items'] if o['kind']!='door']
+assert any('прохода' in m['message'] for m in call('validate',plan=bad)['issues'])
+assert call('save',plan=bad,revision=0)['draft']['plan']==bad
+expect('прохода',call,'start',plan=bad,revision=1)
+expect('Draft changed',call,'save',plan=mini,revision=0)
+assert call('template',plan=mini,revision=1)['template']==mini
+for key,value,reason in [('x',-200,'стену'),('code','R204','уникальный'),('x',80,'занято')]:
+    p=copy.deepcopy(fixture)
+    next(o for o in p['items'] if o['kind']=='bed')[key]=value
+    assert any(reason in e['message'] for e in call('validate',plan=p)['issues'])
+print('F1–F3 geometry, draft and conflict checks')
+s=call('start',plan=fixture,revision=1)['state']
+assert len(s['devices'])==5 and len(s['links'])==1
+assert 'truth' not in call('read',role='coordinator')['state']['devices']['Badge']
+expect('Read-only',call,'step',role='observer',seconds=1)
+expect('Tester',call,'move',role='coordinator',id='Badge',zone='R204')
+expect('synthetic',call,'read',source='pilot')
+expect('site',send,dict(press(1,'a'),siteId='unknown'))
+expect('future',send,dict(press(1,'a'),occurredAt='2026-01-01T00:00:05Z'))
+expect('Invalid schema',send,dict(press(1,'a'),schema=2))
+expect('Invalid version',send,dict(press(1,'a'),version=1.5))
+assert send(press(1,'a'))['state']['tasks']['T1']['stage']=='registered'
+assert send(press(1,'a'))['duplicate']
+expect('ID conflict',send,press(1,'b'))
+expect('Version conflict',send,dict(press(1,'b'),eventId='different'))
+send(press(2,'a'))
+assert read()['tasks']['T1']['count']==1
+send(press(3,'b'))
+assert len(read()['tasks'])==1 and read()['tasks']['T1']['count']==2
+send(event('Badge','device.receipt',1,0,dict(taskId='T1')))
+assert read()['tasks']['T1']['stage']=='delivered'
+def accept(i):
+    try:
+        send(event('Badge','device.button',1,0,dict(taskId='T1',action='accept'),eventId=f'accept-{i}'))
+        return 1
+    except ValueError as exc:
+        assert 'conflict' in str(exc)
+        return 0
+with concurrent.futures.ThreadPoolExecutor(2) as pool:
+    assert sum(pool.map(accept,[1,2]))==1
+assert read()['tasks']['T1']['staff']=='staff-01'
+print('C1 one owner, delivery and acceptance')
+call('move',id='Badge',zone='R204')
+assert badge()['status']=='uncertain'
+tick(5)
+assert badge()['current']=='R204' and read()['tasks']['T1']['stage']=='arrived'
+print('C2 one request, two presses, arrived at 5')
+hubs=[k for k,d in s['devices'].items() if d['kind']=='Hub']
+for k in hubs:send(event(k,'device.health',1,5,dict(online=False,battery=91)))
+tick(19)
+assert badge()['current']=='R204' and badge()['stream']=='late'
+tick(1)
+assert 'current' not in badge() and badge()['zone']=='R204' and badge()['last']==5
+assert read()['tasks']['T1']['stage']=='arrived'
+call('meeting',zone='C1',taskId='T1')
+send(event('Badge','rtls.zone',3,0,dict(zone='C1',hub=hubs[-1])))
+assert 'current' not in badge()
+for k in hubs:send(event(k,'device.health',2,25,dict(online=True,battery=84)))
+call('sample',id='Badge')
+assert 'current' not in badge()
+tick(5)
+assert badge()['current']=='R204'
+print('C3 last 5, retained 24, unknown 25, late ignored, one insufficient, restored 30')
+close=call('close',taskId='T1',commandId='complete')
+assert call('close',taskId='T1',commandId='complete')['duplicate']
+assert Ward(profile,project)({'action':'read','role':'tester'})['state']==close['state']
+assert call('replay')['state']==close['state']
+assert call('save',plan=mini,revision=2)['state']==close['state']
+db=sqlite3.connect(project/'.hospital-demo/foundation.sqlite')
+db.execute("CREATE TRIGGER fail BEFORE UPDATE ON runs BEGIN SELECT RAISE(ABORT, 'storage fault'); END")
+before=db.execute('SELECT count(*) FROM events').fetchone()
+expect('fault',tick,1)
+assert db.execute('SELECT count(*) FROM events').fetchone()==before and read()==close['state']
+db.execute('DROP TRIGGER fail')
+db.close()
+send(event('Badge','rtls.zone',8,30,dict(zone='C1',hub=hubs[-1])))
+assert read()['gaps'] and badge()['current']=='R204'
+send(event('Badge','rtls.zone',7,30,dict(zone='C1',hub=hubs[-1])))
+assert badge()['current']=='R204'
+send(event('Band','device.button',4,30,dict(pressId='c')))
+assert len(read()['tasks'])==2
+send(event('Badge','rtls.zone',9,30,dict(zone='R204',hub=hubs[0]),snapshot=True))
+assert not read()['gaps']
+call('duty',enabled=False)
+assert 'zone' not in badge() and 'truth' not in badge()
+call('duty',enabled=True)
+call('revoke',id='Badge')
+expect('revoked',send,event('Badge','device.health',1,30,dict(online=True,battery=9)))
+call('bind',id='Badge',owner='staff-02',ttl=3)
+tick(4)
+expect('expired',send,event('Badge','device.health',1,34,dict(online=True,battery=9)))
+assert call('replay')['state']==read()
+assert call('start',plan=mini,revision=3)['run']==2
+assert call('history',run=1)['state']['plan']==fixture
+print('F4 archived runs, replay, gaps, access, rollback and restart')
+print('Commands',len(timings),'median ms',round(statistics.median(timings),2),'p95 ms',round(sorted(timings)[int(.95*len(timings))],2))
+

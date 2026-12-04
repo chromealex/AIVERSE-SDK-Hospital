@@ -1,0 +1,43 @@
+"""Build into a disposable directory, never into a user's plugin profile."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument('engine', type=Path)
+parser.add_argument('output', type=Path)
+parser.add_argument('--panel-only', action='store_true')
+parser.add_argument('--native-only', action='store_true')
+opt = parser.parse_args()
+engine = opt.engine.resolve()
+out = opt.output.resolve() / 'hospital-sdk'
+out.mkdir(parents=True, exist_ok=True)
+web = engine / 'apps/studio-web'
+module = out / 'plugin.module'
+if not opt.panel_only:
+    flags = ['-std=c++20', '-fPIC', '-shared', '-O2', '-fvisibility=hidden', '-I', engine,
+             *[f'-ffile-prefix-map={folder}=.' for folder in (root, engine, out, Path.home())]]
+    subprocess.run([os.environ.get('CXX', 'c++'), *flags, root / 'src/Plugin.cpp',
+                    engine / 'engine/data/Json.cpp', engine / 'engine/core/Fixed.cpp',
+                    '-lsqlite3', '-o', module], check=True)
+    if sys.platform == 'darwin':
+        subprocess.run(['strip', '-x', module], check=True)
+        subprocess.run(['codesign', '--force', '--sign', '-', module], check=True)
+    if opt.native_only:
+        sys.exit(0)
+js = out / 'panel.js'
+subprocess.run([web / 'node_modules/.bin/esbuild', 'panel/index.jsx', '--bundle', '--format=esm',
+                '--minify', '--target=es2022', '--jsx=automatic', '--loader:.webp=dataurl',
+                '--alias:studio-ui=' + str(web / 'src/ui'), '--outfile=' + str(js)],
+               cwd=root, env={**os.environ, 'NODE_PATH': str(web / 'node_modules')}, check=True)
+info = {'id':'hospital-sdk', 'version':'0.1.0', 'abi':'aiverse-studio-1',
+        'requires':json.loads((root / 'dependencies.json').read_text())['requires'],
+        'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (module, js, js.with_suffix('.css'))}}
+(out / 'plugin.json').write_text(json.dumps(info,indent=2)+'\n')
+

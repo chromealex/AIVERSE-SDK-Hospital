@@ -1,0 +1,597 @@
+import React from 'react'
+import { boundary, line, solid, metres, names } from './plan'
+import art from './art'
+
+export function xy(x, y, z = 0) {
+  return [0.9915 * x + 0.1305 * y, 0.679 * y - 0.0894 * x - 0.73 * z]
+}
+export function inverse(X, Y) {
+  const x = (0.679 * X - 0.1305 * Y) / 0.6849,
+    y = (0.0894 * X + 0.9915 * Y) / 0.6849
+  return [x, y]
+}
+const pts = (arr) => arr.map((v) => xy(...v).join(',')).join(' ')
+const corners = ({ x, y, w, d }, h = 0) => [
+  [x, y, h],
+  [x + w, y, h],
+  [x + w, y + d, h],
+  [x, y + d, h],
+]
+const footprint = (o, h = 0) => pts(corners(o, h))
+const matrix = 'matrix(.9915 -.0894 .1305 .679 0 0)'
+const spans = {
+  bed: 320,
+  chair: 235,
+  desk: 660,
+  table: 200,
+  iv: 360,
+  hub: 48,
+  cabinet: 390,
+  wheelchair: 240,
+  plant: 270,
+}
+const colors = {
+  stone: ['#b2a697', '#e7ddce', '#c1b5a6'],
+  floor: ['#f3ece3', '#ded5c9', '#bfb7aa'],
+  sky: ['#bfdae6', '#f1f0d1', '#95ac79'],
+  side: ['#887c73', '#c3b9ad', '#ab9f94'],
+  teal: ['#22efd7', '#158c82', '#115055'],
+  door: ['#d3ddbf', '#a6af96', '#838d78'],
+}
+function Defs() {
+  return (
+    <defs>
+      {Object.entries(colors).map(([id, c]) => (
+        <linearGradient key={id} id={'h' + id} x1="0" y1="0" x2={id === 'side' ? 1 : 0.28} y2="1">
+          {c.map((v, i) => (
+            <stop key={v} offset={i / 2} stopColor={v} />
+          ))}
+        </linearGradient>
+      ))}
+      <pattern id="hsmall" width="50" height="50" patternUnits="userSpaceOnUse">
+        <path d="M50 0H0V50" fill="none" stroke="#4f8098" strokeWidth="1.15" opacity=".52" />
+      </pattern>
+      <pattern id="hbig" width="250" height="250" patternUnits="userSpaceOnUse">
+        <rect width="250" height="250" fill="url(#hsmall)" />
+        <path d="M250 0H0V250" fill="none" stroke="#52849c" strokeWidth="1.4" opacity=".52" />
+      </pattern>
+      <pattern id="htile" width="63" height="63" patternUnits="userSpaceOnUse">
+        <path d="M63 0H0V63" fill="none" stroke="#988f80" strokeWidth="1" opacity=".17" />
+      </pattern>
+      <filter id="hblur" x="-50%" y="-80%" width="200%" height="280%">
+        <feGaussianBlur stdDeviation="8" />
+      </filter>
+      <filter id="hglow" x="-100%" y="-600%" width="300%" height="1300%">
+        <feGaussianBlur stdDeviation="11" />
+      </filter>
+      <filter id="hdrops" x="-60%" y="-60%" width="220%" height="240%">
+        <feDropShadow dx="-4" dy="6" stdDeviation="5" floodColor="#36291f" floodOpacity=".32" />
+      </filter>
+    </defs>
+  )
+}
+function Wall({ o, h = 126, ghost = false }) {
+  const { x, y, w, d } = o,
+    X = x + w,
+    Y = y + d,
+    dx = d ? 13 : 0,
+    dy = w ? -13 : 0
+  const face = (z) => [
+      [x, y, z],
+      [X, Y, z],
+    ],
+    poly = (a, b) => (
+      <polygon
+        points={pts([...face(a), ...face(b).reverse()])}
+        fill={a ? '#989e8a' : ghost ? 'url(#hteal)' : d ? 'url(#hside)' : 'url(#hstone)'}
+      />
+    )
+  return (
+    <g>
+      {poly(0, h)}
+      {!ghost && h > 40 && poly(1, 16)}
+      <polygon
+        points={pts([
+          [x, y, h],
+          [X, Y, h],
+          [X + dx, Y + dy, h],
+          [x + dx, y + dy, h],
+        ])}
+        fill={ghost ? '#47fff0' : '#ebe4dc'}
+        stroke={ghost ? '#52f7e5' : '#c2b6ad'}
+        strokeWidth="1"
+      />
+      <polygon
+        points={pts([
+          [x, y, 0],
+          [x + dx, y + dy, 0],
+          [x + dx, y + dy, h],
+          [x, y, h],
+        ])}
+        fill={ghost ? '#14ada5' : '#ad9f93'}
+      />
+    </g>
+  )
+}
+function Opening({ o, h }) {
+  const { x, y, w, d } = o,
+    L = w || d,
+    window = o.kind === 'window',
+    a = xy(x, y)
+  const tr = 'matrix(' + (w ? '.9915 -.0894' : '.1305 .679') + ' 0 1 ' + a.join(' ') + ')'
+  const height = h * 0.73
+  return (
+    <g transform={tr}>
+      {window ? (
+        <g>
+          <rect width={L} height={height} y={-height} fill="url(#hstone)" />
+          <rect
+            x="5"
+            y={-height + 13}
+            width={L - 10}
+            height={height - 60}
+            fill="url(#hsky)"
+            stroke="#978e83"
+            strokeWidth="9"
+          />
+          {Array.from({ length: 66 }, (_, i) => (
+            <circle
+              key={i}
+              cx={12 + ((i * 37) % (L - 24))}
+              cy={-50 - ((i * i * 17) % Math.max(1, height - 88))}
+              r={3 + (i % 7)}
+              fill={['#859c5a', '#bdc684', '#f6efae', '#628154'][i % 4]}
+              opacity=".58"
+            />
+          ))}
+          <path
+            d={
+              'M5 -' +
+              (height - 12) +
+              'h' +
+              (L - 10) +
+              'v' +
+              (height - 58) +
+              'H5Z M' +
+              L / 2 +
+              ' -' +
+              (height - 12) +
+              'V-46 M6 -' +
+              height * 0.57 +
+              'H' +
+              (L - 5)
+            }
+            fill="none"
+            stroke="#fff9ef"
+            strokeWidth="6"
+          />
+          {Array.from({ length: 8 }, (_, i) => (
+            <rect key={i} x="2" y={-height + 9 + i * 4} width={L - 4} height="3" fill="#ddd3bb" />
+          ))}
+          <rect x="-4" width={L + 8} y="-47" height="8" fill="#fff9ee" />
+        </g>
+      ) : (
+        <>
+          <path d={'M1 0V-' + height + 'H' + (L - 1) + 'V0'} stroke="#aa9380" strokeWidth="11" fill="none" />
+          <g transform={'translate(' + (L - 6) + ' 0) skewY(-34) scale(.62 1)'}>
+            <rect
+              x={8 - L}
+              y={-height + 6}
+              width={L - 8}
+              height={height - 6}
+              fill="url(#hdoor)"
+              stroke="#766d60"
+              strokeWidth="3"
+            />
+            <rect
+              x={32 - L}
+              y={-height + 16}
+              width="23"
+              height={Math.max(10, height * 0.39)}
+              fill="#eaf2e9"
+              stroke="#8a897d"
+              strokeWidth="3"
+            />
+            <rect x={15 - L} y={-height * 0.4} width="21" height="5" rx="2" fill="#eeeeef" stroke="#706c65" />
+          </g>
+        </>
+      )}
+    </g>
+  )
+}
+function side(r, edge) {
+  const { x, y, w, d } = r
+  return [
+    { x, y, w, d: 0 },
+    { x: x + w, y, w: 0, d },
+    { x, y: y + d, w, d: 0 },
+    { x, y, w: 0, d },
+  ][edge]
+}
+function perimeter(r, edge, items) {
+  const s = side(r, edge),
+    a = s.w ? 'x' : 'y',
+    b = s.w ? 'w' : 'd',
+    end = s[a] + s[b],
+    back = edge === 0,
+    h = back ? 196 : edge === 2 ? (r.use === 'hall' ? 32 : 132) : 135
+  const cuts = items
+    .filter(
+      (q) =>
+        ['window', 'door'].includes(q.kind) &&
+        boundary(r, q) &&
+        q[b] &&
+        q[s.w ? 'y' : 'x'] === s[s.w ? 'y' : 'x'],
+    )
+    .sort((p, q) => p[a] - q[a])
+  let at = s[a]
+  const parts = []
+  for (const q of [...cuts, { [a]: end }]) {
+    if (q[a] > at) parts.push(<Wall key={'w' + at} o={{ ...s, [a]: at, [b]: q[a] - at }} h={h} />)
+    if (q.kind)
+      parts.push(
+        <g key={q.id} data-id={q.id}>
+          <Opening o={q} h={h} />
+        </g>,
+      )
+    at = q[a] + q[b]
+  }
+  return (
+    <g data-id={r.id} data-edge={edge} key={edge}>
+      {parts}
+    </g>
+  )
+}
+function Furniture({ o }) {
+  const [cx, cy] = xy(o.x + o.w / 2, o.y + o.d / 2),
+    span = spans[o.kind]
+  return (
+    <g data-id={o.id}>
+      <g transform={matrix}>
+        <rect
+          x={o.x - 4}
+          y={o.y + 4}
+          width={o.w}
+          height={o.d}
+          rx={Math.min(16, o.w * 0.25)}
+          fill="#261808"
+          opacity=".27"
+          filter="url(#hblur)"
+        />
+      </g>
+      <image
+        x={cx - span / 2}
+        y={cy - span / 2}
+        width={span}
+        height={span}
+        href={art[o.kind + o.angle] || art[o.kind + '0']}
+        pointerEvents="none"
+      />
+      <polygon points={footprint(o)} fill="transparent" />
+    </g>
+  )
+}
+function Fittings({ r }) {
+  const [x, y] = xy(r.x + r.w * 0.38, r.y)
+  return (
+    <g pointerEvents="none">
+      <g transform={'translate(' + x + ' ' + y + ') skewY(-5.15)'} filter="url(#hdrops)">
+        <rect x="-93" y="-88" width="186" height="18" rx="3" fill="#8b9b97" />
+        <rect x="-90" y="-86" width="180" height="12" fill="#dfdacf" />
+        {Array.from({ length: 12 }, (_, i) => (
+          <circle key={i} cx={-79 + i * 14} cy="-80" r="3" fill={['#8c9696', '#b06b51', '#52696e'][i % 3]} />
+        ))}
+        <rect x="-57" width="114" height="10" y="-115" fill="#ffe3ac" filter="url(#hglow)" />
+        <rect x="-48" width="96" height="7" rx="3" y="-115" fill="#fffefa" />
+      </g>
+    </g>
+  )
+}
+function Dims({ o, unit }) {
+  const corners2 = corners(o).map((p) => xy(...p))
+  function mark(a, b, dist, value) {
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      l = Math.hypot(dx, dy)
+    if (!l) return null
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+    return (
+      <g
+        transform={'translate(' + a.join(' ') + ') rotate(' + angle + ') translate(0 ' + dist * unit + ')'}
+        stroke="white"
+        strokeWidth={1.6 * unit}
+      >
+        <path d={'M0 0H' + l + ' M0 -8V8 M' + l + ' -8v16'} />
+        <path fill="white" d={'M0 0l10 -4v8Z M' + l + ' 0l-10 -4v8Z'} />
+        <g transform={'translate(' + l / 2 + ' 0) rotate(' + -angle + ') scale(' + unit + ')'}>
+          <rect x="-35" y="-14" width="70" height="28" rx="6" fill="#0f2434" stroke="none" />
+          <text fill="white" stroke="none" fontSize="16" fontWeight="600" textAnchor="middle" y="6">
+            {metres(value)}
+          </text>
+        </g>
+      </g>
+    )
+  }
+  return (
+    <g pointerEvents="none">
+      {mark(corners2[3], corners2[2], 26, o.w)}
+      {mark(corners2[0], corners2[3], 26, o.d)}
+      {corners2.map(([x, y], i) => (
+        <rect
+          key={i}
+          x={x - unit * 5}
+          y={y - unit * 5}
+          width={10 * unit}
+          height={10 * unit}
+          fill="white"
+          stroke="#32e7da"
+        />
+      ))}
+    </g>
+  )
+}
+function Badge({ x, y, label, alert = false, unit }) {
+  const [a, b] = xy(x, y)
+  return (
+    <g transform={'translate(' + a + ' ' + b + ') scale(' + unit + ')'} pointerEvents="none">
+      <rect
+        x={-label.length * 3.8 - 10}
+        y="-13"
+        width={label.length * 7.6 + 20}
+        height="26"
+        fill={alert ? '#a14930' : '#113a40'}
+        stroke={alert ? '#ffbe88' : '#54dacc'}
+        rx="6"
+      />
+      <text textAnchor="middle" fontWeight="600" fontSize="12" y="4" fill="white">
+        {label}
+      </text>
+    </g>
+  )
+}
+export function Scene({
+  plan,
+  ghost,
+  error,
+  selected,
+  cam,
+  unit = 1,
+  events = {},
+  svgRef,
+  issues = [],
+  state,
+  mini = false,
+}) {
+  const items = plan.items,
+    rooms = items.filter((o) => o.kind === 'room'),
+    objects = items.filter(solid),
+    sel = items.find((o) => o.id === selected)
+  const vb = cam.x + ' ' + cam.y + ' ' + cam.w + ' ' + cam.h
+  const task = Object.values(state?.tasks || {}).find((t) => t.stage !== 'closed')
+  return (
+    <svg className="hs-scene" ref={svgRef} viewBox={vb} {...events} aria-label="План этажа">
+      <Defs />
+      <g transform={matrix}>
+        <rect x="-12000" y="-12000" width="24000" height="24000" fill="url(#hbig)" />
+      </g>
+      {rooms.map((r) => (
+        <g key={r.id} data-id={r.id} transform={matrix}>
+          <rect x={r.x} y={r.y} width={r.w} height={r.d} fill="url(#hfloor)" />
+          <rect
+            x={r.x}
+            y={r.y}
+            width={r.w}
+            height={r.d}
+            fill="url(#htile)"
+            stroke="#948776"
+            strokeWidth="3"
+          />
+          <path
+            d={'M' + (r.x + 4) + ' ' + (r.y + r.d) + 'v-' + (r.d - 5) + 'h' + (r.w - 8)}
+            stroke="#695a49"
+            strokeWidth="22"
+            opacity=".23"
+            fill="none"
+            filter="url(#hblur)"
+          />
+          {r.use === 'hall' ? (
+            <path
+              d={'M' + r.x + ' ' + (r.y + 96) + 'h' + r.w + 'M' + r.x + ' ' + (r.y + r.d - 60) + 'h' + r.w}
+              stroke="#909e8c"
+              opacity=".68"
+              strokeWidth="23"
+            />
+          ) : (
+            items
+              .filter((q) => q.kind === 'window' && boundary(r, q) && q.y === r.y)
+              .map((q) => (
+                <g key={q.id} opacity=".42" filter="url(#hblur)">
+                  {[0, 1, 2].map((i) => (
+                    <rect
+                      key={i}
+                      x={q.x + (i * q.w) / 3 - 54}
+                      width={q.w / 3 - 9}
+                      y={q.y + 44}
+                      height={Math.min(r.d - 44, 310)}
+                      fill="#fffdf2"
+                    />
+                  ))}
+                </g>
+              ))
+          )}
+        </g>
+      ))}
+      {[...rooms]
+        .sort((a, b) => a.y - b.y)
+        .map((r) => (
+          <g key={r.id}>
+            {[0, 3, 1].map((edge) => {
+              const s = side(r, edge)
+              if (
+                rooms.some(
+                  (q) =>
+                    q !== r && boundary(q, s) && ((edge === 0 && q.y < r.y) || (edge === 3 && q.x < r.x)),
+                )
+              )
+                return null
+              return perimeter(r, edge, items)
+            })}
+            {r.use === 'ward' && r.w >= 370 && <Fittings r={r} />}
+            {objects
+              .filter((o) => insideRoom(r, o))
+              .sort((a, b) => a.y + a.d - b.y - b.d)
+              .map((o) => (
+                <Furniture o={o} key={o.id} />
+              ))}
+            {perimeter(r, 2, items)}
+            {r.use === 'ward' && r.w >= 370 && (
+              <g
+                transform={'translate(' + xy(r.x + r.w * 0.48, r.y + r.d).join(' ') + ') skewY(-5)'}
+                pointerEvents="none"
+              >
+                <rect x="-32" y="-75" width="64" height="34" rx="4" fill="#e9dfd1" filter="url(#hdrops)" />
+                <text textAnchor="middle" fontWeight="700" fontSize="22" y="-51" fill="#213d38">
+                  {r.code.replace(/^R/, '')}
+                </text>
+              </g>
+            )}
+          </g>
+        ))}
+      {objects
+        .filter((o) => !rooms.some((r) => insideRoom(r, o)))
+        .map((o) => (
+          <Furniture o={o} key={o.id} />
+        ))}
+      {items
+        .filter((o) => o.kind === 'wall')
+        .map((o) => (
+          <g key={o.id} data-id={o.id}>
+            <Wall o={o} />
+          </g>
+        ))}
+      {items
+        .filter((o) => issues.some((e) => e.id === o.id))
+        .map((o) => (
+          <polygon
+            key={o.id}
+            points={footprint(o)}
+            fill="#fc6b451f"
+            stroke="#d14729"
+            strokeWidth={3 * unit}
+            pointerEvents="none"
+          />
+        ))}
+      {state &&
+        rooms.map((r) => {
+          const labels = Object.entries(state.devices)
+            .filter(([, o]) => o.current === r.code && o.kind !== 'Hub')
+            .map(([id]) => id)
+          const active = task?.zone === r.code
+          return (
+            <g key={r.id} data-id={r.id}>
+              <polygon
+                points={footprint(r)}
+                fill={active ? '#ffad502e' : labels.length ? '#00cab718' : 'transparent'}
+                stroke={active ? '#f78c45' : '#168b82'}
+                strokeWidth={3 * unit}
+              />
+              <Badge
+                x={r.x + r.w / 2}
+                y={r.y + r.d * 0.6}
+                label={r.name + (active ? ' · ' + task.id : '')}
+                unit={unit}
+                alert={active}
+              />
+              {labels.length > 0 && (
+                <Badge
+                  x={r.x + r.w / 2}
+                  y={r.y + r.d * 0.6 + 45 * unit}
+                  label={labels.join(' · ')}
+                  unit={unit}
+                />
+              )}
+            </g>
+          )
+        })}
+      {state &&
+        objects
+          .filter((o) => o.kind === 'hub')
+          .map((o) => (
+            <Badge
+              key={o.id}
+              unit={unit}
+              x={o.x + 24}
+              y={o.y}
+              label={o.code}
+              alert={!state.devices[o.code]?.online}
+            />
+          ))}
+      {sel && !ghost && !mini && (
+        <g pointerEvents="none">
+          <polygon points={footprint(sel)} fill="#12e3d916" stroke="#12d7c9" strokeWidth={3 * unit} />
+          {!state && <Dims o={sel} unit={unit} />}
+        </g>
+      )}
+      {ghost && (
+        <g pointerEvents="none">
+          {ghost.kind === 'wall' ? (
+            <Wall o={ghost} ghost />
+          ) : solid(ghost) ? (
+            <g opacity=".72">
+              <Furniture o={ghost} />
+            </g>
+          ) : ghost.kind === 'room' ? (
+            <g opacity=".6">
+              {[0, 3, 1, 2].map((i) => (
+                <Wall key={i} o={side(ghost, i)} h={i === 0 ? 115 : 35} ghost />
+              ))}
+            </g>
+          ) : (
+            <Opening o={ghost} h={130} />
+          )}
+          <polygon
+            points={footprint(ghost)}
+            fill={error ? '#ff643961' : '#26edcc61'}
+            stroke={error ? '#ff6545' : '#4fffee'}
+            strokeWidth={3 * unit}
+          />
+          <Dims o={ghost} unit={unit} />
+        </g>
+      )}
+    </svg>
+  )
+}
+function insideRoom(r, o) {
+  return (
+    o.x + o.w / 2 >= r.x && o.x + o.w / 2 < r.x + r.w && o.y + o.d / 2 >= r.y && o.y + o.d / 2 < r.y + r.d
+  )
+}
+export function Thumb({ kind }) {
+  const span = spans[kind]
+  if (span)
+    return (
+      <img
+        alt=""
+        src={art[kind + '0']}
+        style={{ width: (kind === 'desk' ? 124 : 112) + '%', height: (kind === 'desk' ? 156 : 125) + '%' }}
+      />
+    )
+  const o = { x: 0, y: 0, w: 155, d: 0, kind }
+  return (
+    <svg viewBox="-20 -170 205 245">
+      <Defs />
+      {kind === 'wall' ? (
+        <Wall o={o} h={200} />
+      ) : kind === 'room' ? (
+        <g transform="translate(0,-90)">
+          <polygon points={footprint({ ...o, d: 160 })} fill="#cec5ba" />
+          {[0, 1, 3, 2].map((i) => (
+            <Wall key={i} o={side({ ...o, d: 160 }, i)} h={i === 0 ? 85 : 53} />
+          ))}
+        </g>
+      ) : (
+        <Opening o={o} h={210} />
+      )}
+    </svg>
+  )
+}

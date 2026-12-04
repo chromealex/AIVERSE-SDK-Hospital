@@ -1,0 +1,224 @@
+#pragma once
+#include "apps/editor/core/StudioPlugin.h"
+#include "engine/core/ECS.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <map>
+#include <set>
+#include <string_view>
+
+namespace ward {
+using namespace aiverse;
+using J = Json;
+using S = std::string;
+template <class... Args> inline J &put(J &dst, const S &key, J value, Args &&...rest) {
+    dst.set(key, std::move(value));
+    if constexpr (sizeof...(rest))
+        put(dst, std::forward<Args>(rest)...);
+    return dst;
+}
+template <class... Args> inline J put(J &&dst, Args &&...args) {
+    put(dst, std::forward<Args>(args)...);
+    return std::move(dst);
+}
+inline auto str = J::string;
+inline auto flag = J::fromBool;
+inline J n(int64_t i) { return J::number(i); }
+inline void check(bool condition, const S &why) {
+    if (!condition)
+        throw std::invalid_argument(why);
+}
+inline int integer(const J &j, const S &key, int lo, int hi) {
+    auto v = j.getInt(key, INT64_MIN);
+    check(v >= lo && v <= hi && std::to_string(v) == j[key].numberLiteral(), "Invalid " + key);
+    return int(v);
+}
+inline S label(const J &j, const S &key) {
+    auto s = j.getStr(key);
+    check(!s.empty() && s.size() <= 96 && s.find_first_of("\r\n\t") == S::npos && s.find('\0') == S::npos,
+          "Invalid " + key);
+    return s;
+}
+inline editor::PluginRequest medical = nullptr;
+inline bool route(const J &a, const J &b, const J &door) {
+    check(medical, "Medical SDK 1.5.3 required");
+    auto doc = J::parse(R"({
+        "version":1,"layout":{"name":"Foundation","rooms":[],"edges":[],"resources":[]},
+        "flow":{"seed":204,"count":1,"horizon":180,"interval":4,"peakStart":20,"peakEnd":44,
+        "service":8,"evacuate":-1,"appointments":[]},
+        "camera":{"width":320,"height":240,"eye":[6,3,8],"target":[6,1,2],"fov":56,"variation":0,"floor":0,"occluders":[]}
+    })");
+    // Project one physical threshold into two neighbouring Hospital Lab cells.
+    // This preserves arbitrary room dimensions and branching floor plans.
+    auto &layout = doc.member("layout");
+    for (const auto *p : {&a, &b}) {
+        auto room = J::object();
+        put(room, "id", (*p)["code"], "name", (*p)["name"], "floor", n(0), "x", n(p == &a ? 0 : 1), "z", n(0),
+            "clearance", n(160));
+        layout.member("rooms").push(room);
+    }
+    auto edge = J::object();
+    put(edge, "kind", str("door"), "id", door["code"], "from", a["code"], "to", b["code"], "width",
+        n(std::max(door.getInt("w"), door.getInt("d"))));
+    layout.member("edges").push(edge);
+    put(doc.member("flow"), "exit", a["code"], "origin", a["code"], "destination", b["code"]);
+    doc.set("journey", put(J::object(), "from", a["code"], "to", b["code"], "mode", str("walk")));
+    auto params = put(J::object(), "hospital", put(J::object(), "document", doc));
+    struct Reply {
+        int error = 1;
+        S result;
+    } reply;
+    medical("anatomy_atlas_preview", "", params.dump(-1).c_str(), &reply,
+            [](void *ctx, int error, const char *s) { *static_cast<Reply *>(ctx) = {error, s}; });
+    check(!reply.error, "Medical SDK: " + reply.result);
+    return J::parse(reply.result)["route"].getBool("reachable");
+}
+
+struct Box {
+    int x, y, w, d;
+    explicit Box(const J &o)
+        : x(integer(o, "x", -50000, 50000)), y(integer(o, "y", -50000, 50000)), w(integer(o, "w", 0, 5000)),
+          d(integer(o, "d", 0, 5000)) {}
+    bool contains(Box b) const { return b.x >= x && b.y >= y && b.x + b.w <= x + w && b.y + b.d <= y + d; }
+    bool touches(Box b) const {
+        return contains(b) && ((!b.w && (b.x == x || b.x == x + w)) || (!b.d && (b.y == y || b.y == y + d)));
+    }
+    bool overlaps(Box b) const { return x < b.x + b.w && b.x < x + w && y < b.y + b.d && b.y < y + d; }
+};
+inline void shape(const J &plan) {
+    integer(plan, "schema", 1, 1);
+    integer(plan, "seed", 1, 999999);
+    check(plan["items"].isArray() && plan["items"].size() <= 512, "Invalid floor");
+    std::set<S> ids;
+    for (auto &p : plan["items"].items()) {
+        check(ids.insert(label(p, "id")).second, "Repeated entity ID");
+        static const std::set<S> kinds{"room",  "wall", "door",       "window",  "bed", "chair", "desk",
+                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant"};
+        auto k = label(p, "kind");
+        check(kinds.count(k), "Unknown item");
+        Box b(p);
+        integer(p, "angle", 0, 3);
+        bool line = k == "door" || k == "window" || k == "wall";
+        check(line ? ((b.w == 0) != (b.d == 0)) : (b.w && b.d), "Invalid footprint");
+        if (k == "room")
+            check(p.getStr("use") == "ward" || p.getStr("use") == "hall" || p.getStr("use") == "other",
+                  "Invalid room purpose");
+    }
+}
+struct Floor {
+    J issues = J::array(), links = J::array(), zones = J::object(), hubs = J::object();
+    S ward, hall, seat;
+    explicit Floor(const J &plan, bool resolve) {
+        shape(plan);
+        auto error = [&](const J &p, S msg) {
+            issues.push(put(J::object(), "id", p["id"], "message", str(msg)));
+        };
+        std::vector<const J *> rooms, solids, openings;
+        std::set<S> codes;
+        for (auto &p : plan["items"].items()) {
+            auto k = p.getStr("kind"), c = p.getStr("code");
+            if (c.empty() || c.size() > 48 || !codes.insert(c).second)
+                error(p, "Нужен уникальный код");
+            if (k == "room") {
+                if (p.getStr("name").empty() || p.getStr("name").size() > 96)
+                    error(p, "Укажите название");
+                if (p.getStr("use") == "hall" && hall.empty())
+                    hall = c;
+                if (p.getStr("use") == "ward" && (ward.empty() || c == "R204"))
+                    ward = c;
+                for (auto r : rooms)
+                    if (Box(*r).overlaps(Box(p)))
+                        error(p, "Комнаты пересекаются");
+                rooms.push_back(&p);
+            } else if (k == "wall")
+                error(p, "Замкните контур стены");
+            else if (k == "door" || k == "window")
+                openings.push_back(&p);
+            else
+                solids.push_back(&p);
+        }
+        if (hall.empty() || ward.empty())
+            error(plan, "Нужны палата и коридор");
+        std::set<S> covered, beds;
+        for (auto p : solids) {
+            auto k = p->getStr("kind");
+            for (auto q : solids) {
+                if (q == p)
+                    break;
+                if (Box(*p).overlaps(Box(*q)))
+                    error(*p, "Место занято");
+            }
+            S zone;
+            for (auto r : rooms)
+                if (Box(*r).contains(Box(*p))) {
+                    zone = r->getStr("code");
+                    if (k == "bed" && r->getStr("use") != "ward")
+                        error(*p, "Кровать должна стоять в палате");
+                    break;
+                }
+            if (zone.empty())
+                error(*p, "Предмет пересекает стену или вне помещения");
+            zones.set(p->getStr("id"), str(zone));
+            if (k == "hub") {
+                covered.insert(zone);
+                hubs.set(p->getStr("code"), str(zone));
+            }
+            if (k == "bed")
+                beds.insert(zone);
+            if (k == "wheelchair" || (k == "chair" && seat.empty()))
+                seat = p->getStr("id");
+        }
+        if (!beds.count(ward))
+            error(plan, "Добавьте кровать в основную палату");
+        if (seat.empty())
+            error(plan, "Добавьте кресло для метки");
+        for (auto r : rooms)
+            if (!covered.count(r->getStr("code")))
+                error(*r, "В зоне нужен шлюз");
+        std::set<S> seen{hall};
+        for (auto p : openings) {
+            Box b(*p);
+            for (auto q : openings) {
+                if (q == p)
+                    break;
+                Box a(*q);
+                if ((b.w && a.w && a.y == b.y && a.x < b.x + b.w && b.x < a.x + a.w) ||
+                    (b.d && a.d && a.x == b.x && a.y < b.y + b.d && b.y < a.y + a.d))
+                    error(*p, "Проёмы пересекаются");
+            }
+            std::vector<const J *> pair;
+            for (auto r : rooms)
+                if (Box(*r).touches(b))
+                    pair.push_back(r);
+            if (p->getStr("kind") == "window") {
+                if (pair.size() != 1)
+                    error(*p, "Окно ставится на внешнюю стену");
+                continue;
+            }
+            if (pair.size() != 2) {
+                error(*p, "Дверь должна соединять две комнаты");
+                continue;
+            }
+            auto &a = *pair[0];
+            auto &c = *pair[1];
+            if (resolve && !issues.size() && !route(a, c, *p)) {
+                error(*p, "Medical SDK · проход недоступен");
+                continue;
+            }
+            links.push(put(J::object(), "from", a["code"], "to", c["code"], "door", (*p)["code"]));
+        }
+        for (size_t step = 0; step < rooms.size(); ++step)
+            for (auto &e : links.items()) {
+                auto a = e.getStr("from"), b = e.getStr("to");
+                if (seen.count(a))
+                    seen.insert(b);
+                if (seen.count(b))
+                    seen.insert(a);
+            }
+        for (auto r : rooms)
+            if (!seen.count(r->getStr("code")))
+                error(*r, "Нет прохода из коридора");
+    }
+};
+} // namespace ward

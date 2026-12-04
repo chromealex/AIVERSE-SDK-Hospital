@@ -1,0 +1,200 @@
+#include "Shift.h"
+#include <filesystem>
+#include <memory>
+#include <sqlite3.h>
+
+namespace ward {
+namespace fs = std::filesystem;
+struct Db {
+    sqlite3 *handle = nullptr;
+    explicit Db(const fs::path &dir) {
+        check(dir.is_absolute() && fs::is_directory(dir), "Open a project");
+        auto home = dir / ".hospital-demo";
+        check(!fs::is_symlink(home), "Invalid store");
+        fs::create_directories(home);
+        auto file = home / "foundation.sqlite";
+        for (auto suffix : {"", "-journal", "-wal", "-shm"})
+            check(!fs::is_symlink(file.string() + suffix), "Invalid database");
+        auto rc =
+            sqlite3_open_v2(file.string().c_str(), &handle,
+                            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
+        if (rc != SQLITE_OK) {
+            sqlite3_close(handle);
+            throw std::runtime_error("Cannot open demo storage");
+        }
+        sqlite3_busy_timeout(handle, 5000);
+    }
+    ~Db() { sqlite3_close(handle); }
+    S query(const char *sql, std::initializer_list<S> params = {}) {
+        sqlite3_stmt *p = nullptr;
+        check(sqlite3_prepare_v2(handle, sql, -1, &p, nullptr) == SQLITE_OK, sqlite3_errmsg(handle));
+        std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> release(p, sqlite3_finalize);
+        int i = 0;
+        for (auto &s : params)
+            check(sqlite3_bind_text(p, ++i, s.data(), int(s.size()), SQLITE_TRANSIENT) == SQLITE_OK,
+                  "Binding failed");
+        int rc = sqlite3_step(p);
+        if (rc == SQLITE_DONE)
+            return {};
+        check(rc == SQLITE_ROW, sqlite3_errmsg(handle));
+        auto text = sqlite3_column_text(p, 0);
+        return text ? reinterpret_cast<const char *>(text) : "";
+    }
+    void open() {
+        query("BEGIN IMMEDIATE");
+        query("CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,data TEXT NOT NULL)");
+        query("CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY,state TEXT NOT NULL,seq INTEGER NOT "
+              "NULL)");
+        query("CREATE TABLE IF NOT EXISTS events(run INTEGER,seq INTEGER,source TEXT,event_id TEXT,body "
+              "TEXT,received TEXT,PRIMARY KEY(run,seq),UNIQUE(run,source,event_id))");
+        auto version = query("PRAGMA user_version");
+        check(version == "0" || version == "1", "Unsupported database schema");
+        if (version == "0")
+            query("PRAGMA user_version=1");
+    }
+};
+J canonical(const J &value) {
+    auto out = value;
+    if (out.isObject()) {
+        std::sort(out.membersMut().begin(), out.membersMut().end(),
+                  [](auto &a, auto &b) { return a.first < b.first; });
+        for (auto &[k, v] : out.membersMut())
+            v = canonical(v);
+    } else if (out.isArray())
+        for (auto &v : out.itemsMut())
+            v = canonical(v);
+    return out;
+}
+J execute(const S &project, const J &args) {
+    check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
+    auto op = label(args, "action"), role = args.getStr("role", "coordinator");
+    check(role == "tester" || role == "coordinator" || role == "observer", "Access denied");
+    check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
+    const bool tester = role == "tester";
+    const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay";
+    check(reading || role != "observer", "Read-only role");
+    if (op == "validate") {
+        Floor floor(args["plan"], false);
+        return put(J::object(), "issues", floor.issues, "links", floor.links);
+    }
+    Db db(project);
+    db.open();
+    auto result = J::object();
+    S run = db.query("SELECT max(id) FROM runs");
+    auto draft = db.query("SELECT data FROM documents WHERE id='draft'");
+    int revision = draft.empty() ? 0 : int(J::parse(draft).getInt("revision"));
+    if (op == "save" || op == "start" || op == "template") {
+        const auto &plan = args["plan"];
+        shape(plan);
+        check(integer(args, "revision", 0, 10000000) == revision, "Draft changed. Reopen the saved project.");
+        if (op == "template") {
+            db.query("INSERT OR REPLACE INTO documents VALUES('template',?)", {plan.dump(-1)});
+        } else {
+            draft = put(J::object(), "revision", n(++revision), "plan", plan).dump(-1);
+            db.query("INSERT OR REPLACE INTO documents VALUES('draft',?)", {draft});
+        }
+        if (op == "start") {
+            auto state = Shift::start(plan);
+            db.query("INSERT INTO runs(state,seq) VALUES(?,0)", {state.dump(-1)});
+            run = db.query("SELECT last_insert_rowid()");
+            db.query("INSERT INTO events VALUES(?,0,'demo','@start',?,?)",
+                     {run, put(J::object(), "action", str("start"), "plan", plan).dump(-1),
+                      utc(std::time(nullptr))});
+        }
+    }
+    if (!draft.empty())
+        result.set("draft", J::parse(draft));
+    auto saved = db.query("SELECT data FROM documents WHERE id='template'");
+    if (!saved.empty())
+        result.set("template", J::parse(saved));
+    if (op == "history" || op == "replay") {
+        check(tester, "Tester required");
+        if (args.has("run"))
+            run = std::to_string(integer(args, "run", 1, 10000000));
+    }
+    if (!run.empty()) {
+        auto bytes = db.query("SELECT state FROM runs WHERE id=?", {run});
+        check(!bytes.empty(), "Unknown run");
+        auto seq = std::stoi(db.query("SELECT seq FROM runs WHERE id=?", {run}));
+        auto data = J::parse(bytes);
+        if (op == "replay" || op == "history") {
+            J log = J::array(), replayed;
+            for (int i = 0; i <= seq; i++) {
+                auto body = J::parse(
+                    db.query("SELECT body FROM events WHERE run=? AND seq=?", {run, std::to_string(i)}));
+                if (!i)
+                    replayed = Shift::start(body["plan"]);
+                else {
+                    Shift frame(replayed);
+                    frame.command(body);
+                    replayed = frame.snapshot(true);
+                }
+                log.push(put(J::object(), "seq", n(i), "tick", replayed["tick"], "command", body,
+                             "receivedAt",
+                             str(db.query("SELECT received FROM events WHERE run=? AND seq=?",
+                                          {run, std::to_string(i)}))));
+            }
+            check(canonical(replayed) == canonical(data), "Replay diverged");
+            result.set("history", log);
+        } else if (op != "read" && op != "save" && op != "template" && op != "start") {
+            check(tester || op == "close" || op == "meeting", "Tester required");
+            check(integer(args, "run", 1, 10000000) == std::stoi(run), "Stale run");
+            J cmd = args;
+            for (auto k : {"role", "run", "seq", "source"})
+                cmd.erase(k);
+            auto source = op == "event" ? "demo" : "operator";
+            S key = op == "event" ? label(cmd["event"], "eventId") : label(cmd, "commandId");
+            check(key.front() != '@', "Reserved event ID");
+            auto request = canonical(cmd).dump(-1);
+            auto prior = db.query("SELECT body FROM events WHERE run=? AND source=? AND event_id=?",
+                                  {run, source, key});
+            if (!prior.empty()) {
+                check(prior == request, "Event ID conflict");
+                result.set("duplicate", flag(true));
+            } else {
+                if (args.has("seq"))
+                    check(integer(args, "seq", 0, 10000000) == seq, "Stale command");
+                Shift world(data);
+                world.command(cmd);
+                data = world.snapshot(true);
+                auto received = utc(std::time(nullptr));
+                auto next = std::to_string(++seq);
+                db.query("INSERT INTO events VALUES(?,?,?,?,?,?)",
+                         {run, next, source, key, request, received});
+                db.query("UPDATE runs SET state=?,seq=? WHERE id=?", {data.dump(-1), next, run});
+                result.set("receivedAt", str(received));
+            }
+        }
+        Shift view(data);
+        put(result, "state", view.snapshot(false, tester), "run", n(std::stoi(run)), "seq", n(seq));
+    } else
+        check(op == "read" || op == "save" || op == "template", "Start a shift first");
+    db.query("COMMIT");
+    return result;
+}
+} // namespace ward
+#ifdef _WIN32
+#define API __declspec(dllexport)
+#else
+#define API __attribute__((visibility("default")))
+#endif
+extern "C" API void aiverseBindV1(aiverse::editor::PluginRequest dependency) { ward::medical = dependency; }
+extern "C" API void aiverseStudioV1(const char *name, const char *dir, const char *text, void *context,
+                                    aiverse::editor::PluginReply reply) {
+    using namespace ward;
+    try {
+        if (!*name) {
+            reply(
+                context, 0,
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, bind, revoke, duty, meeting, close, history, replay or template.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+            return;
+        }
+        check(S(name) == "hospital_foundation", "Unknown operation");
+        auto response = execute(dir, J::parse(text)).dump(-1);
+        reply(context, 0, response.c_str());
+    } catch (const std::exception &error) {
+        reply(context, 1, error.what());
+    } catch (...) {
+        reply(context, 1, "Foundation failed");
+    }
+}

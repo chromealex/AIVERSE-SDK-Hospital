@@ -1,0 +1,172 @@
+export const names = {
+  wall: 'Стена',
+  room: 'Комната',
+  door: 'Дверь',
+  window: 'Окно',
+  bed: 'Кровать',
+  table: 'Тумба',
+  chair: 'Кресло',
+  desk: 'Пост',
+  hub: 'Шлюз',
+  wheelchair: 'Коляска',
+  iv: 'Капельница',
+  cabinet: 'Шкаф',
+  plant: 'Растение',
+}
+export const categories = {
+  Строительство: ['wall', 'room', 'door', 'window'],
+  Мебель: ['bed', 'table', 'chair', 'desk', 'cabinet', 'plant'],
+  Оборудование: ['wheelchair', 'iv'],
+  Устройства: ['hub'],
+}
+export const sizes = {
+  room: [400, 350],
+  door: [110, 0],
+  window: [180, 0],
+  wall: [200, 0],
+  bed: [115, 220],
+  table: [58, 54],
+  chair: [84, 82],
+  desk: [508, 182],
+  wheelchair: [75, 104],
+  hub: [25, 25],
+  iv: [48, 48],
+  plant: [54, 54],
+  cabinet: [74, 56],
+}
+export const line = (o) => ['door', 'window', 'wall'].includes(o.kind)
+export const solid = (o) => o.kind !== 'room' && !line(o)
+export const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.d
+export const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d
+export function boundary(r, p) {
+  return (
+    inside(r, p.x, p.y) &&
+    inside(r, p.x + p.w, p.y + p.d) &&
+    ((!p.w && (r.x === p.x || r.x + r.w === p.x)) || (!p.d && (r.y === p.y || r.y + r.d === p.y)))
+  )
+}
+export const metres = (v) =>
+  (v / 100).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' м'
+export const area = (o) => ((o.w * o.d) / 10000).toLocaleString('ru-RU', { maximumFractionDigits: 4 }) + ' м²'
+export const empty = () => ({ schema: 1, seed: 204, items: [] })
+export function item(kind, x, y, items, overrides = {}) {
+  let i = kind === 'room' ? 204 : 1
+  const prefix = kind === 'room' ? 'R' : kind.toUpperCase() + '-'
+  while (items.some((o) => o.code === prefix + i || o.id === prefix + i)) i++
+  const [w, d] = sizes[kind]
+  return {
+    id: prefix + i,
+    code: prefix + i,
+    kind,
+    x,
+    y,
+    w,
+    d,
+    angle: 0,
+    name: kind === 'room' ? 'Палата ' + i : names[kind],
+    ...(kind === 'room' ? { use: 'ward' } : {}),
+    ...overrides,
+  }
+}
+export function preset(mini) {
+  const p = empty()
+  const add = (k, x, y, changes) => p.items.push(item(k, x, y, p.items, changes))
+  for (let i = 0; i < (mini ? 2 : 1); i++) {
+    const x = i * 540
+    add('room', x, 0, { w: 540, d: 450 })
+    add('window', x + 315, 0)
+    add('door', x + 315, 450)
+    add('cabinet', x + 15, 16)
+    add('iv', x + 90, 135)
+    add('bed', x + 150, 26)
+    add('table', x + 277, 56)
+    add('chair', x + 430, 110, { angle: 1, w: 82, d: 84 })
+    add('hub', x + 37, 315)
+  }
+  add('room', 0, 450, {
+    code: 'C1',
+    id: 'C1',
+    name: 'Коридор',
+    use: 'hall',
+    w: mini ? 1080 : 540,
+    d: mini ? 515 : 340,
+  })
+  add('hub', 45, 495)
+  add('wheelchair', mini ? 806 : 355, mini ? 684 : 585)
+  if (mini) {
+    add('desk', 164, 660)
+    add('plant', 90, 754)
+    add('plant', 691, 780)
+  }
+  return p
+}
+export function position(p, items) {
+  const rest = items.filter((o) => o.id !== p.id),
+    rooms = rest.filter((o) => o.kind === 'room')
+  if (p.kind === 'room') {
+    if (Math.min(p.w, p.d) < 80) return 'Минимальный размер — 0,8 м'
+    if (rooms.some((r) => overlaps(r, p))) return 'Комнаты пересекаются'
+  } else if (solid(p)) {
+    if (!rooms.some((r) => inside(r, p.x, p.y) && inside(r, p.x + p.w, p.y + p.d)))
+      return 'Предмет выходит за стену'
+    if (rest.some((q) => solid(q) && overlaps(q, p))) return 'Место занято · переместите предмет'
+  } else if (p.kind !== 'wall') {
+    if (rooms.filter((r) => boundary(r, p)).length !== (p.kind === 'door' ? 2 : 1))
+      return p.kind === 'door' ? 'Выберите общую стену двух комнат' : 'Нужна внешняя стена'
+    if (
+      rest.some(
+        (o) =>
+          line(o) &&
+          ((o.y === p.y && o.w && p.w && o.x < p.x + p.w && p.x < o.x + o.w) ||
+            (o.x === p.x && o.d && p.d && o.y < p.y + p.d && p.y < o.y + o.d)),
+      )
+    )
+      return 'Проёмы пересекаются'
+  }
+  return ''
+}
+export function nearestWall(p, items, x, y) {
+  let distance = 36,
+    best
+  for (const r of items.filter((o) => o.kind === 'room')) {
+    for (const vertical of [true, false])
+      for (const end of [0, 1]) {
+        const edge = vertical ? r.x + r.w * end : r.y + r.d * end
+        const gap = Math.abs((vertical ? x : y) - edge)
+        const a = vertical ? r.y : r.x,
+          b = a + (vertical ? r.d : r.w),
+          v = vertical ? y : x,
+          L = Math.max(p.w, p.d)
+        if (gap < distance && v >= a && v <= b) {
+          distance = gap
+          const t = Math.max(a, Math.min(b - L, Math.round((v - L / 2) / 5) * 5))
+          best = {
+            ...p,
+            x: vertical ? edge : t,
+            y: vertical ? t : edge,
+            w: vertical ? 0 : L,
+            d: vertical ? L : 0,
+            angle: vertical ? 1 : 0,
+          }
+        }
+      }
+  }
+  return best ?? { ...p, x, y }
+}
+export function loop(items) {
+  const walls = items.filter((o) => o.kind === 'wall')
+  if (walls.length < 4) return
+  const last = walls.at(-1)
+  for (const opposite of walls) {
+    if (last === opposite || last.w !== opposite.w || last.d !== opposite.d) continue
+    if (last.w ? last.x !== opposite.x : last.y !== opposite.y) continue
+    const x = Math.min(last.x, opposite.x),
+      y = Math.min(last.y, opposite.y)
+    const w = last.w || Math.abs(last.x - opposite.x),
+      d = last.d || Math.abs(last.y - opposite.y)
+    const room = item('room', x, y, items, { w, d })
+    const sides = walls.filter((q) => boundary(room, q) && (q.w === w || q.d === d))
+    if (new Set(sides.map((s) => [s.x, s.y, s.w, s.d].join())).size === 4 && !position(room, items))
+      return [...items.filter((o) => !sides.includes(o)), room]
+  }
+}
