@@ -27,3 +27,7 @@ For a **separate disposable development profile** only, launch a compatible nati
 4. Repeat on supported desktop hosts with actual GPU captures and inspect narrow layout. No screenshot is included until captured from the running native renderer.
 
 Actual native build, GPU acceptance, JS/WebView interaction, dependency manager integration and Hospital Foundation acceptance have not been performed. The staged artifact does not satisfy the dependency contract for a release. Do not update engine.lock, publish a catalog download, or merge to main on this evidence.
+
+## InputFlow migration (development only)
+
+Navigation now forwards bounded physical input snapshots to studio.previewSession.input. The engine's session-scoped InputFlow owns Pan/Orbit/Zoom/Look/Fly and keyboard Focus. The floor camera uses the orthographic mapping context. No camera movement resolver remains in the SDK; reset/focus buttons retain explicit programmatic camera updates and picking remains frame-scoped. Requires the candidate engine's new input endpoint (no accepted engine pin). Older hosts lacking the endpoint fail explicitly rather than using an alternate local input system. Native, WebView and package acceptance pending.
