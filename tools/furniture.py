@@ -2,6 +2,7 @@
 from pathlib import Path
 from math import sin, cos, pi, radians
 import random
+import os
 import bpy
 from mathutils import Vector, Matrix
 from PIL import Image
@@ -152,7 +153,7 @@ def desk():
     b(0,92,20,405,2,3,'fff8da')
     b(-104,93,58,30,3,30,green,1);b(-104,95,58,21,1,6,linen);b(-104,95,58,6,1,21,linen)
     bpy.ops.object.text_add(location=(-78,-95,51),rotation=(pi/2,0,0))
-    text=bpy.context.object;text.data.body='NURSE STATION';text.data.size=21;text.data.extrude=.4;text.data.materials.append(mat(green))
+    text=bpy.context.object;text.data.font=bpy.data.fonts.load(str(Path(os.environ['ENGINE'])/'engine/assets/fonts/ui.ttf'));text.data.body='Пост медсестры';text.data.size=22;text.data.extrude=.4;text.data.materials.append(mat(green))
     for x in [-92,92]:
         b(x,51,109,30,19,4,iron,1);cyl(x,51,123,5,30,iron)
         b(x,51,139,65,7,40,coal,3)
@@ -164,9 +165,11 @@ def hub():
     cyl(0,0,3,25,6,ivory,2);cyl(0,0,6,20,5,linen,2);cyl(0,0,9,7,2,green)
     for i in range(18):cyl(8*cos(i*.349),8*sin(i*.349),9,1.3,1,iron)
 for fn,span in [(bed,320),(desk,660),(chair,235),(table,200),(wheelchair,240),(plant,270),(cabinet,390),(iv,360),(hub,48)]:
+    if os.environ.get('MODEL') and os.environ['MODEL']!=fn.__name__:continue
     before=set(sc.objects);fn()
     models=list(set(sc.objects)-before)
-    basis=[o.matrix_world.copy() for o in models] if not bpy.context.view_layer.update() else []
+    bpy.context.view_layer.update()
+    basis=[o.matrix_world.copy() for o in models]
     for i in range(4 if fn not in [plant,hub,iv] else 1):
         for o,m in zip(models,basis):o.matrix_world=Matrix.Rotation(-pi*i/2,4,'Z')@m
         sc.render.resolution_x=sc.render.resolution_y=int(span*1.5)

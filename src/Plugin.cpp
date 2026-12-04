@@ -27,7 +27,8 @@ struct Db {
     ~Db() { sqlite3_close(handle); }
     S query(const char *sql, std::initializer_list<S> params = {}) {
         sqlite3_stmt *p = nullptr;
-        check(sqlite3_prepare_v2(handle, sql, -1, &p, nullptr) == SQLITE_OK, sqlite3_errmsg(handle));
+        if (sqlite3_prepare_v2(handle, sql, -1, &p, nullptr) != SQLITE_OK)
+            throw std::runtime_error(sqlite3_errmsg(handle));
         std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> release(p, sqlite3_finalize);
         int i = 0;
         for (auto &s : params)
@@ -74,7 +75,7 @@ J execute(const S &project, const J &args) {
     const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay";
     check(reading || role != "observer", "Read-only role");
     if (op == "validate") {
-        Floor floor(args["plan"], false);
+        Floor floor(args["plan"], {});
         return put(J::object(), "issues", floor.issues, "links", floor.links);
     }
     Db db(project);
@@ -94,7 +95,7 @@ J execute(const S &project, const J &args) {
             db.query("INSERT OR REPLACE INTO documents VALUES('draft',?)", {draft});
         }
         if (op == "start") {
-            auto state = Shift::start(plan);
+            auto state = Shift::start(plan, project);
             db.query("INSERT INTO runs(state,seq) VALUES(?,0)", {state.dump(-1)});
             run = db.query("SELECT last_insert_rowid()");
             db.query("INSERT INTO events VALUES(?,0,'demo','@start',?,?)",
@@ -123,7 +124,7 @@ J execute(const S &project, const J &args) {
                 auto body = J::parse(
                     db.query("SELECT body FROM events WHERE run=? AND seq=?", {run, std::to_string(i)}));
                 if (!i)
-                    replayed = Shift::start(body["plan"]);
+                    replayed = Shift::start(body["plan"], project);
                 else {
                     Shift frame(replayed);
                     frame.command(body);
@@ -186,7 +187,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, bind, revoke, duty, meeting, close, history, replay or template.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay or template.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

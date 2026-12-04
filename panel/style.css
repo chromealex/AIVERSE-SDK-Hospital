@@ -270,7 +270,7 @@
   display: grid;
   gap: 10px;
   flex: none;
-  width: clamp(132px, 11cqw, 180px);
+  width: clamp(148px, 11cqw, 180px);
   padding-right: 14px;
   border-right: 1px solid #54616a;
 }
@@ -295,7 +295,7 @@
   scrollbar-color: var(--au-line) transparent;
 }
 .hf .hf-catalog .au-button {
-  width: clamp(99px, 8.6cqw, 151px);
+  width: max(99px, calc((100% - 80px) / 9));
   height: clamp(98px, 8.5cqw, 140px);
   display: flex;
   flex-direction: column;
@@ -510,7 +510,7 @@
     overflow: visible;
   }
   .hf-library {
-    width: 116px;
+    width: 142px;
     padding-right: 8px;
   }
   .hf .hf-catalog .au-button {

@@ -263,17 +263,24 @@ export function Monitor({ state: s, selected, select, role, changeRole, run, log
                     Выдать / заменить
                   </B>
                   <B onClick={() => run({ action: 'revoke', id, note: 'Отзыв ' + id })}>Отозвать</B>
+                  {d.route?.length > 0 && <small>Маршрут · {d.route.join(' → ')}</small>}
                   {s.links
                     .filter((e) => [e.from, e.to].includes(d.truth))
                     .map((e) => {
                       const zone = e.from === d.truth ? e.to : e.from
                       return (
-                        <B
-                          key={e.door}
-                          onClick={() => run({ action: 'move', id, zone, note: id + ' → ' + zone })}
-                        >
-                          Перейти · {zone}
-                        </B>
+                        <div className="hf-extra" key={e.door}>
+                          <B onClick={() => run({ action: 'move', id, zone, note: id + ' → ' + zone })}>
+                            Перейти · {zone}
+                          </B>
+                          <B
+                            onClick={() =>
+                              run({ action: 'route', id, path: [zone, d.truth], note: 'Маршрут ' + id })
+                            }
+                          >
+                            Туда и обратно · {zone}
+                          </B>
+                        </div>
                       )
                     })}
                 </>

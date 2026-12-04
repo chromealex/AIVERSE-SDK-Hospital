@@ -1,6 +1,7 @@
 """Synthetic Foundation scenarios. Each run uses its own disposable project."""
 from pathlib import Path
 import concurrent.futures
+import hashlib
 import copy
 import datetime
 import json
@@ -117,7 +118,10 @@ print('C3 last 5, retained 24, unknown 25, late ignored, one insufficient, resto
 close=call('close',taskId='T1',commandId='complete')
 assert call('close',taskId='T1',commandId='complete')['duplicate']
 assert Ward(profile,project)({'action':'read','role':'tester'})['state']==close['state']
-assert call('replay')['state']==close['state']
+history=call('replay')
+assert history['state']==close['state']
+sequence=[(row['tick'],row['command'].get('action'),row['command'].get('event',{}).get('type')) for row in history['history']]
+print('Trace SHA256',hashlib.sha256(json.dumps([sequence,history['state']],sort_keys=True).encode()).hexdigest())
 assert call('save',plan=mini,revision=2)['state']==close['state']
 db=sqlite3.connect(project/'.hospital-demo/foundation.sqlite')
 db.execute("CREATE TRIGGER fail BEFORE UPDATE ON runs BEGIN SELECT RAISE(ABORT, 'storage fault'); END")
@@ -148,3 +152,11 @@ assert call('history',run=1)['state']['plan']==fixture
 print('F4 archived runs, replay, gaps, access, rollback and restart')
 print('Commands',len(timings),'median ms',round(statistics.median(timings),2),'p95 ms',round(sorted(timings)[int(.95*len(timings))],2))
 
+
+expect('No direct route',call,'route',run=2,id='Badge',path=['R204','R205'])
+call('route',run=2,id='Badge',path=['R204','C1','R205'])
+assert 'route' not in call('read',role='coordinator')['state']['devices']['Badge']
+for expected in ['R204','C1','R205']:
+    assert call('step',run=2,seconds=10)['state']['devices']['Badge']['current']==expected
+assert call('replay',run=2)['state']['devices']['Badge']['current']=='R205'
+print('Routed badge confirmed at R204, C1 and R205')

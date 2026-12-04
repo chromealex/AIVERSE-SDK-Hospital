@@ -48,6 +48,9 @@ function Defs() {
           ))}
         </linearGradient>
       ))}
+      <pattern id="hactive" width="50" height="50" patternUnits="userSpaceOnUse">
+        <path d="M50 0H0V50" fill="none" stroke="#9afff6" strokeWidth="1.65" opacity=".75" />
+      </pattern>
       <pattern id="hsmall" width="50" height="50" patternUnits="userSpaceOnUse">
         <path d="M50 0H0V50" fill="none" stroke="#4f8098" strokeWidth="1.15" opacity=".52" />
       </pattern>
@@ -224,17 +227,32 @@ function perimeter(r, edge, items) {
         q[s.w ? 'y' : 'x'] === s[s.w ? 'y' : 'x'],
     )
     .sort((p, q) => p[a] - q[a])
+  // Render each shared wall once, including a corridor spanning multiple wards.
+  const covered = items
+    .filter(
+      (q) =>
+        q.kind === 'room' &&
+        q !== r &&
+        ((edge === 0 && q.y + q.d === s.y) || (edge === 3 && q.x + q.w === s.x)),
+    )
+    .map((q) => ({ start: Math.max(s[a], q[a]), end: Math.min(end, q[a] + q[b]) }))
+    .filter((q) => q.end > q.start)
   let at = s[a]
   const parts = []
-  for (const q of [...cuts, { [a]: end }]) {
-    if (q[a] > at) parts.push(<Wall key={'w' + at} o={{ ...s, [a]: at, [b]: q[a] - at }} h={h} />)
-    if (q.kind)
+  const segments = [
+    ...covered,
+    ...cuts.map((q) => ({ start: q[a], end: q[a] + q[b], opening: q })),
+    { start: end, end },
+  ].sort((u, v) => u.start - v.start)
+  for (const q of segments) {
+    if (q.start > at) parts.push(<Wall key={'w' + at} o={{ ...s, [a]: at, [b]: q.start - at }} h={h} />)
+    if (q.opening && !covered.some((c) => c.start <= q.start && c.end >= q.end))
       parts.push(
-        <g key={q.id} data-id={q.id}>
-          <Opening o={q} h={h} />
+        <g key={q.opening.id} data-id={q.opening.id}>
+          <Opening o={q.opening} h={h} />
         </g>,
       )
-    at = q[a] + q[b]
+    at = Math.max(at, q.end)
   }
   return (
     <g data-id={r.id} data-edge={edge} key={edge}>
@@ -249,8 +267,8 @@ function Furniture({ o }) {
     <g data-id={o.id}>
       <g transform={matrix}>
         <rect
-          x={o.x - 4}
-          y={o.y + 4}
+          x={o.x - 3}
+          y={o.y + 2}
           width={o.w}
           height={o.d}
           rx={Math.min(16, o.w * 0.25)}
@@ -289,6 +307,16 @@ function Fittings({ r }) {
 }
 function Dims({ o, unit }) {
   const corners2 = corners(o).map((p) => xy(...p))
+  if (o.w && o.d && Math.min(o.w, o.d * 0.68) < 62 * unit) {
+    return (
+      <Badge
+        x={o.x + o.w / 2}
+        y={o.y + o.d + 36 * unit}
+        label={metres(o.w) + ' × ' + metres(o.d)}
+        unit={unit}
+      />
+    )
+  }
   function mark(a, b, dist, value) {
     const dx = b[0] - a[0],
       dy = b[1] - a[1],
@@ -369,7 +397,7 @@ export function Scene({
   const vb = cam.x + ' ' + cam.y + ' ' + cam.w + ' ' + cam.h
   const task = Object.values(state?.tasks || {}).find((t) => t.stage !== 'closed')
   return (
-    <svg className="hs-scene" ref={svgRef} viewBox={vb} {...events} aria-label="План этажа">
+    <svg className="hf-scene" ref={svgRef} viewBox={vb} {...events} aria-label="План этажа">
       <Defs />
       <g transform={matrix}>
         <rect x="-12000" y="-12000" width="24000" height="24000" fill="url(#hbig)" />
@@ -555,6 +583,16 @@ export function Scene({
             stroke={error ? '#ff6545' : '#4fffee'}
             strokeWidth={3 * unit}
           />
+          {ghost.kind === 'room' && (
+            <rect
+              transform={matrix}
+              x={ghost.x}
+              y={ghost.y}
+              width={Math.max(0, ghost.w)}
+              height={Math.max(0, ghost.d)}
+              fill="url(#hactive)"
+            />
+          )}
           <Dims o={ghost} unit={unit} />
         </g>
       )}

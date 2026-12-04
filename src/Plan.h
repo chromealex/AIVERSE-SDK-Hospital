@@ -41,7 +41,7 @@ inline S label(const J &j, const S &key) {
     return s;
 }
 inline editor::PluginRequest medical = nullptr;
-inline bool route(const J &a, const J &b, const J &door) {
+inline bool route(const J &a, const J &b, const J &door, const S &project) {
     check(medical, "Medical SDK 1.5.3 required");
     auto doc = J::parse(R"({
         "version":1,"layout":{"name":"Foundation","rooms":[],"edges":[],"resources":[]},
@@ -69,7 +69,7 @@ inline bool route(const J &a, const J &b, const J &door) {
         int error = 1;
         S result;
     } reply;
-    medical("anatomy_atlas_preview", "", params.dump(-1).c_str(), &reply,
+    medical("anatomy_atlas_preview", project.c_str(), params.dump(-1).c_str(), &reply,
             [](void *ctx, int error, const char *s) { *static_cast<Reply *>(ctx) = {error, s}; });
     check(!reply.error, "Medical SDK: " + reply.result);
     return J::parse(reply.result)["route"].getBool("reachable");
@@ -109,7 +109,7 @@ inline void shape(const J &plan) {
 struct Floor {
     J issues = J::array(), links = J::array(), zones = J::object(), hubs = J::object();
     S ward, hall, seat;
-    explicit Floor(const J &plan, bool resolve) {
+    explicit Floor(const J &plan, const S &project) {
         shape(plan);
         auto error = [&](const J &p, S msg) {
             issues.push(put(J::object(), "id", p["id"], "message", str(msg)));
@@ -202,7 +202,7 @@ struct Floor {
             }
             auto &a = *pair[0];
             auto &c = *pair[1];
-            if (resolve && !issues.size() && !route(a, c, *p)) {
+            if (!project.empty() && !issues.size() && !route(a, c, *p, project)) {
                 error(*p, "Medical SDK · проход недоступен");
                 continue;
             }

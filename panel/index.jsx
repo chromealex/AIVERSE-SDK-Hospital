@@ -330,6 +330,7 @@ function App({ api }) {
     rate(0)
   }
   function edit(items, id) {
+    if (!view) pan(cam)
     past.current.push(plan)
     if (past.current.length > 100) past.current.shift()
     future.current = []

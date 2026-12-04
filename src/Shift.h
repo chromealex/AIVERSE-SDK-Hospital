@@ -61,8 +61,8 @@ struct Shift {
         return get(devices.at(id));
     }
     int now() const { return int(info.getInt("tick")); }
-    static J start(const J &plan) {
-        Floor f(plan, true);
+    static J start(const J &plan, const S &project) {
+        Floor f(plan, project);
         check(!f.issues.size(), f.issues.size() ? f.issues[0].getStr("message") : "");
         J s = J::object(), ds = J::object();
         auto add = [&](S id, S kind, S owner, S room) {
@@ -211,6 +211,34 @@ struct Shift {
                     n(info["versions"].getInt(channel) + 1), "occurredAt", str(utc(epoch + now())), "type",
                     str("rtls.zone"), "value", put(J::object(), "zone", str(zone), "hub", str(hub))));
     }
+    bool connected(const S &from, const S &to) const {
+        for (const auto &edge : info["links"].items()) {
+            auto a = edge.getStr("from"), b = edge.getStr("to");
+            if ((a == from && b == to) || (a == to && b == from))
+                return true;
+        }
+        return false;
+    }
+    void advance(const S &id, Entity entity) {
+        auto &d = get(entity);
+        if (!available(d) || (id == "Badge" && !info.getBool("onDuty")))
+            return;
+        if (d.getStr("kind") == "Hub") {
+            put(d, "sent", n(now()), "last", n(now()));
+            return;
+        }
+        // Two five-second observations per stop on an explicit, validated walk.
+        if (d["route"].size() && now() >= d.getInt("due")) {
+            auto next = d["route"][0];
+            d.member("route").eraseAt(0);
+            put(d, "truth", next, "due", n(now() + 10));
+            if (!d["route"].size()) {
+                d.erase("route");
+                d.erase("due");
+            }
+        }
+        sample(id);
+    }
     void command(const J &c) {
         const S op = c.getStr("action");
         if (op == "event")
@@ -222,7 +250,7 @@ struct Shift {
                 info.set("tick", n(now() + 1));
                 if (now() % 5 == 0)
                     for (auto &[id, e] : devices)
-                        sample(id);
+                        advance(id, e);
             }
         } else if (op == "duty") {
             check(c["enabled"].type() == J::Type::Bool, "Expected duty state");
@@ -243,15 +271,22 @@ struct Shift {
             auto id = label(c, "id");
             auto &d = device(id);
             check(d.getStr("kind") != "Hub", "Fixed receiver");
-            if (op == "move") {
-                S z = label(c, "zone"), from = d.getStr("truth");
-                bool linked = false;
-                for (auto &edge : info["links"].items()) {
-                    auto a = edge.getStr("from"), b = edge.getStr("to");
-                    if ((a == from && b == z) || (a == z && b == from))
-                        linked = true;
+            if (op == "route") {
+                check(available(d) && (id != "Badge" || info.getBool("onDuty")), "No active device");
+                const auto &path = c["path"];
+                check(path.isArray() && path.size() && path.size() <= 128, "Invalid route");
+                S from = d.getStr("truth");
+                for (auto &next : path.items()) {
+                    check(connected(from, next.str()), "No direct route");
+                    from = next.str();
                 }
-                check(linked, "No direct route");
+                put(d, "route", path, "due", n(now() + 1));
+            } else if (op == "move") {
+                check(available(d) && (id != "Badge" || info.getBool("onDuty")), "No active device");
+                S z = label(c, "zone");
+                check(connected(d.getStr("truth"), z), "No direct route");
+                d.erase("route");
+                d.erase("due");
                 d.set("truth", str(z));
                 sample(id);
             } else if (op == "sample")
@@ -267,6 +302,8 @@ struct Shift {
                 put(d, "owner", str(owner), "bound", n(now()), "expires",
                     n(op == "bind" ? now() + integer(c, "ttl", 1, 86400) : now()));
                 d.erase("zone");
+                d.erase("route");
+                d.erase("due");
                 d.erase("candidate");
                 d.erase("candidateAt");
                 d.set("last", n(-20));
@@ -281,14 +318,14 @@ struct Shift {
             auto d = get(e);
             if (!internal) {
                 auto age = now() - d.getInt("last");
-                if (d.getStr("kind") == "Hub" && available(d)) {
-                    d.set("last", n(now()));
-                    age = 0;
-                }
+
                 bool hidden = d.getStr("owner").empty() || now() >= d.getInt("expires") ||
                               (id == "Badge" && !info.getBool("onDuty"));
-                if (!tester || hidden)
+                if (!tester || hidden) {
                     d.erase("truth");
+                    d.erase("route");
+                    d.erase("due");
+                }
                 if (hidden) {
                     d.erase("zone");
                     d.erase("last");
