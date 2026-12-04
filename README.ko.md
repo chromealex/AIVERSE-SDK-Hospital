@@ -1,0 +1,28 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/on-dark.svg">
+  <img src="docs/brand/on-light.svg" width="540" alt="Hospital SDK for AIVERSE ENGINE">
+</picture>
+
+[English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [日本語](README.ja.md) · **한국어** · [简体中文](README.zh-CN.md)
+
+**개발 중** · [카탈로그](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [개발 계획 · RU](docs/hospital-sdk-plan.md)
+
+병동 호출, 장비 이동, 근무 인수인계를 시뮬레이션하는 병원 디지털 트윈입니다.
+
+아직 설치 가능한 버전은 없습니다. 첫 데모는 가상 데이터를 사용하며 오프라인으로 동작하도록 설계됩니다.
+
+**[의존성](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+
+## H01 · 첫 시나리오
+
+두 가상 게이트웨이가 204호 병실과 복도를 담당합니다. 팔찌가 호출을 보내면 직원이 배지로 수락합니다. 휠체어에는 태그가 부착됩니다.
+
+이벤트가 중복 전달되어도 요청은 한 건만 유지됩니다. 입실만으로는 요청이 종료되지 않습니다. 신뢰할 수 있는 신호가 20초 동안 없으면 위치를 알 수 없게 됩니다. 새 관측 결과가 연속 두 번 일치하면 위치가 복구됩니다.
+
+## 스크린샷
+
+데모가 준비되면 병실 지도, 호출 수락 및 신호 복구 화면을 게시합니다.
+
+[기존 병원 계획 도구 · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.ko.md)
+
+[MIT](LICENSE)

@@ -1,11 +1,28 @@
-# AIVERSE Hospital SDK
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/on-dark.svg">
+  <img src="docs/brand/on-light.svg" width="540" alt="Hospital SDK for AIVERSE ENGINE">
+</picture>
 
-Отдельный плагин цифрового двойника больницы для AIVERSE. Проект находится на стадии планирования. Установочного архива пока нет.
+**English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
 
-[План H01–H09 и D01–D09](docs/hospital-sdk-plan.md) · [Medical SDK](https://github.com/chromealex/AIVERSE-SDK-Medical) · [Каталог](https://github.com/chromealex/AIVERSE-PACKAGES) · [Правила разработки](AGENTS.md)
+**In development** · [Catalog](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [Implementation plan · RU](docs/hospital-sdk-plan.md)
 
-Первая цель H01 — автономная демонстрация с палатой 204, коридором, двумя шлюзами и виртуальными устройствами. Проверяем принятие вызова, повторную доставку и восстановление позиции после потери связи. Используются вымышленные данные.
+A hospital digital twin for simulating ward calls, equipment tracking and shift handovers.
 
-Зависимость от Medical SDK указана в [dependencies.json](dependencies.json). Версия 1.5.2 выбрана для первой проверки совместимости. Планы и маршруты предоставляет Hospital Lab в Medical SDK. Общие системы, загрузчик и менеджер плагинов развиваются в [AIVERSE](https://github.com/chromealex/AIVERSE). Здесь будут храниться сценарии смены, симулятор устройств, задачи и интерфейс координатора.
+No installable release yet. The first demo uses fictional data and runs offline.
 
-Выпуски и архивы будут размещаться в этом репозитории. В AIVERSE-PACKAGES публикуется только карточка с зависимостями и ссылками.
+**[Dependency](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+
+## H01 · First scenario
+
+Room 204 and the corridor have two virtual gateways. A wristband sends a call and a staff member accepts it with a badge. A tag identifies a wheelchair.
+
+A duplicate event must leave a single request open. Entering the room must not close it. After 20 seconds without a reliable signal the location becomes unknown. Two fresh matching observations restore it.
+
+## Screenshots
+
+The first screenshots will show the ward map, call acceptance and signal recovery once the working demo is available.
+
+[Current hospital planning tools · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.md)
+
+[MIT](LICENSE)

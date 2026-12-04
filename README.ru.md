@@ -1,0 +1,28 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/on-dark.svg">
+  <img src="docs/brand/on-light.svg" width="540" alt="Hospital SDK for AIVERSE ENGINE">
+</picture>
+
+[English](README.md) · **Русский** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
+
+**В разработке** · [Каталог](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [План разработки · RU](docs/hospital-sdk-plan.md)
+
+Цифровой двойник больницы для моделирования вызовов, перемещения оборудования и передачи смены.
+
+Установочного архива пока нет. Первая демонстрация рассчитана на автономную работу с вымышленными данными.
+
+**[Зависимость](dependencies.json)** · [Medical SDK 1.5.2](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.2) · [AIVERSE](https://github.com/chromealex/AIVERSE)
+
+## H01 · Первый сценарий
+
+Два виртуальных шлюза обслуживают палату 204 и коридор. Браслет отправляет вызов, сотрудник принимает его с бейджа. На кресле установлена метка.
+
+При повторной доставке события остаётся один запрос. Вход в палату его не закрывает. Через 20 секунд без надёжного сигнала позиция становится неизвестной. Для восстановления нужны два свежих согласованных наблюдения.
+
+## Скриншоты
+
+Первые кадры покажут карту палаты, принятие вызова и восстановление связи, когда будет готова рабочая демонстрация.
+
+[Доступные инструменты планирования больницы · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.ru.md)
+
+[MIT](LICENSE)
