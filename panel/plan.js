@@ -165,6 +165,20 @@ export const metres = (v) =>
   (v / 100).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' м'
 export const area = (o) => ((o.w * o.d) / 10000).toLocaleString('ru-RU', { maximumFractionDigits: 4 }) + ' м²'
 export const empty = () => ({ schema: 1, seed: 204, items: [] })
+// Schema 1 plans without explicit empty levels retain the original implicit floor 1.
+export const maxLevel = 31
+export function floorLevels(plan) {
+  return [...new Set([1, ...(plan.levels || []).map(o => o.level), ...plan.items.map(o => o.level ?? 1)])].sort((a,b) => a-b)
+}
+export function addFloor(plan, level) {
+  if (!Number.isInteger(level) || level < 0 || level > maxLevel || floorLevels(plan).includes(level)) return null
+  return { ...plan, levels: [...(plan.levels || []), {level}].sort((a,b) => a.level-b.level) }
+}
+export function removeFloor(plan, level) {
+  if (level === 1 || !floorLevels(plan).includes(level) || plan.items.some(o => (o.level ?? 1) === level)) return null
+  return { ...plan, levels: (plan.levels || []).filter(o => o.level !== level) }
+}
+export const floorLabel = level => level === 0 ? 'Нижний' : level === 1 ? 'Основной' : 'Этаж ' + level
 export function item(kind, x, y, items, overrides = {}) {
   let i = kind === 'room' ? 204 : 1
   const prefix = kind === 'room' ? 'R' : kind.toUpperCase() + '-'

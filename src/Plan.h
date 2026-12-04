@@ -79,7 +79,7 @@ struct Box {
     int x, y, w, d, level;
     explicit Box(const J &o)
         : x(integer(o, "x", -50000, 50000)), y(integer(o, "y", -50000, 50000)), w(integer(o, "w", 0, 5000)),
-          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 1) : 1) {
+          d(integer(o, "d", 0, 5000)), level(o.has("level") ? integer(o, "level", 0, 31) : 1) {
         // Keep the model pivot from the saved plan. Match panel/plan.js placementBox.
         const auto kind = o.getStr("kind");
         if (w && d && (kind == "desk" || kind == "reception")) {
@@ -101,6 +101,12 @@ inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
     check(plan["items"].isArray() && plan["items"].size() <= 768, "Invalid floor");
+    if (plan.has("levels")) {
+        check(plan["levels"].isArray() && plan["levels"].size() <= 32, "Invalid levels");
+        std::set<int> levels;
+        for (auto &entry : plan["levels"].items())
+            check(levels.insert(integer(entry, "level", 0, 31)).second, "Repeated level");
+    }
     std::set<S> ids;
     for (auto &p : plan["items"].items()) {
         check(ids.insert(label(p, "id")).second, "Repeated entity ID");
@@ -246,18 +252,46 @@ struct Floor {
             }
             links.push(put(J::object(), "from", a["code"], "to", c["code"], "door", (*p)["code"]));
         }
-        // Each connector has one landing per level. Never infer a link from XY overlap.
-        std::map<S, std::vector<const J *>> landings;
-        for (auto r : rooms)
-            if (r->has("connector"))
-                landings[label(*r, "connector")].push_back(r);
-        for (auto &[kind, ends] : landings) {
-            if ((kind != "lift" && kind != "stairs") || ends.size() != 2 ||
-                Box(*ends[0]).level == Box(*ends[1]).level) {
+        // A named shaft has one landing per served level. Legacy unnamed pairs
+        // retain their original ordering and link representation for replay.
+        std::map<std::pair<S, S>, std::vector<const J *>> landings;
+        for (auto r : rooms) {
+            if (!r->has("connector")) {
+                if (r->has("connectorId"))
+                    error(*r, "Укажите тип связи между уровнями");
+                continue;
+            }
+            const auto kind = label(*r, "connector");
+            const auto id = r->has("connectorId") ? label(*r, "connectorId") : S{};
+            landings[{kind, id}].push_back(r);
+        }
+        for (auto &[key, ends] : landings) {
+            const auto &[kind, id] = key;
+            if ((kind != "lift" && kind != "stairs") || ends.size() < 2 ||
+                (id.empty() && ends.size() != 2)) {
                 error(*ends.front(), "Проверьте связь между уровнями");
                 continue;
             }
-            links.push(put(J::object(), "from", (*ends[0])["code"], "to", (*ends[1])["code"], "kind", str(kind)));
+            if (!id.empty())
+                std::sort(ends.begin(), ends.end(), [](const J *a, const J *b) {
+                    return Box(*a).level < Box(*b).level;
+                });
+            bool valid = true;
+            for (size_t i = 1; i < ends.size(); ++i) {
+                const int gap = Box(*ends[i]).level - Box(*ends[i - 1]).level;
+                if (gap == 0 || (!id.empty() && kind == "stairs" && gap != 1)) {
+                    error(*ends[i], "Проверьте связь между уровнями");
+                    valid = false;
+                }
+            }
+            if (!valid)
+                continue;
+            for (size_t i = 1; i < ends.size(); ++i) {
+                auto link = put(J::object(), "from", (*ends[i - 1])["code"], "to", (*ends[i])["code"], "kind", str(kind));
+                if (!id.empty())
+                    link.set("connectorId", str(id));
+                links.push(link);
+            }
         }
         for (size_t step = 0; step < rooms.size(); ++step)
             for (auto &e : links.items()) {

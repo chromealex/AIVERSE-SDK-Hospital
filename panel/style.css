@@ -172,6 +172,11 @@
   padding: 9px;
   font-size: 15px;
 }
+.hf-zoom .hf-floor-select {
+  pointer-events: auto;
+  max-width: 180px;
+  min-height: 36px;
+}
 .hf-zoom .au-button:first-child {
   padding-inline: 16px;
   gap: 18px;

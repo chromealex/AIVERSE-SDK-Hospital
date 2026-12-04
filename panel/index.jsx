@@ -42,6 +42,11 @@ import {
   preset,
   position,
   placementBox,
+  floorLevels,
+  floorLabel,
+  addFloor,
+  removeFloor,
+  maxLevel,
   loop,
   nearestWall,
   solid,
@@ -159,6 +164,22 @@ function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate,
                 <option value="other">Помещение</option>
               </Select>
             </label>
+          )}
+          {o.kind === 'room' && (
+            <>
+              <label>
+                Связь между этажами
+                <Select value={o.connector || ''} onChange={(e) => {
+                  const value = e.target.value
+                  patch({ connector: value || undefined, connectorId: value ? value + '-1' : undefined })
+                }}>
+                  <option value="">Нет</option>
+                  <option value="lift">Лифт</option>
+                  <option value="stairs">Лестница</option>
+                </Select>
+              </label>
+              {o.connector && <Field title="Код связи" val={o.connectorId || o.connector} change={connectorId => patch({ connectorId })} />}
+            </>
           )}
           <div className="hf-row">
             <B aria-label="Повернуть" title="Повернуть · R" onClick={rotate}>
@@ -444,8 +465,9 @@ function App({ api }) {
     openTasks = Object.values(state?.tasks || {}).filter((t) => t.stage !== 'closed'),
     task = openTasks.find((t) => t.id === chosenTask) || openTasks[0],
     whole = state?.plan || plan,
-    multi = whole.items.some((o) => o.level === 0),
-    active = floorOf(whole, multi ? level : 1),
+    levels = floorLevels(whole),
+    multi = levels.length > 1,
+    active = floorOf(whole, level),
     ratio = size[0] / size[1],
     base = fit(active, ratio)
   const cam = view ? { ...view, h: view.w / ratio } : base
@@ -494,7 +516,7 @@ function App({ api }) {
         const restored = d.state.plan.items
         if (!restored.some((o) => o.id === selected && (o.level ?? 1) === level)) {
           select('')
-          if (!restored.some((o) => (o.level ?? 1) === level)) changeLevel(1)
+          if (!floorLevels(d.state.plan).includes(level)) changeLevel(1)
         }
         flash('Смена восстановлена')
       }
@@ -615,12 +637,12 @@ function App({ api }) {
     errors([])
     rate(0)
   }
-  function edit(items, id) {
+  function edit(items, id, nextPlan = plan) {
     if (!view) pan(cam)
     past.current.push(plan)
     if (past.current.length > 100) past.current.shift()
     future.current = []
-    setPlan({ ...plan, items })
+    setPlan({ ...nextPlan, items })
     select(id || '')
     clear()
   }
@@ -628,10 +650,22 @@ function App({ api }) {
     if (!from.current.length) return
     to.current.push(plan)
     const restored = from.current.pop()
-    if (!restored.items.some((q) => q.level === 0) && level === 0) changeLevel(1)
+    if (!floorLevels(restored).includes(level)) changeLevel(1)
     setPlan(restored)
     select('')
     clear()
+  }
+  function createFloor(next) {
+    const draft = addFloor(plan, next)
+    if (!draft) return
+    edit(draft.items, '', draft)
+    changeLevel(next)
+  }
+  function deleteFloor() {
+    const draft = removeFloor(plan, level)
+    if (!draft) return
+    edit(draft.items, '', draft)
+    changeLevel(1)
   }
   function commit(o) {
     const why = position(o, plan.items)
@@ -664,6 +698,7 @@ function App({ api }) {
       use: obj.use,
     }
     delete o.connector
+    delete o.connectorId
     clear()
     clipboard.current = o
     preview(o)
@@ -777,7 +812,7 @@ function App({ api }) {
         next = nearestWall(o, active.items, x, y)
       preview(next)
     } else if (tool !== 'select') {
-      let q = clipboard.current || item(tool, x, y, plan.items, multi ? { level } : {})
+      let q = clipboard.current || item(tool, x, y, plan.items, multi || level !== 1 ? { level } : {})
       if (!clipboard.current && (tool === 'room' || tool === 'wall')) {
         if (!g?.p) return
         const a = g.p
@@ -980,7 +1015,10 @@ function App({ api }) {
           <B
             aria-pressed={!shift}
             onClick={() => {
-              if (shift) clear()
+              if (shift) {
+                clear()
+                if (!floorLevels(plan).includes(level)) changeLevel(1)
+              }
               mode(false)
               rate(0)
             }}
@@ -1047,7 +1085,7 @@ function App({ api }) {
             <B onClick={() => pan(null)} title="Уместить этаж">
               {multi ? 'Весь этаж' : 'Этаж 1'} <Focus size={15} />
             </B>
-            {multi && (
+            {multi && (levels.length === 2 && levels[0] === 0 && levels[1] === 1 ? (
               <>
                 <B aria-pressed={level === 1} onClick={() => changeLevel(1)}>
                   Основной
@@ -1056,7 +1094,11 @@ function App({ api }) {
                   Нижний
                 </B>
               </>
-            )}
+            ) : (
+              <Select aria-label="Этаж" className="hf-floor-select" value={level} onChange={e => changeLevel(Number(e.target.value))}>
+                {levels.map(n => <option key={n} value={n}>{floorLabel(n)}</option>)}
+              </Select>
+            ))}
             {active.items
               .filter((o) => o.kind === 'entrance')
               .map((o) => (
@@ -1111,7 +1153,7 @@ function App({ api }) {
             ) : (
               <>
                 <Inspector
-                  floorName={multi ? (level ? 'Основной уровень' : 'Нижний уровень') : 'Этаж 1'}
+                  floorName={multi ? floorLabel(level) : 'Этаж 1'}
                   {...{
                     obj,
                     ghost,
@@ -1127,6 +1169,15 @@ function App({ api }) {
                 />
                 {!ghost && (
                   <div className="hf-extra">
+                    <B disabled={pending || levels.includes(0)} onClick={() => createFloor(0)}>
+                      Добавить нижний этаж
+                    </B>
+                    <B disabled={pending || Math.max(...levels) >= maxLevel} onClick={() => createFloor(Math.max(...levels) + 1)}>
+                      Добавить этаж
+                    </B>
+                    {level !== 1 && <B disabled={pending || active.items.length > 0} onClick={deleteFloor}>
+                      Удалить пустой этаж
+                    </B>}
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>

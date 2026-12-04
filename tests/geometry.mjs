@@ -125,3 +125,19 @@ test('desk and reception include rear cabinets on all sides without shifting the
     assert.equal(position({...hub,x:box.x-hub.w},[room,counter]), '')
   }
 })
+
+test('H02 explicit empty floors are immutable, bounded and cannot delete occupied floors', async () => {
+  const { floorLevels, addFloor, removeFloor, maxLevel } = await import('../panel/plan.js')
+  const original = preset(false)
+  const lower = addFloor(original, 0)
+  const upper = addFloor(lower, 2)
+  assert.deepEqual(floorLevels(original), [1])
+  assert.deepEqual(floorLevels(upper), [0,1,2])
+  assert.deepEqual(floorLevels(JSON.parse(JSON.stringify(upper))), [0,1,2])
+  for (const n of [-1, 1, 2, 1.5, maxLevel+1]) assert.equal(addFloor(upper,n), null)
+  const occupied = {...upper,items:[...upper.items,item('room',0,0,upper.items,{level:2})]}
+  assert.equal(removeFloor(occupied,2),null)
+  assert.equal(removeFloor(upper,1),null)
+  assert.deepEqual(floorLevels(removeFloor(upper,2)),[0,1])
+  assert.equal(position(occupied.items.at(-1),occupied.items),'')
+})
