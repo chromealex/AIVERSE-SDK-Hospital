@@ -21,7 +21,9 @@
 
 ## 스크린샷
 
-데모가 준비되면 병실 지도, 호출 수락 및 신호 복구 화면을 게시합니다.
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Studio 평면도 및 근무 시나리오](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [기존 병원 계획 도구 · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.ko.md)
 

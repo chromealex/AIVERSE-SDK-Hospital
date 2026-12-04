@@ -21,7 +21,9 @@
 
 ## Скриншоты
 
-Первые кадры покажут карту палаты, принятие вызова и восстановление связи, когда будет готова рабочая демонстрация.
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[План этажа и смена в Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [Доступные инструменты планирования больницы · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.ru.md)
 

@@ -21,7 +21,9 @@
 
 ## スクリーンショット
 
-デモの完成後、病室の地図、呼び出しへの応答、通信復旧の画面を掲載します。
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Studio のフロア図とシフト](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [既存の病院計画ツール · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.ja.md)
 

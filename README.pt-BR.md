@@ -21,7 +21,9 @@ A entrega duplicada mantém apenas uma solicitação aberta. Entrar no quarto n�
 
 ## Capturas de tela
 
-Quando a demonstração estiver disponível, as primeiras capturas mostrarão o mapa, o aceite do chamado e o retorno do sinal.
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Planta e turno no Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [Ferramentas atuais de planejamento hospitalar · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.pt-BR.md)
 

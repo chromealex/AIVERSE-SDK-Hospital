@@ -21,7 +21,9 @@ Ein doppelt zugestelltes Ereignis erzeugt nur einen Auftrag. Das Betreten des Zi
 
 ## Bildschirmfotos
 
-Sobald die Demo läuft, zeigen wir den Stationsplan, die Rufannahme und die Wiederherstellung der Verbindung.
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Grundriss und Schicht in Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [Vorhandene Werkzeuge zur Krankenhausplanung · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.de.md)
 

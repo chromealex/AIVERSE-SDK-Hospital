@@ -21,7 +21,9 @@
 
 ## 截图
 
-演示可用后将陆续添加病房地图、接单和信号恢复的截图。
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Studio 楼层平面图和班次](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [现有医院规划工具 · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.zh-CN.md)
 

@@ -21,7 +21,9 @@ A duplicate event must leave a single request open. Entering the room must not c
 
 ## Screenshots
 
-The first screenshots will show the ward map, call acceptance and signal recovery once the working demo is available.
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Studio floor editor and shift review](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [Current hospital planning tools · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.md)
 

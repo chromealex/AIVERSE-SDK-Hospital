@@ -1,8 +1,25 @@
-# H01 · Foundation · in progress
+# H01 · Foundation · owner review
 
 The editable project uses schema 1 and integer centimetres. One floor, deterministic seed 204, one virtual second per tick. Studio Plugin Manager, MCP and the headless runner share hospital_foundation. The project stores synthetic drafts and immutable runs separately. Only the demo source can write. No patient records or external services. Medical SDK 1.5.3 supplies the public Hospital Lab route operation. Legacy Studio can load Medical alone and requires the companion plugin host change to discover another package.
 
-Acceptance follows the approved image, F1–F4 and C1–C3 in [the roadmap](hospital-sdk-plan.md). All checks deferred until the whole implementation is complete.
+Acceptance follows the approved image, F1–F4 and C1–C3 in [the roadmap](hospital-sdk-plan.md). See [capture and test evidence](screenshots/README.md).
+
+## Нативная сцена в Studio и плеере
+
+[Готовый проект](../examples/Foundation) содержит модели, карту и общий профиль PRISMA. Откройте Foundation.aiverse в Studio из [совместимой ревизии](../engine.lock.json), затем карту maps/floor.json. Для отдельного запуска задайте переменную PLAYER с именем исполняемого файла AiverseGame и выполните из корня SDK
+
+```sh
+AIVERSE_EAGER_LOADING=1 AIVERSE_CAM=32,32,16.6,48,-8 "$PLAYER" --project "$PWD/examples/Foundation" --map 0 --spectate --size 1280x800
+```
+
+Можно работать с примером без установки Blender. Для собственной планировки сохраните черновик в плагине. Для подготовки моделей нужны Python 3.11, bpy 4.3, Pillow и NumPy. Укажите корень исходников движка в ENGINE и новый каталог вывода в OUT. Запускать из корня Hospital SDK
+
+```sh
+export ENGINE
+python3 tools/model.py "$DEMO_PROJECT/.hospital-demo/foundation.sqlite" "$OUT"
+```
+
+Вместо базы можно передать examples/mini.json. Откройте полученный Foundation/Foundation.aiverse. Промежуточный GLB служит источником геометрии. Проект загружает локальные ассеты без подключения к сети. Текущий экспорт рассчитан на небольшое отделение с двумя или более помещениями и максимум восемью оконными объёмами. Для профиля освещения используются коды пресета WINDOW-, DESK- и панели изголовья. Изменения черновика требуют повторного экспорта. Демо плеера показывает геометрию и свет. Сценарий вызовов выполняется в плагине Studio.
 
 ## Запуск H01
 
@@ -12,7 +29,7 @@ Acceptance follows the approved image, F1–F4 and C1–C3 in [the roadmap](hosp
 export AIVERSE_STUDIO_PLUGIN_HOME="$OUT/profile"
 python3 "$ENGINE/tools/medical-sdk/package.py" install "$MEDICAL_ZIP"
 python3 build.py "$ENGINE" "$AIVERSE_STUDIO_PLUGIN_HOME"
-"$STUDIO" --project "$DEMO_PROJECT"
+"$STUDIO" --project "$DEMO_PROJECT/Foundation.aiverse"
 ```
 
 В Window → Plugin Manager откройте Hospital SDK. Расширьте окно. Нажмите «Пресеты» и выберите «Палата 204». В режиме строительства перетаскивайте стены, меняйте размеры полей и назначение комнаты, ставьте дверь на общую стену. Для выбора нажмите стрелку или Escape, для поворота R. Колесо масштабирует план вокруг курсора, средняя кнопка перемещает его. Сохранение принимает незавершённые планы. При переходе в смену устраняйте замечания в инспекторе.

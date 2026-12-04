@@ -21,7 +21,9 @@ La réception en double laisse une seule demande ouverte. L’entrée dans la ch
 
 ## Captures d’écran
 
-Les premières captures montreront le plan, la prise en charge d’un appel et le retour du signal dès que la démonstration sera disponible.
+[![Hospital SDK · Studio](docs/screenshots/h01/nativeview.png)](docs/screenshots/README.md)
+
+[Plan et service dans Studio](docs/screenshots/README.md) · [AiverseGame](docs/screenshots/h01/player.png) · [SMAA](docs/screenshots/h01/warddetail.png)
 
 [Outils actuels de planification hospitalière · Hospital Lab ↗](https://github.com/chromealex/AIVERSE-SDK-Medical/blob/main/README.fr.md)
 
