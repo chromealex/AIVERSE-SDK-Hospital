@@ -72,13 +72,74 @@ J canonical(const J &value) {
             v = canonical(v);
     return out;
 }
+constexpr int rasterChunk = 98304, rasterChunks = 32;
+inline S rasterKey(const S &id, int index) { return "underlay:" + id + ":" + std::to_string(index); }
+J rasterMeta(Db &db, const S &id) {
+    auto bytes = db.query("SELECT data FROM documents WHERE id=?", {rasterKey(id, -1)});
+    check(!bytes.empty(), "Unknown underlay");
+    return J::parse(bytes);
+}
+void checkUnderlays(Db &db, const J &plan) {
+    if (!plan.has("underlays")) return;
+    for (auto &ref : plan["underlays"].items()) {
+        auto id = underlayId(ref);
+        auto meta = rasterMeta(db, id);
+        check(meta.getInt("pixelWidth") == ref.getInt("pixelWidth") && meta.getInt("pixelHeight") == ref.getInt("pixelHeight"),
+              "Underlay dimensions changed");
+        const auto count = integer(meta, "count", 1, rasterChunks);
+        for (int i = 0; i < count; ++i)
+            check(!db.query("SELECT data FROM documents WHERE id=?", {rasterKey(id, i)}).empty(), "Incomplete underlay");
+    }
+}
+J rasterOperation(Db &db, const S &op, const J &args) {
+    const auto id = underlayId(args);
+    const auto index = integer(args, "index", 0, rasterChunks - 1);
+    if (op == "underlay_get") {
+        auto meta = rasterMeta(db, id);
+        check(index < meta.getInt("count"), "Invalid chunk index");
+        auto data = db.query("SELECT data FROM documents WHERE id=?", {rasterKey(id, index)});
+        check(!data.empty(), "Incomplete underlay");
+        meta.set("data", str(data));
+        return meta;
+    }
+    auto mime = label(args, "mime");
+    const auto count = integer(args, "count", 1, rasterChunks);
+    const auto w = integer(args, "pixelWidth", 1, 4096), h = integer(args, "pixelHeight", 1, 4096);
+    auto data = args.getStr("data");
+    check(mime == "image/png" || mime == "image/jpeg", "Invalid raster MIME");
+    check(index < count && !data.empty() && data.size() <= rasterChunk && data.size() % 4 == 0 &&
+          (index == count - 1 || data.size() == rasterChunk), "Invalid raster chunk");
+    const auto pad = data.find('=');
+    check(data.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") == S::npos &&
+          (pad == S::npos || (index == count - 1 && data.size() - pad <= 2 &&
+          data.find_first_not_of('=', pad) == S::npos)), "Invalid raster encoding");
+    if (index == 0)
+        check(data.starts_with(mime == "image/png" ? "iVBORw0KGgo" : "/9j/"), "Invalid raster signature");
+    auto meta = put(J::object(), "mime", str(mime), "count", n(count), "pixelWidth", n(w), "pixelHeight", n(h));
+    auto previous = db.query("SELECT data FROM documents WHERE id=?", {rasterKey(id, -1)});
+    if (previous.empty()) {
+        check(index == 0, "Upload first chunk");
+        db.query("INSERT INTO documents VALUES(?,?)", {rasterKey(id, -1), canonical(meta).dump(-1)});
+    } else
+        check(previous == canonical(meta).dump(-1), "Underlay ID conflict");
+    auto existing = db.query("SELECT data FROM documents WHERE id=?", {rasterKey(id, index)});
+    if (existing.empty()) {
+        const auto used = std::stoll(db.query("SELECT coalesce(sum(length(data)),0) FROM documents WHERE id LIKE 'underlay:%'"));
+        check(used + int64_t(data.size()) <= 64 * 1024 * 1024, "Underlay storage limit");
+        if (index > 0)
+            check(!db.query("SELECT data FROM documents WHERE id=?", {rasterKey(id, index - 1)}).empty(), "Upload chunks in order");
+        db.query("INSERT INTO documents VALUES(?,?)", {rasterKey(id, index), data});
+    } else
+        check(existing == data, "Underlay chunk conflict");
+    return put(J::object(), "stored", flag(true));
+}
 J execute(const S &project, const J &args) {
     check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
     check(role == "tester" || role == "coordinator" || role == "observer", "Access denied");
     check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
-    const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay";
+    const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get";
     check(reading || role != "observer", "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
@@ -86,6 +147,11 @@ J execute(const S &project, const J &args) {
     }
     Db db(project);
     db.open(reading);
+    if (op == "underlay_put" || op == "underlay_get") {
+        auto result = rasterOperation(db, op, args);
+        db.query("COMMIT");
+        return result;
+    }
     auto result = J::object();
     S run = db.query("SELECT max(id) FROM runs");
     if (op == "read" && args.has("since")) {
@@ -102,6 +168,7 @@ J execute(const S &project, const J &args) {
     if (op == "save" || op == "start" || op == "template") {
         const auto &plan = args["plan"];
         shape(plan);
+        checkUnderlays(db, plan);
         check(integer(args, "revision", 0, 10000000) == revision, "Draft changed. Reopen the saved project.");
         if (op == "template") {
             db.query("INSERT OR REPLACE INTO documents VALUES('template',?)", {plan.dump(-1)});
@@ -230,7 +297,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay or template.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put or underlay_get.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

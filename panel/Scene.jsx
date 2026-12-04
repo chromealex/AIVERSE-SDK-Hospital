@@ -1,5 +1,6 @@
 import React from 'react'
 import { boundary, line, solid, metres, names, placementBox, doorwayLight, roomLayers } from './plan'
+import { heightCm } from './underlay.js'
 import art from './art'
 import shadows from './shadows'
 
@@ -272,12 +273,12 @@ function Opening({ o, h, seated = false }) {
 }
 function side(r, edge) {
   const { x, y, w, d } = r
-  return [
+  return { ...[
     { x, y, w, d: 0 },
     { x: x + w, y, w: 0, d },
     { x, y: y + d, w, d: 0 },
     { x, y, w: 0, d },
-  ][edge]
+  ][edge], level:r.level, building:r.building }
 }
 function perimeter(r, edge, items) {
   const s = side(r, edge),
@@ -685,6 +686,9 @@ export function Scene({
   state,
   walk,
   task,
+  underlay,
+  raster,
+  calibrationPoints = [],
   mini = false,
 }) {
   const items = plan.items,
@@ -731,6 +735,13 @@ export function Scene({
           )}
         </g>
       ))}
+      {!mini && underlay && raster && (
+        <g transform={matrix} pointerEvents="none">
+          <image data-underlay={underlay.assetId} href={raster} x={underlay.x} y={underlay.y}
+            width={underlay.widthCm} height={heightCm(underlay)} opacity={underlay.opacity/100} preserveAspectRatio="none" />
+          {calibrationPoints.map(([x,y],i)=><circle key={i} cx={x} cy={y} r={Math.max(6,unit*6)} fill="#29d3c5" stroke="#fff" strokeWidth={Math.max(1,unit*2)}/>)}
+        </g>
+      )}
       {!mini && rooms.map((r) => (
         <FloorLight key={r.id} room={r} items={items} objects={objects} doors={spills.get(r)} />
       ))}
