@@ -67,6 +67,7 @@ import {
   boundary,
 } from './plan'
 import { valley, ocean } from './hospitals'
+import { Revisions } from './Revisions.jsx'
 import { bedStatuses,bedRoom,searchObjects,occupiedConflict } from './occupancy.js'
 import { findUnderlay,setUnderlay,heightCm,calibrate,importRaster,storeRaster,readRaster } from './underlay.js'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
@@ -519,7 +520,8 @@ function App({ api }) {
     [calibration, setCalibration] = useState(null),
     [calibrationDistance, setCalibrationDistance] = useState('10'),
     [searchOpen,setSearchOpen]=useState(false),
-    [occupancy,setOccupancy]=useState(null)
+    [occupancy,setOccupancy]=useState(null),
+    [historyOpen,setHistoryOpen]=useState(false)
   const svg = useRef(),
     drag = useRef(),
     past = useRef([]),
@@ -529,6 +531,7 @@ function App({ api }) {
     busy = useRef(false),
     live = useRef({}),
     draftRevision = useRef(0),
+    draftBase = useRef(null),
     timer = useRef(),
     last = useRef(),
     board = useRef(),
@@ -646,8 +649,7 @@ function App({ api }) {
       const d = await request({ action: 'read', role: reader })
       update(d)
       if (initial && d.draft) {
-        draftRevision.current = d.draft.revision
-        choose(d.draft.plan)
+        choose(d.draft.plan,d.draft)
       }
       if (!initial && !d.state) flash('Сначала запустите смену в окне испытателя')
       if (!initial && d.state) {
@@ -778,8 +780,12 @@ function App({ api }) {
     setBuilding(next)
     changeLevel(1)
   }
-  function choose(p) {
-    if (p === doc.draft?.plan) draftRevision.current = doc.draft.revision
+  function choose(p, saved) {
+    const source=saved||(p===doc.draft?.plan?doc.draft:null)
+    if(source) {
+      draftRevision.current=source.revision
+      draftBase.current=source.plan
+    }
     setBuilding(mainBuilding)
     setLevel(1)
     setPlan(p)
@@ -793,6 +799,15 @@ function App({ api }) {
     future.current = []
     errors([])
     rate(0)
+  }
+  function adoptRevision(remote,merged) {
+    if (doc.draft && occupiedConflict(doc.draft.plan,merged,occupancy?.beds)) {
+      flash('Изменение затрагивает занятую койку')
+      return
+    }
+    update({...live.current,draft:{revision:remote.revision,plan:remote.plan}})
+    choose(merged,remote)
+    setHistoryOpen(false)
   }
   function edit(items, id, nextPlan = plan) {
     const next={...nextPlan,items}
@@ -1059,11 +1074,12 @@ function App({ api }) {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
       if (e.key === 'Escape') {
         setSearchOpen(false)
+        setHistoryOpen(false)
         show(false)
         activate('select')
         return
       }
-      if (shift) return
+      if (shift || historyOpen || searchOpen || chooser) return
       if (e.key.toLowerCase() === 'r') rotate()
       if (e.key === 'Delete' || e.key === 'Backspace') remove()
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -1090,7 +1106,10 @@ function App({ api }) {
       }
       const next = await request({ action, role, plan, revision: draftRevision.current })
       update(next)
-      if (action !== 'template') draftRevision.current = next.draft.revision
+      if (action !== 'template') {
+        draftRevision.current=next.draft.revision
+        draftBase.current=next.draft.plan
+      }
       if (action === 'start') {
         lost(false)
         pan(cam)
@@ -1103,6 +1122,7 @@ function App({ api }) {
         pick('select')
       } else flash(action === 'save' ? 'Черновик сохранён' : 'Шаблон сохранён')
     } catch (e) {
+      if (!shift && e.message.includes('Draft changed')) setHistoryOpen(true)
       flash(e.message)
     } finally {
       busy.current = false
@@ -1337,6 +1357,8 @@ function App({ api }) {
             )}
           </div>
           {(error || msg) && <PlanNote error={error} message={msg} />}
+          {historyOpen && !shift && <Revisions api={api} role={role} local={plan} base={draftBase.current}
+            baseRevision={draftRevision.current} close={()=>setHistoryOpen(false)} adopt={adoptRevision}/>}
           {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
           {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
         </div>
@@ -1424,6 +1446,7 @@ function App({ api }) {
                     {level !== 1 && <B disabled={pending || active.items.length > 0} onClick={deleteFloor}>
                       Удалить пустой этаж
                     </B>}
+                    <B disabled={pending} onClick={()=>{activate('select');setHistoryOpen(true)}}>Ревизии и публикация</B>
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>
