@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "hospital-foundation",
   "owner": "Hospital SDK",
-  "status": "verification",
+  "status": "owner-review",
   "project": 1,
   "seed": 204,
   "entry": "hospital_foundation",
