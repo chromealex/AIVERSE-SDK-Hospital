@@ -156,7 +156,7 @@ function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate,
         <section className="hf-issues">
           <h3>Проверка этажа · {issues.length}</h3>
           {issues.map((e, i) => (
-            <B key={i} onClick={() => focus(e.id)}>
+            <B key={i} onClick={() => focus(e)}>
               {e.message}
             </B>
           ))}
@@ -180,7 +180,7 @@ const searchTerms = {
   mri: 'магнитно-резонансный томограф',
   treadmill: 'беговая дорожка',
 }
-function Library({ tool, activate, openPresets }) {
+function Library({ tool, activate, openPresets, repair }) {
   const [category, setCategory] = useState('Все')
   const [query, setQuery] = useState('')
   const [expanded, expand] = useState(true)
@@ -202,6 +202,16 @@ function Library({ tool, activate, openPresets }) {
     check()
     return () => observer.disconnect()
   }, [category, term, expanded])
+  useLayoutEffect(() => {
+    if (!repair) return
+    setCategory('Все')
+    setQuery('')
+    expand(true)
+  }, [repair])
+  useLayoutEffect(() => {
+    if (!repair || repair.tool !== tool || !expanded) return
+    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [repair, tool, category, term, expanded])
   function switchTo(k) {
     setCategory(k)
     setQuery('')
@@ -379,6 +389,7 @@ function App({ api }) {
     [ghost, preview] = useState(null),
     [snap, toggle] = useState(true),
     [issues, errors] = useState([]),
+    [repair, setRepair] = useState(null),
     [msg, notice] = useState(''),
     [inspect, display] = useState(true),
     [speed, rate] = useState(0),
@@ -658,13 +669,14 @@ function App({ api }) {
       pan({ x: x - w / 2, y: y - (w / ratio) * 0.6, w })
     }
   }
-  function focus(id) {
-    clear()
+  function focus({ id, tool }) {
+    const placement = tool && Object.hasOwn(names, tool)
+    activate(placement ? tool : 'select')
+    if (placement) setRepair({ tool })
     const o = plan.items.find((q) => q.id === id)
     if (!o) return
     setLevel(o.level ?? 1)
-    select(id)
-    pick('select')
+    if (!placement) select(id)
     const [x, y] = xy(o.x + o.w / 2, o.y + o.d / 2)
     pan({ ...cam, x: x - cam.w / 2, y: y - cam.h / 2 })
   }
@@ -1117,7 +1129,7 @@ function App({ api }) {
           />
         </fieldset>
       ) : (
-        <Library tool={tool} activate={activate} openPresets={() => show(true)} />
+        <Library repair={repair} tool={tool} activate={activate} openPresets={() => show(true)} />
       )}
     </section>
   )

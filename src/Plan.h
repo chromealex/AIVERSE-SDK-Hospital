@@ -115,8 +115,11 @@ struct Floor {
     S ward, hall, seat;
     explicit Floor(const J &plan, const S &project) {
         shape(plan);
-        auto error = [&](const J &p, S msg) {
-            issues.push(put(J::object(), "id", p["id"], "message", str(msg)));
+        auto error = [&](const J &p, S msg, const S &tool = {}) {
+            auto issue = put(J::object(), "id", p["id"], "message", str(msg));
+            if (!tool.empty())
+                issue.set("tool", str(tool));
+            issues.push(issue);
         };
         std::vector<const J *> rooms, solids, openings;
         std::set<S> codes;
@@ -143,7 +146,7 @@ struct Floor {
                 solids.push_back(&p);
         }
         if (hall.empty() || ward.empty())
-            error(plan, "Нужны палата и коридор");
+            error(plan, "Нужны палата и коридор", "room");
         std::set<S> covered, beds;
         for (auto p : solids) {
             auto k = p->getStr("kind");
@@ -173,10 +176,15 @@ struct Floor {
             if (k == "wheelchair" || (seat.empty() && (k == "chair" || k == "visitor" || k == "berry")))
                 seat = p->getStr("id");
         }
-        if (!beds.count(ward))
-            error(plan, "Добавьте кровать в основную палату");
+        if (!beds.count(ward)) {
+            const auto primary = std::find_if(rooms.begin(), rooms.end(), [&](const J *r) {
+                return r->getStr("use") == "ward" && r->getStr("code") == ward;
+            });
+            error(primary == rooms.end() ? plan : **primary, "Добавьте кровать в основную палату",
+                  primary == rooms.end() ? "room" : "bed");
+        }
         if (seat.empty())
-            error(plan, "Добавьте кресло для метки");
+            error(plan, "Добавьте кресло для метки", rooms.empty() ? "room" : "chair");
         for (auto r : rooms)
             if (!covered.count(r->getStr("code")))
                 error(*r, "В зоне нужен шлюз");

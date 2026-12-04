@@ -401,6 +401,31 @@ async function exercise() {
     await frame('tester')
     return
   }
+  const missingBed = 'Добавьте кровать в основную палату'
+  if (phase === 'repair') {
+    await wait(() => find(missingBed), 'Missing saved draft issue')
+    const has = (id) => board().querySelector('[data-id="' + id + '"]')
+    if (has('BED-1') || has('R205') || !has('DOOR-1') || !has('HUB-2')) throw Error('Wrong draft')
+    await click('Смена')
+    if (find('Вызов') || find('Смена').getAttribute('aria-pressed') !== 'false' ||
+        !document.querySelector('.hf-note')?.innerText.includes(missingBed))
+      throw Error('Incomplete plan must stay in build mode')
+    await frame('draft-blocked')
+    await click('Устройства')
+    await click('Свернуть каталог')
+    await click(missingBed)
+    if (find('Кровать')?.getAttribute('aria-pressed') !== 'true') throw Error('Bed tool not ready')
+    await pointer('move', 200, 150)
+    await frame('draft-placement')
+    await pointer('down', 200, 150)
+    await pointer('up', 200, 150, board())
+    await wait(() => has('BED-1') && !document.querySelector('.hf-issues'), 'Repair floor')
+    await click('Смена')
+    await wait(() => find('Вызов'), 'Start after repair')
+    if (!has('BED-1') || !has('HUB-2') || !has('DOOR-1')) throw Error('Lost layout after repair')
+    await frame('draft-started')
+    return
+  }
   await click('Пресеты')
   await frame('F2')
   const choose = async (title) => {
@@ -410,6 +435,22 @@ async function exercise() {
     if (!button) throw Error(title)
     button.click()
     await delay(380)
+  }
+  if (phase === 'incomplete') {
+    await choose('С нуля')
+    await wait(() => find('Нужны палата и коридор'), 'Missing room issue')
+    await click('Нужны палата и коридор')
+    if (find('Комната')?.getAttribute('aria-pressed') !== 'true') throw Error('Room tool not ready')
+    await click('Пресеты')
+    await choose('Палата 204')
+    await pointer('down', 200, 150, board().querySelector('[data-id="BED-1"]'))
+    await pointer('up', 200, 150, board())
+    await click('Удалить')
+    await wait(() => find(missingBed), 'Missing bed issue')
+    await click('Сохранить')
+    await wait(() => document.querySelector('.hf-note')?.innerText.includes('Черновик сохранён'), 'Save incomplete')
+    await frame('draft-saved')
+    return
   }
   if (phase === 'reconnect') {
     // tests/reconnect.py briefly holds a real exclusive lock after the first frame.

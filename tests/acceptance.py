@@ -49,6 +49,11 @@ def tick(seconds):return call('step',seconds=seconds)['state']['tick']
 def press(i,key):return event('Band','device.button',i,0,dict(pressId=key))
 
 assert call('read')=={}
+missing=copy.deepcopy(fixture)
+missing['items']=[o for o in missing['items'] if o['kind'] not in ('bed','chair','wheelchair')]
+tools={e.get('tool'):e.get('id') for e in call('validate',plan=missing)['issues']}
+assert tools=={'bed':'R204','chair':None},tools
+assert all(e['tool']=='room' for e in call('validate',plan=dict(missing,items=[]))['issues'])
 assert not call('validate',plan=fixture)['issues']
 assert not call('validate',plan=mini)['issues']
 bad=copy.deepcopy(fixture)
@@ -56,6 +61,8 @@ bad['items']=[o for o in bad['items'] if o['kind']!='door']
 assert any('прохода' in m['message'] for m in call('validate',plan=bad)['issues'])
 assert call('save',plan=bad,revision=0)['draft']['plan']==bad
 expect('прохода',call,'start',plan=bad,revision=1)
+reopened=Ward(profile,project)({'action':'read','role':'tester'})
+assert reopened['draft']=={'plan':bad,'revision':1} and 'state' not in reopened
 expect('Draft changed',call,'save',plan=mini,revision=0)
 assert call('template',plan=mini,revision=1)['template']==mini
 for key,value,reason in [('x',-200,'стену'),('code','R204','уникальный'),('x',80,'занято')]:
