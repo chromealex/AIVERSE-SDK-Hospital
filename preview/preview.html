@@ -67,8 +67,8 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       this.focusButton=node.querySelector('[data-action=focus]');
       this.camera={...presets[this.kind]};this.version=0;this.applied=-1;this.frame=null;this.selection=null;
       this.session='';this.closed=true;this.running=false;this.dirty=false;this.drag=null;
-      this.serial=0;this.timer=0;this.pickBusy=false;
-      this.inputs=[];this.keys=new Set();this.buttons=0;this.inputBusy=false;
+      this.serial=0;this.timer=0;this.refreshRequested=false;
+      this.inputs=[];this.keys=new Set();this.buttons=0;
       node.querySelector('[data-action=reset]').onclick=()=>this.change({...presets[this.kind]});
       node.querySelector('[data-action=refresh]').onclick=()=>this.kick();
       this.focusButton.onclick=()=>this.focus();
@@ -109,7 +109,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       }catch(e){if(epoch===this.serial)this.text(fail(e));}
     }
     async close(){
-      this.closed=true;++this.serial;clearTimeout(this.timer);this.timer=0;this.dirty=false;this.frame=null;this.selection=null;
+      this.closed=true;++this.serial;clearTimeout(this.timer);this.timer=0;this.dirty=false;this.refreshRequested=false;this.frame=null;this.selection=null;
       this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;
       this.focusButton.disabled=true;this.img.hidden=true;this.img.removeAttribute('src');
       const id=this.session;this.session='';if(id)await call('close',{session:id}).catch(()=>{});
@@ -126,35 +126,49 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       const scale=Math.min(1,side/Math.max(w,h),Math.sqrt(area/(w*h)));
       return {width:Math.max(2,Math.floor(w*scale)),height:Math.max(2,Math.floor(h*scale))};
     }
-    kick(){
+    kick(refresh=true){
       if(this.closed||!this.session)return;
-      this.dirty=true;if(this.running||this.pickBusy)return;
+      this.refreshRequested=this.refreshRequested||refresh;
+      this.dirty=true;if(this.running)return;
       if(!this.timer)this.timer=setTimeout(()=>{this.timer=0;void this.render();},30);
     }
     async render(){
-      if(this.closed||!this.session||this.running||this.pickBusy)return;
-      this.running=true;this.dirty=false;const id=this.session,epoch=this.serial;
+      if(this.closed||!this.session||this.running)return;
+      this.running=true;this.dirty=false;let refresh=this.refreshRequested;this.refreshRequested=false;
+      const id=this.session,epoch=this.serial;
       const alive=()=>!this.closed&&this.serial===epoch&&this.session===id;
       try{
         let version=this.version;
         if(this.applied!==version){
           await call('update',{session:id,camera:{...this.camera}});
           if(!alive())return;this.applied=version;
+          if(this.version!==version){this.dirty=true;return;}
+          refresh=true;
         }
         if(this.inputs.length){
           const beforeInput=this.version,samples=this.inputs.splice(0,64);
-          this.inputBusy=true;let result;
-          try{result=await call('input',{session:id,samples});}finally{this.inputBusy=false;}
+          const result=await call('input',{session:id,samples});
           if(!alive())return;
           if(this.version!==beforeInput){this.dirty=true;return;}
-          if(result.changed){this.camera=result.camera;this.version++;}
+          if(result.changed){this.camera=result.camera;this.version++;refresh=true;}
           version=this.version;this.applied=version;
+          if(result.pickDenied)this.text('Picking not granted');
+          if(result.pick){
+            const hit=result.pick;
+            if(!hit.available){this.text('Frame no longer resident; refreshing');this.frame=null;}
+            else{
+              this.selection=hit.hit?hit:null;this.focusButton.disabled=!hit.focus;
+              inspect(this.kind,hit);this.frame=null;
+            }
+            refresh=true;
+          }
           if(result.focus)this.focus();
           if(this.applied!==this.version){this.dirty=true;return;}
         }
+        // A press/release without camera movement does not retire the image.
+        if(!refresh&&this.frame&&this.frame.version===version)return;
         const extent=this.extent(),deadline=performance.now()+40000;
         let ticket='';
-        this.frame=null; // resident geometry may be reused at the next submission
         while(alive()&&performance.now()<deadline&&!ticket){
           const r=await call('submit',{session:id,...extent});
           if(r.accepted)ticket=r.ticket;else await pause(100);
@@ -180,58 +194,51 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       }catch(e){if(alive())this.text(fail(e));}
       finally{
         this.running=false;
-        if(!this.closed&&this.dirty)this.kick();
+        if(!this.closed&&this.dirty)this.kick(false);
       }
     }
     // Only physical input capture; navigation mappings and math live in
     // the engine's per-session InputFlow. No SDK-side camera resolver.
-    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false){
+    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false,pick){
       if(this.closed||!this.session)return;
       const keys=[...this.keys];
       if(shift&&!keys.includes('ShiftLeft')&&!keys.includes('ShiftRight'))keys.push('ShiftLeft');
       const bounded=(n,limit)=>clamp(Number.isFinite(n)?n:0,-limit,limit);
-      if(this.inputs.length>=64)this.inputs.shift();
+      if(this.inputs.length>=64){this.cancelInput();return;}
       this.inputs.push({cancel:false,buttons:this.buttons,keys,dx:bounded(dx,4096),dy:bounded(dy,4096),
-        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1)});
-      this.kick();
+        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1),pick});
+      this.kick(false);
     }
     cancelInput(){
       this.keys.clear();this.buttons=0;this.drag=null;
-      if(!this.closed&&this.session){this.inputs=[{cancel:true}];this.kick();}
+      if(!this.closed&&this.session){this.inputs=[{cancel:true}];this.kick(false);}
     }
     down(e){
       if(e.button<0||e.button>2||this.closed)return;
       e.preventDefault();this.area.focus({preventScroll:true});this.area.setPointerCapture(e.pointerId);
       this.buttons=e.buttons&7;
-      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,button:e.button};
+      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+      this.enqueue(0,0,0,0,e.shiftKey);
     }
     move(e){
       const d=this.drag;if(!d||d.id!==e.pointerId)return;
       const dx=e.clientX-d.x,dy=e.clientY-d.y;
-      d.x=e.clientX;d.y=e.clientY;d.travel+=Math.hypot(dx,dy);this.buttons=e.buttons&7;
-      if(d.travel>4)this.enqueue(dx,dy,0,0,e.shiftKey);
+      d.x=e.clientX;d.y=e.clientY;this.buttons=e.buttons&7;
+      this.enqueue(dx,dy,0,0,e.shiftKey);
     }
     up(e){
       const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;this.buttons=e.buttons&7;
-      if(d.button===0&&!e.shiftKey&&d.travel+Math.hypot(e.clientX-d.x,e.clientY-d.y)<=4)void this.pick(e.clientX,e.clientY);
-      else this.enqueue();
+      this.enqueue(e.clientX-d.x,e.clientY-d.y,0,0,e.shiftKey,this.framePoint(e.clientX,e.clientY));
+      if(this.frame&&this.frame.width<384&&this.frame.version===this.version)this.kick(true);
     }
-    async pick(x,y){
-      if(!grant?.picking){this.text('Picking not granted');return;}
-      const frame=this.frame,id=this.session,epoch=this.serial;
-      if(this.running||this.pickBusy||this.inputBusy||this.inputs.some(s=>!s.cancel)||!frame||frame.version!==this.version)return;
+    // Only the native Select action may consume this frame candidate.
+    framePoint(x,y){
+      const frame=this.frame;
+      if(!frame||frame.version!==this.version)return;
       const rect=this.area.getBoundingClientRect(),scale=Math.min(rect.width/frame.width,rect.height/frame.height);
       const w=frame.width*scale,h=frame.height*scale,u=(x-rect.left-(rect.width-w)/2)/w,v=(y-rect.top-(rect.height-h)/2)/h;
-      if(u<0||u>=1||v<0||v>=1)return;
-      this.pickBusy=true;
-      try{
-        const result=await call('pick',{session:id,ticket:frame.ticket,generation:frame.generation,u,v});
-        if(this.closed||epoch!==this.serial||this.version!==frame.version)return;
-        if(!result.available){this.text('Frame no longer resident; refreshing');this.frame=null;this.dirty=true;return;}
-        this.selection=result.hit?result:null;this.focusButton.disabled=!result.focus;
-        inspect(this.kind,result);this.frame=null;this.dirty=true;
-      }catch(e){if(epoch===this.serial)this.text(fail(e));}
-      finally{this.pickBusy=false;if(!this.closed&&this.dirty)this.kick();}
+      if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||u>=1||v<0||v>=1)return;
+      return {ticket:frame.ticket,generation:frame.generation,u,v};
     }
     focus(){
       const b=this.selection?.focus;if(!b)return;
