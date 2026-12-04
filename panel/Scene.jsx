@@ -23,6 +23,25 @@ const spans = {
   stand: 140,
   sanitary: 235,
   scanner: 425,
+  mri: 510,
+  xray: 455,
+  couch: 285,
+  labbench: 420,
+  dispensary: 430,
+  treadmill: 320,
+  galley: 400,
+  utility: 400,
+  sofa: 300,
+  visitor: 188,
+  berry: 188,
+  dining: 194,
+  coffee: 165,
+  stool: 164,
+  swivel: 190,
+  workdesk: 250,
+  meeting: 390,
+  cafe: 465,
+
   therapy: 290,
   reception: 660,
   entrance: 360,
@@ -64,6 +83,44 @@ export function Defs() {
         <rect width="250" height="250" fill="url(#hsmall)" />
         <path d="M250 0H0V250" fill="none" stroke="#52849c" strokeWidth="1.4" opacity=".52" />
       </pattern>
+      <pattern id="hwood" width="150" height="75" patternUnits="userSpaceOnUse">
+        <rect width="150" height="75" fill="#b3704a" />
+        {[0, 1, 2, 3].map((i) => (
+          <g key={i} transform={'translate(0 ' + i * 18.75 + ')'}>
+            <rect
+              width="150"
+              height="18.75"
+              opacity=".13"
+              fill={['#f4dbb4', '#84432a', '#b6866f', '#fff2cf'][i]}
+            />
+            <path
+              d={'M0 0h150 M' + (13 + i * 37) + ' 0v18.75'}
+              stroke="#784930"
+              opacity=".6"
+              strokeWidth=".9"
+            />
+            <path
+              d="M0 6q35 2 75 0t75 0 M0 12h150"
+              fill="none"
+              stroke="#e4b790"
+              opacity=".4"
+              strokeWidth=".8"
+            />
+          </g>
+        ))}
+      </pattern>
+      <pattern id="hcarpet" width="60" height="60" patternUnits="userSpaceOnUse">
+        <rect width="60" height="60" fill="#998e83" />
+        {Array.from({ length: 10 }, (_, i) => (
+          <path
+            key={i}
+            d={`M${i * 3} 0v30 M${30 + i * 3} 30v30 M0 ${30 + i * 3}h30 M30 ${i * 3}h30`}
+            stroke={i % 3 ? '#726760' : '#c5b9a4'}
+            opacity=".48"
+            strokeWidth="1.3"
+          />
+        ))}
+      </pattern>
       <pattern id="htile" width="75" height="75" patternUnits="userSpaceOnUse">
         <path d="M75 0H0V75" fill="none" stroke="#988f80" strokeWidth="1.3" opacity=".29" />
       </pattern>
@@ -104,7 +161,19 @@ function Wall({ o, h = 126, ghost = false }) {
     poly = (a, b) => (
       <polygon
         points={pts([...face(a), ...face(b).reverse()])}
-        fill={a ? '#989e8a' : ghost ? 'url(#hteal)' : d ? 'url(#hside)' : 'url(#hstone)'}
+        fill={
+          a
+            ? '#989e8a'
+            : ghost
+              ? 'url(#hteal)'
+              : o.accent === 'teal'
+                ? '#54696a'
+                : o.accent === 'ochre'
+                  ? '#ba9e6e'
+                  : d
+                    ? 'url(#hside)'
+                    : 'url(#hstone)'
+        }
       />
     )
   return (
@@ -307,7 +376,10 @@ function perimeter(r, edge, items) {
     { start: end, end },
   ].sort((u, v) => u.start - v.start)
   for (const q of segments) {
-    if (q.start > at) parts.push(<Wall key={'w' + at} o={{ ...s, [a]: at, [b]: q.start - at }} h={h} />)
+    if (q.start > at)
+      parts.push(
+        <Wall key={'w' + at} o={{ ...s, accent: s.d ? r.accent : null, [a]: at, [b]: q.start - at }} h={h} />,
+      )
     if (q.opening && !covered.some((c) => c.start <= q.start && c.end >= q.end))
       parts.push(
         <g key={q.opening.id} data-id={q.opening.id}>
@@ -324,6 +396,7 @@ function perimeter(r, edge, items) {
 }
 // Architectural plan only. The exported scene uses the engine's PRISMA passes.
 function FloorLight({ room, items, objects }) {
+  if (room.finish === 'carpet') return null
   const id = React.useId().replace(/:/g, '')
   const windows = items.filter((o) => o.kind === 'window' && boundary(room, o))
   const reflected = objects.filter((o) => o.kind !== 'hub' && insideRoom(room, o))
@@ -573,7 +646,9 @@ export function Scene({
             y={r.y}
             width={r.w}
             height={r.d}
-            fill="url(#htile)"
+            fill={
+              r.finish === 'wood' ? 'url(#hwood)' : r.finish === 'carpet' ? 'url(#hcarpet)' : 'url(#htile)'
+            }
             stroke="#948776"
             strokeWidth="3"
           />

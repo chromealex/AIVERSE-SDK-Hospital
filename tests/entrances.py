@@ -11,11 +11,13 @@ for level, directory in enumerate(sys.argv[1:]):
     entities=json.loads((project/'maps/floor.json').read_text())['entities']
     positions={types[e['type']]['name']:e['pos'] for e in entities}
     walls=[]
+    furniture={q['code']: q for q in plan['items'] if q['level']==level and q['kind'] in
+               ['mri', 'xray', 'couch', 'labbench', 'dispensary', 'treadmill', 'galley', 'utility', 'sofa', 'visitor', 'berry', 'dining', 'coffee', 'stool', 'swivel', 'workdesk', 'meeting', 'cafe']}
     for entity in entities:
         t=types[entity['type']]
         path=project/t['view']['model']
         assert path.is_file() and path.resolve().is_relative_to(project.resolve())
-        if '.Wall' not in t['name']:
+        if '.Wall' not in t['name'] and t['name'] not in furniture:
             continue
         x,z=entity['pos']
         with path.open('rb') as f:
@@ -23,6 +25,12 @@ for level, directory in enumerate(sys.argv[1:]):
             g=json.loads(f.read(n))
         for prim in g['meshes'][0]['primitives']:
             a=g['accessors'][prim['attributes']['POSITION']]
+            if t['name'] in furniture:
+                obj=furniture[t['name']]
+                for axis,key in [(0,'w'),(2,'d')]:
+                    span=max(abs(a['min'][axis]),abs(a['max'][axis]))
+                    assert span <= obj[key]/200+.015,(t['name'],key,span,obj[key])
+                continue
             walls.append((x+a['min'][0],z+a['min'][2],x+a['max'][0],z+a['max'][2]))
     assert walls
     items=[o for o in plan['items'] if o['level']==level]

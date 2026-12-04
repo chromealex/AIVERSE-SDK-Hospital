@@ -113,8 +113,8 @@ def pieces(path):
             indices=emit(np.concatenate(ids),'SCALAR')
             points=np.concatenate(pos)
             attributes=dict(POSITION=emit(points,'VEC3'),NORMAL=emit(np.concatenate(norm),'VEC3'))
-            if top['name'].endswith('.Floor') and material['name']=='d6ccbd':
-                apply_floor(doc,block,pbr,points,[x,z],attributes,emit)
+            if top['name'].endswith('.Floor') and material['name'] in ('d6ccbd','998e83','b3704a'):
+                apply_floor(doc,block,pbr,points,[x,z],attributes,emit,material['name'])
             primitives.append(dict(material=len(doc['materials']),indices=indices,attributes=attributes))
             doc['materials'].append(material)
         doc['buffers'] = [{'byteLength':len(block)}]

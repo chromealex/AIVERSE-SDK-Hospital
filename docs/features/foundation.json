@@ -29,7 +29,9 @@
     "H01 build catalogue with category dock, search, compact mode and pointer cancellation",
     "H01 daylight and floor reflections in the editable plan and native sample",
     "H01 editable twelve-bed teaching preset based on a published ward diagram",
-    "Whole hospital teaching layout · main and lower levels, public and emergency entrances"
+    "Whole hospital teaching layout · main and lower levels, public and emergency entrances",
+    "Valley · specialty equipment in the catalogue, editable plan and both native projects",
+    "Valley · waiting, lounge, office and dining furniture with photo-referenced finishes"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

@@ -1,4 +1,4 @@
-"""Metric, seamless ceramic finish for the Foundation floor assemblies."""
+"""Metric, seamless finishes for the Foundation floor assemblies."""
 from functools import lru_cache
 from io import BytesIO
 
@@ -27,11 +27,33 @@ def ceramic():
     return data.getvalue()
 
 
-def apply_floor(doc, block, pbr, points, origin, attributes, emit):
+@lru_cache(maxsize=2)
+def interior(color):
+    import numpy as np
+    from PIL import Image
+
+    n = 384
+    y, x = np.indices((n, n))
+    rng = np.random.default_rng(205)
+    if color == 'b3704a':
+        row = y // 48
+        seam = (y % 48 == 0) | ((x - row * 93) % n == 0)
+        grain = np.sin(y * 1.8 + 1.4 * np.sin(2 * np.pi * x / n + row))
+        tone = 239 + rng.integers(-10, 12, 8)[row] + 6 * grain - 35 * seam
+        value = tone + rng.normal(0, 3, x.shape)
+    else:
+        thread = np.where((x // 96 + y // 96) % 2, x, y)
+        value = 237 + 10 * np.sin(thread * np.pi / 3) + rng.normal(0, 10, x.shape)
+    data = BytesIO()
+    Image.fromarray(value.clip(0, 255).astype('uint8')).convert('RGB').save(data, 'PNG')
+    return data.getvalue()
+
+
+def apply_floor(doc, block, pbr, points, origin, attributes, emit, color='d6ccbd'):
     # Use plan coordinates so adjacent rooms share the same pattern phase.
     uv = (points[:, [0, 2]] + origin) / (TILE_METRES * REPEAT)
     attributes['TEXCOORD_0'] = emit(uv, 'VEC2')
-    png = ceramic()
+    png = ceramic() if color == 'd6ccbd' else interior(color)
     doc['images'] = [dict(bufferView=len(doc['bufferViews']), mimeType='image/png')]
     doc['bufferViews'].append(dict(buffer=0, byteOffset=len(block), byteLength=len(png)))
     block.extend(png)
@@ -40,3 +62,6 @@ def apply_floor(doc, block, pbr, points, origin, attributes, emit):
     doc['textures'] = [dict(source=0, sampler=0)]
     pbr.update(baseColorTexture=dict(index=0), baseColorFactor=[.54, .48, .43, 1],
                metallicFactor=0, roughnessFactor=.135)
+    if color != 'd6ccbd':
+        pbr['baseColorFactor'] = [(int(color[i:i+2], 16)/255)**2.2 for i in (0, 2, 4)] + [1]
+        pbr['roughnessFactor'] = .33 if color == 'b3704a' else .88

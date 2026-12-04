@@ -80,8 +80,8 @@ def block(x,y,z,w,d,h,color,r=0):
         bevel.segments=2
     return obj
 
-def wall(length,height):
-    block(0,0,height/2,length,14,height,'c8bcaf',.6)
+def wall(length,height,color='c8bcaf'):
+    block(0,0,height/2,length,14,height,color,.6)
     block(0,0,height+.25,length+.6,14.8,1.8,'e1d8d3',.5)
     for side in [-1,1]:
         block(0,side*7.4,8,length,1.8,16,'91977d',.5)
@@ -92,7 +92,8 @@ def edges(r):
 
 def floor(r):
     w,d=r['w'],r['d']
-    block(0,0,-6,w,d,12,'d6ccbd',.4)
+    color={'wood':'b3704a','carpet':'998e83'}.get(r.get('finish'),'d6ccbd')
+    block(0,0,-6,w,d,12,color,.4)
     if r['use']=='hall':
         for t in [96,d-60]:
             block(0,t-d/2,.15,w,23,.3,'909c89')
@@ -128,6 +129,7 @@ if len(items)>75:
         if first.get(obj['kind']) is not obj:furnish(obj)
 
 # Split the perimeter at every shared corner and opening. One span owns each wall.
+accents={r['code']:{'teal':'54696a','ochre':'ba9e6e'}.get(r.get('accent'),'c8bcaf') for r in rooms}
 spans={}
 for r in rooms:
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
@@ -153,7 +155,7 @@ for (vertical,constant),seg in spans.items():
         middle=(a+b)/2
         x,y=(constant,middle) if vertical else (middle,constant)
         owner=min(owners,key=lambda e:e[2])
-        place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2]),-90 if vertical else 0)
+        place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],accents[owner[3]] if vertical else 'c8bcaf'),-90 if vertical else 0)
 if len(items)<=75:
     for obj in items:furnish(obj)
 

@@ -392,6 +392,201 @@ def lift():
     for z in [83,95]:cyl(98,17,z,6,2,linen,.5,(90,0,0))
     b(0,19,2,172,20,4,iron)
 
+# Decorative equipment for the teaching model. All dimensions are in cm.
+def mri():
+    panel(0,-78,14,230,174,28,16,iron)
+    b(0,-78,46,197,164,67,'eceae6',12)
+    for y in range(-144,1,24):
+        tube([(76*cos(i*pi/40),y,111+76*sin(i*pi/40)) for i in range(80)],32,'eceae6',True)
+    for y,r,t,c in [(16,79,26,linen),(36,74,12,'698ca7'),(43,58,5,'9fe3e2')]:
+        tube([(r*cos(i*pi/40),y,111+r*sin(i*pi/40)) for i in range(80)],t,c,True)
+    for x in (-91,91):
+        b(x,31,99,19,11,34,iron,3)
+        b(x,37,104,15,2,16,'96d2df',1)
+    panel(0,110,9,77,122,16,10,iron)
+    b(0,102,41,54,96,59,ivory,7)
+    panel(0,70,72,72,210,12,10,linen)
+    panel(0,70,81,61,210,6,8,'8ba8c2')
+    for y in (15,21,27):
+        tube([(25*cos(i*pi/24),y,83+22*sin(i*pi/24)) for i in range(25)],2,linen)
+
+def xray():
+    panel(0,0,6,285,143,12,8,'879397')
+    b(-12,15,40,118,48,60,ivory,6)
+    panel(-12,15,76,218,76,12,7,linen)
+    panel(-12,15,84,209,70,5,6,'96bebe')
+    b(113,-48,104,34,34,196,'d2dce0',4)
+    b(113,-29,108,12,6,178,iron,1)
+    b(63,-43,175,133,22,24,ivory,4)
+    b(0,-15,174,20,67,20,steel,3)
+    b(0,15,151,42,39,32,linen,6)
+    b(0,36,153,29,3,18,'496b80',1)
+    b(0,15,129,29,28,14,iron,2)
+    for x in (-25,25): tube([(x,12,140),(x,35,140),(x,35,165),(x,12,165)],2,teal)
+
+def couch():
+    for x in (-72,72):
+        b(x,0,7,25,68,12,iron,3)
+        b(x,0,37,17,45,58,ivory,2)
+    b(0,0,64,191,70,10,steel,3)
+    b(27,0,75,140,74,14,'5b9f9a',6)
+    b(-71,0,84,55,74,14,'5b9f9a',6,rot=(0,18,0))
+    b(-78,0,96,31,55,9,linen,4,rot=(0,18,0))
+    cyl(94,0,56,12,62,linen,2,(90,0,0))
+
+def counter(tint):
+    for x in (-90,0,90):
+        b(x,0,45,89,80,86,tint,2)
+        for z in (24,53,75):
+            b(x,41,z,85,2,19,tint,1)
+            b(x,44,z+5,26,3,2,steel,1)
+    panel(0,0,92,278,94,7,5,'d9e2e1')
+
+def labbench():
+    counter('7b9baf')
+    b(-64,-6,125,111,64,58,linen,5)
+    b(-64,-6,155,109,62,6,'566879',2)
+    b(-64,27,127,94,3,16,iron,1)
+    for x in (-100,-83,-66,-49):b(x,29,129,9,2,4,'85dcd1',.5)
+    b(74,-22,122,8,10,54,steel,1)
+    b(74,-20,147,67,9,42,coal,3)
+    b(74,-15,147,61,2,36,'577f94',1)
+    for z in (138,146,154):
+        b(66,-13,z,38,1,2,'a8dadb')
+    b(74,18,98,55,19,4,coal,1)
+    b(20,19,100,20,17,9,ivory,2)
+
+def dispensary():
+    b(0,-21,95,230,6,190,ivory,1)
+    for x in (-112,0,112):b(x,0,95,5,45,190,ivory,1)
+    for i in range(5):
+        z=8+36*i
+        b(0,0,z,229,48,4,'a0ada9',1)
+        for j in range(10):
+            x=(j%5)*21-98+112*(j//5)
+            h=17+((i+j)%3)*5
+            b(x,0,z+2+h/2,18,34,h,linen,1)
+            b(x,17,z+8,17,1,6,[teal,'dc9b62','88a4c5','a6ba85'][(i+j//3)%4])
+    b(0,0,189,230,49,5,ivory,1)
+
+def treadmill():
+    b(0,0,11,92,204,20,iron,5)
+    b(0,2,21,70,180,6,coal,2)
+    for x in (-43,43):
+        tube([(x,-74,12),(x,-66,121),(x,12,104)],4,steel)
+        b(x,0,24,6,177,5,ivory,1)
+    b(0,-66,119,94,26,15,iron,4)
+    b(0,-68,138,52,12,36,coal,3,rot=(-16,0,0))
+    b(0,-61,139,46,3,29,'588ca1',1,rot=(-16,0,0))
+    for x in (-20,0,20):cyl(x,-58,128,6,3,teal if x else 'de735b')
+
+def galley():
+    counter('abb6ba')
+    for x in (-79,0):
+        b(x,0,97,70,64,3,iron,2)
+        b(x,0,99,60,54,3,'687d86',2)
+        cyl(x,0,101,6,1,steel)
+    tube([(-40,-36,96),(-40,-36,136),(-40,-7,136),(-40,-7,124)],2.5,steel)
+    for i in range(7):cyl(87,4,98+i*2,40,3,linen,1)
+    for y in (-28,27):b(87,y,98,76,3,4,steel,1)
+
+def utility():
+    b(0,0,96,177,77,188,'8f9ca3',4)
+    for x in (-43,43):
+        b(x,39,96,83,4,180,'c2cacc',2)
+        b(x+29,43,94,5,5,34,coal,1)
+        for i in range(8):b(x,42,21+i*5,55,2,2,iron)
+        b(x,42,155,50,4,25,iron,1)
+        for i in range(3):cyl(x-14+i*14,45,155,6,3,teal if i else 'ebb464',.5,(90,0,0))
+
+# Colour references and limitations are documented in docs/valley.md.
+walnut='6a442f'
+cream='eae9e4'
+plum='91637c'
+def guest_seat(color):
+    for x in (-30,30):
+        for y in (-27,26):
+            b(x,y,31,5,5,62,walnut,1)
+        b(x,0,63,7,62,5,walnut,1.8)
+        b(x,0,31,4,57,6,walnut,1)
+    b(0,1,42,56,56,14,color,5)
+    b(0,-27,66,56,12,58,color,5,rot=(-6,0,0))
+    b(0,28,36,56,4,6,walnut,.8)
+def visitor():
+    guest_seat(cream)
+def berry():
+    guest_seat(plum)
+def sofa():
+    for x in (-88,88):
+        for y in (-31,31):b(x,y,11,7,7,22,walnut,1)
+    b(0,0,24,196,80,21,'a89c86',5)
+    for x in (-90,90):
+        b(x,0,47,16,82,47,'bdb49c',5)
+        b(x,0,71,14,76,4,walnut,1.8)
+    for x in (-55,0,55):
+        b(x,7,42,54,64,16,'d9d7cd',5)
+        b(x,-30,69,54,18,58,'d9d7cd',7,rot=(-8,0,0))
+def dining():
+    cyl(0,0,4,60,7,iron,2)
+    cyl(0,0,40,11,70,steel)
+    cyl(0,0,73,106,6,walnut,2)
+    cyl(0,0,76,105,2,'d6b993',.7)
+def coffee():
+    for x in (-45,45):
+        for y in (-21,21):b(x,y,21,5,5,42,walnut,.9)
+    panel(0,0,12,93,46,4,4,walnut)
+    panel(0,0,44,111,60,6,8,'97694e')
+    b(-22,3,48,32,21,1.6,'517578',.3,rot=(0,0,8))
+    b(-17,0,50,27,21,2,ivory,.3,rot=(0,0,-7))
+def stool():
+    for x in (-22,22):
+        for y in (-20,20):cyl(x,y,22,3,44,iron)
+        tube([(x,-20,35),(x,-22,59),(x,-27,86)],1.8,steel)
+    b(0,0,45,50,48,7,walnut,3)
+    b(0,-25,74,50,5,31,'987255',2,rot=(-7,0,0))
+def swivel():
+    for i in range(5):
+        a=i*2*pi/5
+        x,y=29*cos(a),29*sin(a)
+        tube([(0,0,15),(x,y,8)],2.4,coal)
+        cyl(x,y,5,9,5,iron,1,(0,90,0))
+    cyl(0,0,27,9,33,steel,1)
+    b(0,0,45,54,51,11,coal,4)
+    b(0,-25,74,52,10,57,'394149',4,rot=(-7,0,0))
+    for x in (-28,28):
+        b(x,0,57,5,6,26,iron,1)
+        b(x,0,70,7,33,5,coal,2)
+def workdesk():
+    for x in (-68,68):b(x,0,36,5,70,72,walnut,1)
+    b(0,-31,45,136,5,50,'ae8e72',1)
+    panel(0,0,75,152,76,6,5,'ab8461')
+    b(-46,2,36,38,62,69,'87674e',1)
+    for h in (22,43,64):b(-46,34,h,18,3,2,steel,.5)
+    b(14,-14,80,29,20,4,iron,1);cyl(14,-14,91,5,21,iron)
+    b(14,-14,110,61,6,38,coal,2)
+    b(14,-10,110,56,2,33,'638598',.6)
+    b(14,17,80,48,15,4,iron,1)
+    b(51,17,80,7,11,4,coal,1,'sphere')
+def meeting():
+    for x in (-96,96):
+        b(x,0,37,16,96,73,walnut,3)
+    panel(0,0,75,310,124,7,29,'9a7351')
+    for x in (-74,74):b(x,0,79,32,10,2,iron,.7)
+def cafe():
+    b(0,0,49,338,84,94,'333436',2)
+    for i in range(24):b(-161+i*14,42,54,13.5,4,83,['696e70','75797b','666b70'][i%3],.6)
+    panel(0,0,100,350,96,7,4,'34373a')
+    b(0,0,130,99,52,56,'96918b',4)
+    b(0,26,134,93,6,32,coal,2)
+    for x in (-32,-10,12,34):
+        cyl(x,30,133,10,5,steel,.7,(90,0,0))
+    for x in (90,125):
+        cyl(x,0,125,25,42,steel,2)
+        cyl(x,0,148,25,6,coal,2)
+        b(x,15,127,6,11,9,coal,1)
+    for x in (-122,-96,-70):
+        for z in range(108,131,5):cyl(x,8,z,13,10,linen,1)
+
 def scanner():
     panel(0,-89,14,212,104,28,18,'67757b')
     b(0,-89,61,189,92,88,ivory,13)
@@ -445,7 +640,7 @@ def hub():
     cyl(0,0,3,25,6,ivory,2);cyl(0,0,6,20,5,linen,2);cyl(0,0,9,7,2,green)
     for i in range(18):cyl(8*cos(i*.349),8*sin(i*.349),9,1.3,1,iron)
 if __name__=='__main__':
-    for fn,span in [(lift,380),(stairs,490),(scanner,425),(therapy,290),(entrance,360),(reception,660),(sanitary,235),(desk,660),(bed,320),(chair,235),(table,200),(wheelchair,240),(plant,270),(cabinet,390),(iv,360),(hub,48),(door,260),(window,330),(rail,210),(stand,140),(picture,200)]:
+    for fn,span in [(sofa,300),(visitor,188),(berry,188),(dining,194),(coffee,165),(stool,164),(swivel,190),(workdesk,250),(meeting,390),(cafe,465),(mri,510),(xray,455),(couch,285),(labbench,420),(dispensary,430),(treadmill,320),(galley,400),(utility,400),(lift,380),(stairs,490),(scanner,425),(therapy,290),(entrance,360),(reception,660),(sanitary,235),(desk,660),(bed,320),(chair,235),(table,200),(wheelchair,240),(plant,270),(cabinet,390),(iv,360),(hub,48),(door,260),(window,330),(rail,210),(stand,140),(picture,200)]:
         if os.environ.get('MODEL') and fn.__name__ not in os.environ['MODEL'].split(','):continue
         before=set(sc.objects);fn()
         models=list(set(sc.objects)-before)

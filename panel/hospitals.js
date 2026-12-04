@@ -117,8 +117,8 @@ export function valley() {
   }
   const office = (code) => {
     put(code, 'cabinet', 50, 42)
-    put(code, 'table', 155, 95)
-    put(code, 'chair', 235, 80)
+    put(code, 'workdesk', 148, 55)
+    put(code, 'swivel', 190, 155, 2)
   }
   hall('WEST', 0, 520, 1760, 260)
   hall('EAST', 2440, 520, 1760, 260)
@@ -153,8 +153,8 @@ export function valley() {
           put(code, 'bed', 36 + j * 236, south ? 255 : 35, south ? 2 : 0)
           put(code, 'table', j ? 212 : 152, south ? 407 : 40)
         }
-        if (!beds[i]) office(code)
-        if (beds[i] === 1) put(code, 'chair', 310, 232)
+        if (!beds[i]) put(code, 'couch', 50, 55)
+        if (beds[i] === 1) put(code, 'visitor', 310, 232)
         put(code, 'sanitary', 12, south ? 18 : 430, south ? 0 : 2)
         put(code, 'iv', 190, 199)
       }
@@ -174,12 +174,21 @@ export function valley() {
   office('ADMIN')
   unit('LAB', 'Лаборатория', 2020, 3050, 980, 1010, 'RIGHT', 'Лаборатория')
   unit('CLINIC', 'Амбулатория', 2020, 4060, 980, 900, 'RIGHT', 'Клиника')
-  for (const id of ['LAB', 'CLINIC', 'CT']) {
+  for (const id of ['CT', 'CLINIC']) {
     office(id)
-    put(id, 'table', 645, 200)
-    put(id, 'chair', 690, 311, 2)
     put(id, 'cabinet', 818, 100)
   }
+  put('CLINIC', 'couch', 420, 300)
+  put('CLINIC', 'visitor', 120, 340, 2)
+  for (const [x, y] of [
+    [60, 50],
+    [420, 50],
+    [310, 500],
+  ]) {
+    put('LAB', 'labbench', x, y)
+    put('LAB', 'swivel', x + 110, y + 126, 2)
+  }
+  put('LAB', 'dispensary', 655, 860, 2)
   put('CT', 'scanner', 405, 218)
   unit('OFFICE', 'Кабинет', 1120, 1300, 640, 420, 'LEFT')
   office('OFFICE')
@@ -194,14 +203,14 @@ export function valley() {
       put(c, 'bed', 37, j ? 196 : 37, j ? 2 : 0)
       put(c, 'iv', 185, 161)
       put(c, 'table', 260, j ? 345 : 42)
-      put(c, 'chair', 315, 186)
+      put(c, 'berry', 315, 186)
     }
   hall('IMAGING', 0, 2940, 1760, 220)
   join('IMAGING', 'LEFT')
   hall('MRI-WALK', -780, 2940, 780, 220)
   join('MRI-WALK', 'IMAGING')
   unit('MRI', 'МРТ', -780, 2280, 530, 660, 'MRI-WALK', 'МРТ')
-  put('MRI', 'scanner', 146, 120)
+  put('MRI', 'mri', 146, 120)
   unit('RAD', 'Лучевая диагностика', 0, 3160, 920, 590, 'IMAGING', 'Диагностика')
   unit('XR', 'Рентген', 920, 3160, 840, 590, 'IMAGING', 'Рентген')
   hall('REHAB', 0, 3750, 1760, 240)
@@ -209,13 +218,15 @@ export function valley() {
   unit('PT', 'Реабилитация', 0, 3990, 1010, 970, 'REHAB', 'Реабилитация')
   unit('OT', 'Эрготерапия', 1010, 3990, 750, 970, 'REHAB', 'Терапия')
   unit('RX', 'Аптека', -740, 3750, 740, 1210, 'REHAB', 'Аптека')
-  for (const id of ['RAD', 'XR', 'PT', 'OT', 'RX']) {
-    office(id)
-    put(id, 'cabinet', 470, 83)
-    put(id, 'chair', 380, 355)
-  }
-  for (let i = 0; i < 4; i++) put('RX', 'cabinet', 100 + i * 120, 790)
-  put('RAD', 'table', 645, 170)
+  for (const id of ['RAD', 'XR', 'PT', 'OT', 'RX']) office(id)
+  put('XR', 'xray', 390, 220)
+  put('RAD', 'couch', 523, 185)
+  put('PT', 'treadmill', 770, 165)
+  put('PT', 'couch', 380, 715)
+  put('OT', 'workdesk', 360, 300)
+  put('OT', 'visitor', 395, 404, 2)
+  for (const x of [55, 315]) for (const y of [495, 850]) put('RX', 'dispensary', x, y)
+  put('RX', 'labbench', 385, 186)
   put('PT', 'therapy', 120, 420)
   put('OT', 'therapy', 530, 490)
   put('PT', 'wheelchair', 525, 516)
@@ -223,8 +234,13 @@ export function valley() {
   unit('SOC', 'Социальная служба', 3260, 1540, 760, 400, 'RIGHT', 'Соцслужба')
   office('SOC')
   unit('DAY', 'Гостиная', 3260, 1940, 760, 780, 'RIGHT', 'Гостиная')
-  for (let i = 0; i < 3; i++) put('DAY', 'chair', 135 + 155 * i, 136)
-  put('DAY', 'stand', 352, 387)
+  put('DAY', 'sofa', 248, 90)
+  put('DAY', 'coffee', 291, 236)
+  put('DAY', 'berry', 210, 375, 2)
+  put('DAY', 'visitor', 412, 375, 2)
+  put('DAY', 'dining', 444, 548)
+  put('DAY', 'stool', 366, 575, 3)
+  put('DAY', 'stool', 568, 575, 1)
   put('DAY', 'plant', 631, 95)
   unit('STAIR', 'Лестница', 3260, 2720, 760, 330, 'RIGHT', 'Лестница', { connector: 'stairs' })
   unit('WC', 'Туалеты', 3260, 3050, 760, 460, 'RIGHT', 'WC')
@@ -234,9 +250,17 @@ export function valley() {
   put('CHECK', 'reception', 115, 386)
   unit('LOBBY', 'Вестибюль и ожидание', 3260, 4260, 900, 700, 'CHECK', 'Вестибюль')
   join('LOBBY', 'RIGHT')
-  for (let i = 0; i < 4; i++) put('LOBBY', 'chair', 110 + 150 * i, 145)
-  put('LOBBY', 'plant', 82, 560)
-  put('LOBBY', 'wheelchair', 710, 458)
+  // Keep both the axial route and the west corridor approach open.
+  for (const x of [62, 592]) {
+    for (let i = 0; i < 3; i++) put('LOBBY', i === 1 ? 'berry' : 'visitor', x + i * 88, 52)
+    put('LOBBY', 'coffee', x + 66, 165)
+    for (let i = 0; i < 2; i++) put('LOBBY', i ? 'visitor' : 'berry', x + 26 + i * 123, 268, 2)
+  }
+  put('LOBBY', 'sofa', 90, 566, 2)
+  put('LOBBY', 'coffee', 133, 451)
+  put('LOBBY', 'plant', 33, 583)
+  put('LOBBY', 'plant', 795, 571)
+  put('LOBBY', 'wheelchair', 668, 487)
   unit('ENTRY', 'Главный тамбур', 3490, 4960, 440, 280, 'LOBBY')
   add('entrance', 3600, 5240, { name: 'Главный вход' })
   lower()
@@ -262,19 +286,46 @@ export function valley() {
   unit('F2', 'Техническая служба', 1580, 2840, 810, 940, 'LB', 'Техслужба')
   unit('STORE', 'Склад', 2390, 2840, 520, 940, 'LB', 'Склад')
   unit('STORE2', 'Второй склад', 2910, 3170, 580, 800, 'STORE', 'Склад')
-  for (const id of ['GYM', 'L-OFF', 'F1', 'F2', 'KITCHEN']) office(id)
+  for (const id of ['GYM', 'L-OFF', 'F1', 'F2']) office(id)
   for (const id of ['SUP', 'STORE', 'STORE2', 'KITCHEN'])
     for (let i = 0; i < 4; i++) put(id, 'cabinet', 85 + i * 92, 590)
-  for (const id of ['CAFE', 'CONF'])
-    for (let i = 0; i < 3; i++) {
-      put(id, 'table', 118 + i * 195, 402)
-      put(id, 'chair', 107 + i * 195, 267)
-      put(id, 'chair', 107 + i * 195, 482, 2)
-    }
+  for (const id of ['F0', 'F1', 'F2']) put(id, 'utility', 68, 310)
+  put('KITCHEN', 'galley', 54, 56)
+  put('KITCHEN', 'galley', 389, 56)
+  put('KITCHEN', 'dispensary', 502, 1100, 2)
+  put('CAFE', 'cafe', 300, 60)
+  for (const [x, y] of [
+    [145, 340],
+    [467, 340],
+    [145, 918],
+    [467, 918],
+    [467, 1190],
+  ]) {
+    put('CAFE', 'dining', x, y)
+    put('CAFE', 'stool', x - 75, y + 27, 3)
+    put('CAFE', 'stool', x + 121, y + 27, 1)
+    put('CAFE', 'stool', x + 27, y - 74)
+    put('CAFE', 'stool', x + 27, y + 120, 2)
+  }
+  put('CONF', 'meeting', 234, 395)
+  for (let i = 0; i < 4; i++) {
+    put('CONF', 'swivel', 238 + i * 78, 310)
+    put('CONF', 'swivel', 238 + i * 78, 536, 2)
+  }
+  put('GYM', 'treadmill', 580, 155)
   put('GYM', 'therapy', 136, 405)
   put('GYM', 'wheelchair', 462, 475)
   put('GYM', 'chair', 325, 724)
   put('L-WC', 'sanitary', 50, 140)
   put('L-WC', 'sanitary', 266, 140)
-  return finish()
+  const plan = finish()
+  for (const r of plan.items.filter((q) => q.kind === 'room')) {
+    if (r.use === 'ward' || r.code === 'DAY') {
+      r.finish = 'wood'
+      r.accent = 'teal'
+    }
+    if (['LOBBY', 'CHECK', 'CONF'].includes(r.code)) r.finish = 'carpet'
+    if (['XR', 'RAD', 'CT'].includes(r.code)) r.accent = 'ochre'
+  }
+  return plan
 }

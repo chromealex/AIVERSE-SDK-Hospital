@@ -172,6 +172,14 @@ const sections = {
   Оборудование: Stethoscope,
   Устройства: Radio,
 }
+const searchTerms = {
+  coffee: 'журнальный стол',
+  meeting: 'переговорный стол',
+  swivel: 'офисное кресло',
+  scanner: 'компьютерный томограф',
+  mri: 'магнитно-резонансный томограф',
+  treadmill: 'беговая дорожка',
+}
 function Library({ tool, activate, openPresets }) {
   const [category, setCategory] = useState('Все')
   const [query, setQuery] = useState('')
@@ -180,7 +188,9 @@ function Library({ tool, activate, openPresets }) {
   const [overflow, setOverflow] = useState(false)
   const term = query.trim().toLocaleLowerCase('ru')
   const kinds = term
-    ? Object.keys(names).filter((k) => names[k].toLocaleLowerCase('ru').includes(term))
+    ? Object.keys(names).filter(
+        (k) => names[k].toLocaleLowerCase('ru').includes(term) || searchTerms[k]?.includes(term),
+      )
     : categories[category] || Object.keys(names)
   useLayoutEffect(() => {
     const el = list.current
@@ -210,7 +220,12 @@ function Library({ tool, activate, openPresets }) {
           </B>
           <div className="hf-catalog" ref={list} aria-label="Предметы" role="group">
             {kinds.map((k) => (
-              <B key={k} aria-pressed={tool === k} onClick={() => activate(tool === k ? 'select' : k)}>
+              <B
+                key={k}
+                title={searchTerms[k] || names[k]}
+                aria-pressed={tool === k}
+                onClick={() => activate(tool === k ? 'select' : k)}
+              >
                 <span>
                   <Thumb kind={k} />
                 </span>

@@ -1,5 +1,7 @@
 # Hospital SDK · H01 · на приёмку
 
+[Мебель Valley в Studio](h01/valley/lobby.png) · [Игровой билд](h01/valley/finalplayer.png) · [Видео каталога](h01/valley/valley.mp4)
+
 [Valley · оба уровня и входы](../valley.md) · [Ocean · блок B](../ocean-b.md)
 
 [Новый каталог, свет и отражения · контрольные кадры и видео](h01/catalog/README.md)

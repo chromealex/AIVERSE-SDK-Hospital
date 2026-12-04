@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {preset,position,loop,nearestWall,item,area,metres,boundary} from '../panel/plan.js'
+import {preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
 
 test('presets are clean copies, all items fit, exports match',()=>{
  for(const mini of [true,false]){
@@ -48,12 +48,19 @@ for (const [key,make] of [['valley',valley],['ocean-b',ocean]]) {
     const p=make()
     assert.deepEqual(p,JSON.parse(readFileSync(new URL('../examples/'+key+'.json',import.meta.url))))
     assert.equal(new Set(p.items.map(o=>o.id)).size,p.items.length)
-    assert.ok(p.items.length<=512)
+    assert.ok(p.items.length<=768)
     const errors=p.items.flatMap(o=>{const issue=position(o,p.items);return issue?[o.id+' '+issue]:[]})
     assert.deepEqual(errors,[])
     const ofKind=k=>p.items.filter(o=>o.kind===k)
     if(key==='valley'){
       assert.equal(ofKind('entrance').length,3)
+      for(const kind of ['mri', 'xray', 'couch', 'labbench', 'dispensary', 'treadmill', 'galley', 'utility', 'sofa', 'visitor', 'berry', 'dining', 'coffee', 'stool', 'swivel', 'workdesk', 'meeting', 'cafe']) assert.ok(ofKind(kind).length,kind)
+      // The lobby spine and the link from the kitchen to the terrace must stay clear.
+      for(const [code,x,y,w,d] of [['LOBBY',330,0,200,700],['LOBBY',0,345,330,105],['CAFE',0,580,740,180]]){
+        const r=ofKind('room').find(o=>o.code===code)
+        const path={x:r.x+x,y:r.y+y,w,d}
+        assert.deepEqual(p.items.filter(o=>o.level===r.level && solid(o) && overlaps(o,path)),[])
+      }
       assert.equal(ofKind('bed').length,33)
       assert.equal(ofKind('room').filter(o=>o.connector).length,4)
       for(const entrance of ofKind('entrance')){

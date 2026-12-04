@@ -89,12 +89,16 @@ struct Box {
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
-    check(plan["items"].isArray() && plan["items"].size() <= 512, "Invalid floor");
+    check(plan["items"].isArray() && plan["items"].size() <= 768, "Invalid floor");
     std::set<S> ids;
     for (auto &p : plan["items"].items()) {
         check(ids.insert(label(p, "id")).second, "Repeated entity ID");
         static const std::set<S> kinds{"room",  "wall", "door",       "window",  "bed", "chair", "desk",
-                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant", "stand", "sanitary", "entrance", "scanner", "therapy", "reception"};
+                                       "table", "hub",  "wheelchair", "cabinet", "iv",  "plant", "stand", "sanitary", "entrance", "scanner", "therapy", "reception",
+                                       "mri", "xray", "couch", "labbench", "dispensary",
+                                       "treadmill", "galley", "utility", "sofa", "visitor",
+                                       "berry", "dining", "coffee", "stool", "swivel",
+                                       "workdesk", "meeting", "cafe"};
         auto k = label(p, "kind");
         check(kinds.count(k), "Unknown item");
         Box b(p);
@@ -166,7 +170,7 @@ struct Floor {
             }
             if (k == "bed")
                 beds.insert(zone);
-            if (k == "wheelchair" || (k == "chair" && seat.empty()))
+            if (k == "wheelchair" || (seat.empty() && (k == "chair" || k == "visitor" || k == "berry")))
                 seat = p->getStr("id");
         }
         if (!beds.count(ward))

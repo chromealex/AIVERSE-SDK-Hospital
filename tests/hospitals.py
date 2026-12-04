@@ -28,6 +28,14 @@ for name in ['valley', 'ocean-b']:
             assert 'LOBBY' in graph['ENTRY'] and 'CHECK' in graph['LOBBY']
             assert 'L-LIFT' in graph['LIFT'] and 'L-STAIR' in graph['STAIR']
             assert 'LEFT' in graph['ER']
+            for code, expected in {'LOBBY':{'sofa','coffee','berry','visitor'},
+                                   'CAFE':{'cafe','dining','stool'},'CONF':{'meeting','swivel'},
+                                   'MRI':{'mri'},'XR':{'xray'},'CT':{'scanner'},'RX':{'dispensary'},
+                                   'GYM':{'treadmill'},'KITCHEN':{'galley'}}.items():
+                room=next(q for q in plan['items'] if q['code']==code)
+                kinds={q['kind'] for q in plan['items'] if q['level']==room['level']
+                       and room['x']<=q['x']<room['x']+room['w'] and room['y']<=q['y']<room['y']+room['d']}
+                assert expected<=kinds,(code,expected-kinds)
             entrance=next(q for q in plan['items'] if q['kind']=='entrance' and q['name']=='Главный вход')
             entrance['y']-=280
             assert any(e['id']==entrance['id'] for e in service(dict(action='validate',plan=plan))['issues'])
