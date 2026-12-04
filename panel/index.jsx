@@ -67,6 +67,7 @@ import {
   boundary,
 } from './plan'
 import { valley, ocean } from './hospitals'
+import { bedStatuses,bedRoom,searchObjects,occupiedConflict } from './occupancy.js'
 import { findUnderlay,setUnderlay,heightCm,calibrate,importRaster,storeRaster,readRaster } from './underlay.js'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
 import { Controls, Monitor, journalRows } from './Shift'
@@ -452,6 +453,46 @@ function fit(plan, ratio, mini = false) {
     h = w / ratio
   return { x: (l + r - w) / 2, y: (t + b - h) / 2, w, h }
 }
+function ObjectSearch({plan,close,choose}) {
+  const [query,setQuery]=useState('')
+  const results=React.useMemo(()=>searchObjects(plan,query),[plan,query])
+  return <div className="hf-backdrop" onClick={close}>
+    <section role="dialog" aria-label="Поиск по больнице" onClick={e=>e.stopPropagation()}>
+      <div className="hf-row"><h2>Поиск по больнице</h2><B aria-label="Закрыть поиск" onClick={close}><X size={18}/></B></div>
+      <Input autoFocus aria-label="Код или название" placeholder="Код, название, корпус, отделение" value={query} onChange={e=>setQuery(e.target.value)}/>
+      <div className="hf-extra hf-search-results">
+        {results.map(({object:o,location})=><B key={o.id} onClick={()=>choose(o)}><span>{o.code} · {o.name}</span><small>{location}</small></B>)}
+        {query.trim()&&!results.length&&<p>Ничего не найдено</p>}
+        {results.length===50&&<small>Показано до 50 результатов — уточните запрос</small>}
+      </div>
+    </section>
+  </div>
+}
+function OccupancyPanel({data,selected,plan,disabled,change,refresh}) {
+  const summary=data?.summary
+  const bed=plan.items.find(o=>o.id===selected&&o.kind==='bed')
+  const entry=bed && data?.beds && Object.hasOwn(data.beds,bed.id) ? data.beds[bed.id] : null
+  const eligible=entry?.eligible && bedRoom(plan,bed)?.id===entry.roomId
+  return <details className="hf-occupancy">
+    <summary>Койки · {summary?.total ?? '—'}</summary>
+    <div className="hf-extra">
+      <small>Занятость сохранённого плана</small>
+      {summary ? <>
+        <strong>{summary.percentTenths==null?'—':(summary.percentTenths/10).toLocaleString('ru-RU',{maximumFractionDigits:1})+' %'}</strong>
+        <span>Занято: {summary.occupied} · Свободно: {summary.free}</span>
+        <span>Закрыто: {summary.closed} · Неизвестно: {summary.unknown}</span>
+        <small>Доступный фонд: {summary.capacity}</small>
+      </> : <p>Нет актуальных данных</p>}
+      {bed && <label>Статус · {bed.code}
+        <Select disabled={disabled||!eligible} value={eligible?entry.status:'unknown'} onChange={e=>change(bed.id,e.target.value)}>
+          {Object.entries(bedStatuses).map(([k,v])=><option key={k} value={k} disabled={entry?.status==='occupied'&&k!=='occupied'&&k!=='free'}>{v}</option>)}
+        </Select>
+        {!eligible&&<small>Сначала сохраните размещение койки в палате.</small>}
+      </label>}
+      <B disabled={disabled} onClick={refresh}>Обновить занятость</B>
+    </div>
+  </details>
+}
 function App({ api }) {
   const [level, setLevel] = useState(1)
   const [building, setBuilding] = useState(mainBuilding)
@@ -476,7 +517,9 @@ function App({ api }) {
     [latency, setLatency] = useState(0),
     [raster, setRaster] = useState(null),
     [calibration, setCalibration] = useState(null),
-    [calibrationDistance, setCalibrationDistance] = useState('10')
+    [calibrationDistance, setCalibrationDistance] = useState('10'),
+    [searchOpen,setSearchOpen]=useState(false),
+    [occupancy,setOccupancy]=useState(null)
   const svg = useRef(),
     drag = useRef(),
     past = useRef([]),
@@ -490,7 +533,8 @@ function App({ api }) {
     last = useRef(),
     board = useRef(),
     context = useRef(),
-    upload = useRef()
+    upload = useRef(),
+    occupancyTicket=useRef(0)
   const [size, resize] = useState([1200, 740]),
     [view, pan] = useState(null)
   const state = shift ? doc.state : null,
@@ -510,6 +554,31 @@ function App({ api }) {
     obj = active.items.find((o) => o.id === selected),
     error = ghost ? position(ghost, plan.items) : ''
   context.current = {plan,building,level,shift}
+  async function refreshOccupancy() {
+    if(busy.current) return
+    const ticket=++occupancyTicket.current
+    try {
+      const result=await api({action:'occupancy_read',role})
+      if(ticket===occupancyTicket.current) setOccupancy(result)
+    } catch {if(ticket===occupancyTicket.current) setOccupancy(null)}
+  }
+  useEffect(()=>{
+    refreshOccupancy()
+    const timer=setInterval(refreshOccupancy,1500)
+    return ()=>{++occupancyTicket.current;clearInterval(timer)}
+  },[role])
+  async function changeBedStatus(id,status) {
+    if(busy.current||!occupancy) return
+    busy.current=true
+    setPending(true)
+    ++occupancyTicket.current
+    try {
+      const result=await api({action:'occupancy_set',role,id,status,revision:occupancy.draftRevision,
+        occupancyRevision:occupancy.revision,commandId:uid()})
+      setOccupancy(result)
+    } catch(e) {setOccupancy(null);flash(e.message)}
+    finally {busy.current=false;setPending(false)}
+  }
   const assetId = underlay?.assetId
   useEffect(()=>{
     let current=true
@@ -726,18 +795,29 @@ function App({ api }) {
     rate(0)
   }
   function edit(items, id, nextPlan = plan) {
+    const next={...nextPlan,items}
+    if (doc.draft && occupiedConflict(doc.draft.plan,next,occupancy?.beds)) {
+      flash('Занятую койку нельзя удалить или перенести в другую палату')
+      return false
+    }
     if (!view) pan(cam)
     past.current.push(plan)
     if (past.current.length > 100) past.current.shift()
     future.current = []
-    setPlan({ ...nextPlan, items })
+    setPlan(next)
     select(id || '')
     clear()
+    return true
   }
   function rewind(from, to) {
     if (!from.current.length) return
+    const restored=from.current.at(-1)
+    if(doc.draft && occupiedConflict(doc.draft.plan,restored,occupancy?.beds)) {
+      flash('Изменение затрагивает занятую койку')
+      return
+    }
     to.current.push(plan)
-    const restored = from.current.pop()
+    from.current.pop()
     if (!buildings(restored).some(b=>b.id===building)) changeBuilding(mainBuilding)
     else if (!floorLevels(restored,building).includes(level)) changeLevel(1)
     setPlan(restored)
@@ -758,8 +838,7 @@ function App({ api }) {
   }
   function changeMetadata(next) {
     if (!next) return false
-    edit(next.items, selected, next)
-    return true
+    return edit(next.items, selected, next)
   }
   function createBuilding() {
     const next = addBuilding(plan)
@@ -778,7 +857,7 @@ function App({ api }) {
       ? plan.items.map((a) => (a.id === o.id ? o : a))
       : [...plan.items, o]
     const closed = o.kind === 'wall' && loop(items)
-    edit(closed || items, closed ? closed.at(-1).id : o.id)
+    if (!edit(closed || items, closed ? closed.at(-1).id : o.id)) return false
     if (o.kind !== 'wall' || closed) pick('select')
     return true
   }
@@ -813,6 +892,17 @@ function App({ api }) {
       preview(o)
       if (clipboard.current) clipboard.current = o
     } else if (obj) patch({ angle: (obj.angle + 1) % 4, w: obj.d, d: obj.w })
+  }
+  function focusObject(o) {
+    activate('select')
+    setSearchOpen(false)
+    display(true)
+    setBuilding(buildingOf(o))
+    setLevel(o.level??1)
+    select(o.id)
+    const [x,y]=xy(o.x+o.w/2,o.y+o.d/2)
+    const w=Math.max(500,o.w*2,(o.d+220)*ratio)
+    pan({x:x-w/2,y:y-w/ratio*.6,w})
   }
   function focusTask(zone) {
     const room = state.plan.items.find((o) => o.kind === 'room' && o.code === zone)
@@ -968,6 +1058,7 @@ function App({ api }) {
     function key(e) {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
       if (e.key === 'Escape') {
+        setSearchOpen(false)
         show(false)
         activate('select')
         return
@@ -1165,6 +1256,7 @@ function App({ api }) {
               {offline ? 'Нет связи · данные устарели' : '● Автономно'}
             </span>
           )}
+          <B aria-label="Поиск по больнице" onClick={()=>{activate('select');setSearchOpen(true)}}><Search /></B>
           <B aria-label="Инспектор" aria-expanded={inspect} onClick={() => display(!inspect)}>
             <PanelRight />
           </B>
@@ -1245,10 +1337,12 @@ function App({ api }) {
             )}
           </div>
           {(error || msg) && <PlanNote error={error} message={msg} />}
+          {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
           {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
         </div>
         {inspect && (
           <aside className="medical-fields">
+            <OccupancyPanel data={occupancy} selected={selected} plan={whole} disabled={pending||offline||role==='observer'} change={changeBedStatus} refresh={refreshOccupancy}/>
             {state ? (
               <fieldset className="hf-command-group" disabled={pending || offline}>
                 <Monitor
