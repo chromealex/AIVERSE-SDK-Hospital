@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {roomLayers,preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
+import {doorwayLight,roomLayers,preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
 
 test('presets are clean copies, all items fit, exports match',()=>{
  for(const mini of [true,false]){
@@ -88,4 +88,20 @@ test('shared walls occlude the far room regardless of insertion order',()=>{
   const above={id:'above',x:400,y:0,w:400,d:150}
   assert.deepEqual(ids([left,right,above]),['above','right','left'])
   assert.deepEqual(ids([left,{...right,level:2}]),['left','right'])
+})
+
+test('daylight crosses shared doors once and follows the current openings', () => {
+  const {items} = preset(true)
+  const hall = items.find(o => o.id === 'C1')
+  const ids = list => doorwayLight(list).get(hall)?.map(o => o.id)
+  assert.deepEqual(ids(items), ['DOOR-1', 'DOOR-2'])
+  for (const id of ['DOOR-1', 'WINDOW-1']) {
+    assert.deepEqual(ids(items.filter(o => o.id !== id)), ['DOOR-2'])
+  }
+  assert.equal(doorwayLight(items.filter(o => o !== hall)).size, 0)
+  const dark = {kind:'room', x:1080, y:450, w:500, d:515}
+  const side = {kind:'door', x:1080, y:600, w:0, d:110}
+  const wing = [...items, dark, side]
+  assert.equal(doorwayLight(wing).has(dark), false)
+  assert.deepEqual(doorwayLight([...wing, {kind:'window', x:0, y:520, w:0, d:180}]).get(dark), [side])
 })

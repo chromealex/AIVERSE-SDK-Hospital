@@ -706,6 +706,13 @@ async function exercise() {
   checkStand(475, 215)
   await click('Повторить')
   checkStand(400, 290)
+  const hallLight = board().querySelector('[data-floor-light="C1"]')
+  if (
+    hallLight?.querySelectorAll('[data-spill]').length !== 2 ||
+    board().querySelectorAll('[data-spill]').length !== 2 ||
+    board().querySelectorAll('[data-window-reflection]').length !== 2 ||
+    board().querySelectorAll('[data-reading-light]').length !== 2
+  ) throw Error('Missing or misplaced ward lighting')
   const initial = deskX()
   await pointer('down', 400, 750, piece('DESK-1'))
   await pointer('move', 400, 675, board())

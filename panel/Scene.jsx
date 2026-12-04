@@ -1,5 +1,5 @@
 import React from 'react'
-import { boundary, line, solid, metres, names, roomLayers } from './plan'
+import { boundary, line, solid, metres, names, doorwayLight, roomLayers } from './plan'
 import art from './art'
 import shadows from './shadows'
 
@@ -58,7 +58,7 @@ const spans = {
 }
 const colors = {
   stone: ['#b1a394', '#d5c9bb', '#b8ada1'],
-  floor: ['#ede5db', '#d7cec5', '#b9aea4'],
+  floor: ['#e6dcd1', '#cfc4bc', '#b7a89c'],
   sky: ['#bfdae6', '#f1f0d1', '#95ac79'],
   side: ['#887c73', '#c3b9ad', '#ab9f94'],
   teal: ['#22efd7', '#158c82', '#115055'],
@@ -125,6 +125,16 @@ export function Defs() {
       <pattern id="htile" width="75" height="75" patternUnits="userSpaceOnUse">
         <path d="M75 0H0V75" fill="none" stroke="#988f80" strokeWidth="1.3" opacity=".29" />
       </pattern>
+      <linearGradient id="hspill" x1="0" y1="0" x2="0" y2="1">
+        <stop stopColor="#fff8e8" stopOpacity=".85" />
+        <stop offset=".4" stopColor="#f1f6ff" stopOpacity=".54" />
+        <stop offset="1" stopColor="#e8edff" stopOpacity="0" />
+      </linearGradient>
+      <radialGradient id="hreading">
+        <stop stopColor="#fff8db" stopOpacity=".95" />
+        <stop offset=".5" stopColor="#ffe3b6" stopOpacity=".44" />
+        <stop offset="1" stopColor="#ffdaa1" stopOpacity="0" />
+      </radialGradient>
       <linearGradient id="hsunbeam" x1="0" y1="0" x2="0" y2="1">
         <stop stopColor="#ffefc4" stopOpacity=".46" />
         <stop offset="1" stopColor="#fff6d8" stopOpacity="0" />
@@ -345,7 +355,13 @@ function perimeter(r, edge, items) {
   )
 }
 // Architectural plan only. The exported scene uses the engine's PRISMA passes.
-function FloorLight({ room, items, objects }) {
+function openingAxis(room, o) {
+  // Local +Y points into the receiving room, including at side openings.
+  const dir = o.w ? (o.y === room.y ? 1 : -1) : o.x === room.x ? 1 : -1
+  const axis = o.w ? 'matrix(1 0 0 ' + dir + ' 0 0)' : 'matrix(0 1 ' + dir + ' 0 0 0)'
+  return matrix + ' translate(' + o.x + ' ' + o.y + ') ' + axis
+}
+function FloorLight({ room, items, objects, doors }) {
   const id = React.useId().replace(/:/g, '')
   const windows = items.filter((o) => o.kind === 'window' && boundary(room, o))
   const casters = objects.filter((o) => insideRoom(room, o))
@@ -356,6 +372,20 @@ function FloorLight({ room, items, objects }) {
         <polygon points={footprint(room)} />
       </clipPath>
       <g clipPath={'url(#' + id + ')'}>
+        {doors?.map((o) => {
+          const width = o.w || o.d
+          const depth = Math.min(o.w ? room.d : room.w, width * 1.65)
+          return (
+            <g key={o.id} data-spill={o.id} transform={openingAxis(room, o)}>
+              <path
+                d={`M5 0H${width - 5}l-8 ${depth}H-14Z`}
+                fill="url(#hspill)"
+                opacity={room.finish === 'carpet' ? 0.35 : 0.86}
+                filter="url(#hblur)"
+              />
+            </g>
+          )
+        })}
         {room.finish !== 'carpet' && (
           <>
             <rect
@@ -370,14 +400,11 @@ function FloorLight({ room, items, objects }) {
             />
             {windows.map((o) => {
               const length = o.w || o.d
-              // Local +Y always points into the room, including side windows.
-              const dir = o.w ? (o.y === room.y ? 1 : -1) : o.x === room.x ? 1 : -1
-              const axis = o.w ? 'matrix(1 0 0 ' + dir + ' 0 0)' : 'matrix(0 1 ' + dir + ' 0 0 0)'
               const depth = Math.min(o.w ? room.d : room.w, 420)
               return (
                 <g
                   key={o.id}
-                  transform={matrix + ' translate(' + o.x + ' ' + o.y + ') ' + axis}
+                  transform={openingAxis(room, o)}
                   data-daylight={o.id}
                 >
                   <g transform="skewX(-14)" filter="url(#hblur)">
@@ -393,18 +420,18 @@ function FloorLight({ room, items, objects }) {
                       />
                     ))}
                   </g>
-                  <g transform="skewX(-7)" filter="url(#hpolish)">
+                  <g transform="skewX(-7)" filter="url(#hpolish)" data-window-reflection={o.id}>
                     {[0, 1, 2].map((i) => (
                       <g key={i}>
                         {[0, 1].map((j) => (
                           <rect
                             key={j}
                             x={(i * length) / 3 + 4}
-                            y={76 + j * 64}
+                            y={depth * (0.49 + j * 0.19)}
                             width={Math.max(1, length / 3 - 8)}
-                            height={58}
-                            fill="#fffef1"
-                            opacity={j ? 0.32 : 0.42}
+                            height={depth * 0.17}
+                            fill="#fffcf9"
+                            opacity={j ? 0.53 : 0.65}
                           />
                         ))}
                       </g>
@@ -503,8 +530,12 @@ function Fittings({ r, items }) {
   return (
     <g pointerEvents="none">
       {hasFrame && <image href={art.picture0} x={px - 100} y={py - 100} width="200" height="200" />}
-      <rect x={x - 52} y={y - 112} width="105" height="14" fill="#fff0cc" filter="url(#hglow)" />
+      <ellipse data-reading-light={r.id} cx={x} cy={y - 105} rx="104" ry="36" fill="url(#hreading)" />
       <image href={art.rail0} x={x - 105} y={y - 187} width="210" height="210" filter="url(#hdrops)" />
+      <g transform={`translate(${x} ${y - 105}) rotate(-5)`}>
+        <rect x="-48" y="-5" width="96" height="10" fill="#fff5ca" filter="url(#hglow)" />
+        <rect x="-44" y="-1.8" width="88" height="3.6" rx="1.8" fill="#fffef4" />
+      </g>
     </g>
   )
 }
@@ -643,6 +674,7 @@ export function Scene({
     rooms = items.filter((o) => o.kind === 'room'),
     objects = items.filter(solid),
     sel = items.find((o) => o.id === selected)
+  const spills = React.useMemo(() => (mini ? null : doorwayLight(items)), [items, mini])
   const invalidSelection = sel && issues.some((e) => e.id === sel.id)
   const vb = cam.x + ' ' + cam.y + ' ' + cam.w + ' ' + cam.h
   return (
@@ -682,7 +714,9 @@ export function Scene({
           )}
         </g>
       ))}
-      {!mini && rooms.map((r) => <FloorLight key={r.id} room={r} items={items} objects={objects} />)}
+      {!mini && rooms.map((r) => (
+        <FloorLight key={r.id} room={r} items={items} objects={objects} doors={spills.get(r)} />
+      ))}
       {roomLayers(rooms).map((r) => (
         <g key={r.id} data-room-layer={r.id}>
           {[0, 3, 1].map((edge) => {

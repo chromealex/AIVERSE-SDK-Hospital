@@ -6,7 +6,9 @@
 
 [Инструкция запуска](../foundation.md) · [Строительство, 5,14 с](h01/build-mode.mp4) · [Смена, 8,07 с](h01/scratch/shift.mp4) · [Два окна Studio, 5,38 с](h01/pair/pair.mp4)
 
-![Растягивание палаты 206 в Studio](h01/approved.png)
+[Сравнение света в Studio и новые записи строительства и смены](h01/daylight/README.md)
+
+![Растягивание палаты 206 в Studio](h01/daylight/approved.png)
 
 [Падающие тени в нативной сцене и плеере](h01/soft/README.md) · [Восстановление связи](h01/reconnect/README.md) · [Два участника](h01/pair/README.md)
 

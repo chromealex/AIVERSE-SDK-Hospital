@@ -128,6 +128,25 @@ export function boundary(r, p) {
     ((!p.w && (r.x === p.x || r.x + r.w === p.x)) || (!p.d && (r.y === p.y || r.y + r.d === p.y)))
   )
 }
+// One bounce through a shared doorway. Never propagate through a second room.
+export function doorwayLight(items) {
+  const rooms = items.filter((o) => o.kind === 'room')
+  const windows = items.filter((o) => o.kind === 'window')
+  const lit = new Set(rooms.filter((r) => windows.some((o) => boundary(r, o))))
+  const result = new Map()
+  if (!lit.size) return result
+  for (const door of items) {
+    if (door.kind !== 'door') continue
+    const sides = rooms.filter((r) => boundary(r, door))
+    if (sides.length !== 2) continue
+    for (const [i, receiver] of sides.entries()) {
+      if (!lit.has(sides[1 - i])) continue
+      if (!result.has(receiver)) result.set(receiver, [])
+      result.get(receiver).push(door)
+    }
+  }
+  return result
+}
 export const metres = (v) =>
   (v / 100).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' м'
 export const area = (o) => ((o.w * o.d) / 10000).toLocaleString('ru-RU', { maximumFractionDigits: 4 }) + ' м²'

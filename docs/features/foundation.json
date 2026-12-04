@@ -45,7 +45,8 @@
     "H01.6 · pause on storage outage, resume observation without replaying missed ticks",
     "H01 · floor-clipped catalogue shadows from model geometry in the editable plan",
     "H01 · verify seated vases, contact occlusion and soft desktop shadows in the editable plan, native Scene and player",
-    "H01 · all rigid catalogue assemblies grounded on the mini and Valley maps"
+    "H01 · all rigid catalogue assemblies grounded on the mini and Valley maps",
+    "H01 · window reflections, bedside lighting and doorway light tied to the current floor layout"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"
