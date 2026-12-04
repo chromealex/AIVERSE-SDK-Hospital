@@ -20,7 +20,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
   </section>
 </div>
 <aside class="inspect"><h3>Local selection · read-only</h3><dl id="inspection"><dt>Object</dt><dd>None</dd></dl></aside>
-<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Wheel: zoom. No edits to the project.</div>
+<div class="foot">Left click: pick (if granted). Drag: pan overview / orbit detail. Middle/Shift: pan. Right: look. Wheel: zoom. WASD/QE: fly. No edits to the project.</div>
 <script>
 (() => {
   'use strict';
@@ -68,20 +68,38 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       this.camera={...presets[this.kind]};this.version=0;this.applied=-1;this.frame=null;this.selection=null;
       this.session='';this.closed=true;this.running=false;this.dirty=false;this.drag=null;
       this.serial=0;this.timer=0;this.pickBusy=false;
+      this.inputs=[];this.keys=new Set();this.buttons=0;this.inputBusy=false;
       node.querySelector('[data-action=reset]').onclick=()=>this.change({...presets[this.kind]});
       node.querySelector('[data-action=refresh]').onclick=()=>this.kick();
       this.focusButton.onclick=()=>this.focus();
       this.area.addEventListener('pointerdown',e=>this.down(e));
       this.area.addEventListener('pointermove',e=>this.move(e));
       this.area.addEventListener('pointerup',e=>this.up(e));
-      this.area.addEventListener('pointercancel',()=>{this.drag=null;});
-      this.area.addEventListener('lostpointercapture',()=>{this.drag=null;});
-      this.area.addEventListener('wheel',e=>{e.preventDefault();this.change({...this.camera,distance:clamp(this.camera.distance*Math.exp(clamp(e.deltaY*.0015,-2,2)),.1,1e6)});},{passive:false});
-      this.area.addEventListener('keydown',e=>{if(e.code==='KeyF'){e.preventDefault();this.focus();}});
+      const cancel=()=>this.cancelInput();
+      this.area.addEventListener('pointercancel',cancel);
+      this.area.addEventListener('lostpointercapture',()=>{if(this.drag)cancel();});
+      this.area.addEventListener('contextmenu',e=>e.preventDefault());
+      this.area.addEventListener('wheel',e=>{
+        e.preventDefault();this.enqueue(0,0,e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?this.area.clientHeight:1),0,e.shiftKey);
+      },{passive:false});
+      const allowed=code=>/^Key[A-Z]$/.test(code)||code==='ShiftLeft'||code==='ShiftRight';
+      this.area.addEventListener('keydown',e=>{
+        if(e.ctrlKey||e.altKey||e.metaKey||!allowed(e.code))return;
+        e.preventDefault();if(!this.keys.has(e.code)){this.keys.add(e.code);this.enqueue();}
+      });
+      this.area.addEventListener('keyup',e=>{if(this.keys.delete(e.code)){e.preventDefault();this.enqueue();}});
+      this.area.addEventListener('blur',cancel);window.addEventListener('blur',cancel);
+      document.addEventListener('visibilitychange',cancel);
+      let last=performance.now();
+      this.keyboardTimer=setInterval(()=>{
+        const now=performance.now(),dt=(now-last)/1000;last=now;
+        if(!this.closed&&!document.hidden&&document.activeElement===this.area&&this.keys.size)this.enqueue(0,0,0,dt);
+      },50);
     }
     text(s){this.status.textContent=s;}
     async open(map){
-      this.closed=false;const epoch=++this.serial;this.applied=-1;this.frame=null;this.selection=null;this.focusButton.disabled=true;
+      this.closed=false;this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;
+      const epoch=++this.serial;this.applied=-1;this.frame=null;this.selection=null;this.focusButton.disabled=true;
       this.img.hidden=true;this.img.removeAttribute('src');this.text('Opening '+map);
       try{
         const camera={...this.camera},version=this.version;
@@ -91,12 +109,14 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
       }catch(e){if(epoch===this.serial)this.text(fail(e));}
     }
     async close(){
-      this.closed=true;++this.serial;clearTimeout(this.timer);this.dirty=false;this.frame=null;this.selection=null;
+      this.closed=true;++this.serial;clearTimeout(this.timer);this.timer=0;this.dirty=false;this.frame=null;this.selection=null;
+      this.inputs=[];this.keys.clear();this.buttons=0;this.drag=null;
       this.focusButton.disabled=true;this.img.hidden=true;this.img.removeAttribute('src');
       const id=this.session;this.session='';if(id)await call('close',{session:id}).catch(()=>{});
     }
     change(camera){
       if(this.closed)return;
+      this.inputs=[];
       this.camera={...camera,x:clamp(camera.x,-1e6,1e6),y:clamp(camera.y,-1e6,1e6),z:clamp(camera.z,-1e6,1e6)};
       this.version++;this.kick();
     }
@@ -109,17 +129,28 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
     kick(){
       if(this.closed||!this.session)return;
       this.dirty=true;if(this.running||this.pickBusy)return;
-      clearTimeout(this.timer);this.timer=setTimeout(()=>void this.render(),30);
+      if(!this.timer)this.timer=setTimeout(()=>{this.timer=0;void this.render();},30);
     }
     async render(){
       if(this.closed||!this.session||this.running||this.pickBusy)return;
       this.running=true;this.dirty=false;const id=this.session,epoch=this.serial;
       const alive=()=>!this.closed&&this.serial===epoch&&this.session===id;
       try{
-        const version=this.version;
+        let version=this.version;
         if(this.applied!==version){
           await call('update',{session:id,camera:{...this.camera}});
           if(!alive())return;this.applied=version;
+        }
+        if(this.inputs.length){
+          const beforeInput=this.version,samples=this.inputs.splice(0,64);
+          this.inputBusy=true;let result;
+          try{result=await call('input',{session:id,samples});}finally{this.inputBusy=false;}
+          if(!alive())return;
+          if(this.version!==beforeInput){this.dirty=true;return;}
+          if(result.changed){this.camera=result.camera;this.version++;}
+          version=this.version;this.applied=version;
+          if(result.focus)this.focus();
+          if(this.applied!==this.version){this.dirty=true;return;}
         }
         const extent=this.extent(),deadline=performance.now()+40000;
         let ticket='';
@@ -152,29 +183,43 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
         if(!this.closed&&this.dirty)this.kick();
       }
     }
+    // Only physical input capture; navigation mappings and math live in
+    // the engine's per-session InputFlow. No SDK-side camera resolver.
+    enqueue(dx=0,dy=0,wheel=0,seconds=0,shift=false){
+      if(this.closed||!this.session)return;
+      const keys=[...this.keys];
+      if(shift&&!keys.includes('ShiftLeft')&&!keys.includes('ShiftRight'))keys.push('ShiftLeft');
+      const bounded=(n,limit)=>clamp(Number.isFinite(n)?n:0,-limit,limit);
+      if(this.inputs.length>=64)this.inputs.shift();
+      this.inputs.push({cancel:false,buttons:this.buttons,keys,dx:bounded(dx,4096),dy:bounded(dy,4096),
+        wheel:bounded(wheel,8192),height:clamp(this.area.clientHeight,2,16384),seconds:clamp(seconds,0,.1)});
+      this.kick();
+    }
+    cancelInput(){
+      this.keys.clear();this.buttons=0;this.drag=null;
+      if(!this.closed&&this.session){this.inputs=[{cancel:true}];this.kick();}
+    }
     down(e){
-      if(e.button!==0||this.closed)return;
-      this.area.focus({preventScroll:true});this.area.setPointerCapture(e.pointerId);
-      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+      if(e.button<0||e.button>2||this.closed)return;
+      e.preventDefault();this.area.focus({preventScroll:true});this.area.setPointerCapture(e.pointerId);
+      this.buttons=e.buttons&7;
+      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,button:e.button};
     }
     move(e){
       const d=this.drag;if(!d||d.id!==e.pointerId)return;
       const dx=e.clientX-d.x,dy=e.clientY-d.y;
-      d.x=e.clientX;d.y=e.clientY;d.travel+=Math.hypot(dx,dy);if(d.travel<4)return;
-      const c=this.camera;
-      if(this.kind==='plan'){
-        const speed=2*c.distance*Math.tan(.75/2)/Math.max(2,this.area.clientHeight);
-        this.change({...c,x:c.x-dx*speed,z:c.z-dy*speed});
-      }else this.change({...c,yaw:((c.yaw-dx*.35)%360+360)%360,pitch:clamp(c.pitch-dy*.35,-89,89)});
+      d.x=e.clientX;d.y=e.clientY;d.travel+=Math.hypot(dx,dy);this.buttons=e.buttons&7;
+      if(d.travel>4)this.enqueue(dx,dy,0,0,e.shiftKey);
     }
     up(e){
-      const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;
-      if(d.travel<4)void this.pick(e.clientX,e.clientY);else this.kick();
+      const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;this.buttons=e.buttons&7;
+      if(d.button===0&&!e.shiftKey&&d.travel+Math.hypot(e.clientX-d.x,e.clientY-d.y)<=4)void this.pick(e.clientX,e.clientY);
+      else this.enqueue();
     }
     async pick(x,y){
       if(!grant?.picking){this.text('Picking not granted');return;}
       const frame=this.frame,id=this.session,epoch=this.serial;
-      if(this.running||this.pickBusy||!frame||frame.version!==this.version)return;
+      if(this.running||this.pickBusy||this.inputBusy||this.inputs.some(s=>!s.cancel)||!frame||frame.version!==this.version)return;
       const rect=this.area.getBoundingClientRect(),scale=Math.min(rect.width/frame.width,rect.height/frame.height);
       const w=frame.width*scale,h=frame.height*scale,u=(x-rect.left-(rect.width-w)/2)/w,v=(y-rect.top-(rect.height-h)/2)/h;
       if(u<0||u>=1||v<0||v>=1)return;
@@ -211,7 +256,7 @@ header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;borde
   mapPicker.onchange=switchMap;reload.onclick=switchMap;
   const observer=new ResizeObserver(()=>views.forEach(v=>v.kick()));
   views.forEach(v=>observer.observe(v.area));
-  window.addEventListener('pagehide',()=>{disposed=true;observer.disconnect();views.forEach(v=>void v.close());});
+  window.addEventListener('pagehide',()=>{disposed=true;observer.disconnect();views.forEach(v=>{clearInterval(v.keyboardTimer);void v.close();});});
   void switchMap();
 })();
 </script>
