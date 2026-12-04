@@ -2,6 +2,15 @@
 
 **На рассмотрении владельца.** Визуальное совпадение с референсом 1 в 1 пока не достигнуто. До приёмки не переходить к H02, не публиковать релиз и не обновлять PACKAGES.
 
+## H01.4 и H01.6 · проход через дверь
+
+[Исходники 389b37da1f591f50f58875b5378880d000fe14b5](https://github.com/chromealex/AIVERSE-SDK-Hospital/commit/389b37da1f591f50f58875b5378880d000fe14b5) · [Кадры, запись и команда повтора](../screenshots/h01/walk/README.md)
+
+- src/Crossing.h, src/Shift.h и src/Plugin.cpp задают проход Badge через одну дверь и фильтруют состояние по роли. В panel/Scene.jsx, panel/index.jsx, panel/Shift.jsx и panel/style.css добавлены слой модели и управление испытателя.
+- macOS и Linux arm64, tests/crossing.py — 21 положение, обе роли без доступа к модели, отключение шлюзов, восстановление, отзыв и повтор. SHA256 10b1d373987ce393219953b7d627234861f6fd7bb7e973654a87af817c8878ff. tests/acceptance.py — 57 команд, SHA256 ca38d0125efbd1aa61a6903b364c1844270fcb8cd61dbdce10e40a7d7bd9e206. tests/hospitals.py — Valley 71 помещение и Ocean B 37.
+- macOS arm64 — tests/geometry.mjs 6 из 6, tests/mcp.py подтвердил порог, фильтр и повтор. tests/studio.jsx, сценарий walk — пять контрольных кадров, смена роли на восьмой секунде, запись 50 кадров, декодирование без ошибок. Linux проверен без графического интерфейса.
+- Дальше владелец сверяет [стыки](../screenshots/h01/joints/README.md) и проход в Studio. Траектория ограничена прямым проходом туда и обратно. Приёмка H01 открыта.
+
 ## Пол, рамы, боковые двери и сохранение этажа
 
 [Исходники 35f0686a2487c5942c373e0712253764aec794a7](https://github.com/chromealex/AIVERSE-SDK-Hospital/commit/35f0686a2487c5942c373e0712253764aec794a7) · [Сравнение, запись и команды](../screenshots/h01/joints/README.md)
