@@ -405,16 +405,38 @@ def window():
     for j in range(8):b(0,11,184-j*3.4,169,7,1.7,'e5d5b9',.5,rot=(-20,0,0))
     for x in [-72,-13,13,72]:cyl(x,14,171,.65,30,'b49e83')
     plant(45,15,49,.38)
+def glazing(x,z,w,h):
+    # One optical surface so a sightline is tinted only once in either direction.
+    color='95c9d3'
+    glass=mat(color)
+    glass.use_backface_culling=False
+    glass.surface_render_method='BLENDED'
+    bs=glass.node_tree.nodes['Principled BSDF']
+    bs.inputs['Alpha'].default_value=.27
+    bs.inputs['Roughness'].default_value=.10
+    bs.inputs['IOR'].default_value=1.52
+    mesh('Vision glass',[(x+i*w/2,0,z+j*h/2) for i,j in
+         [(-1,-1),(1,-1),(1,1),(-1,1)]],[(0,1,2,3)],color)
+
 def door():
     for x in (-53,53):b(x,0,64,10,19,130,'baa185',.65)
     b(0,0,.1,111,16,.6,'b9ad9d')
     b(0,0,129,116,20,9,'ccb497',.65)
     before=set(sc.objects)
-    b(-44,0,61,87,5,122,'889782',2)
-    b(-44,3,86,30,2,52,'efdfc7',.8)
-    b(-44,4,86,24,1,46,'c4cfc6')
-    cyl(-75,4,50,8,3,steel,1,(90,0,0))
-    b(-67,7,50,18,3,3,steel,1)
+    # Leave a 34 x 58 cm through-opening in the leaf, including the rebate.
+    leaf='889782'
+    for x in (-74.25,-13.75):
+        b(x,0,61,26.5,5,122,leaf)
+    b(-44,0,27.5,34,5,55,leaf)
+    b(-44,0,117.5,34,5,9,leaf)
+    for x in (-60,-28):b(x,0,84,3,6,58,'35494b')
+    for z in (56,112):b(-44,0,z,30,6,3,'35494b')
+    glazing(-44,84,30,54)
+    for side in (-1,1):
+        for x in (-61,-27):b(x,side*3,84,3,1.6,61,'efdfc7',.38)
+        for z in (55,113):b(-44,side*3,z,31,1.6,3,'efdfc7',.38)
+        cyl(-75,side*4,50,8,3,steel,1,(90,0,0))
+        b(-67,side*7,50,18,3,3,steel,1)
     bpy.context.view_layer.update()
     for o in set(sc.objects)-before:
         o.matrix_world=Matrix.Translation((49,0,0))@Matrix.Rotation(radians(58),4,'Z')@o.matrix_world
@@ -670,8 +692,9 @@ def entrance():
     for x in [-108,-54,54,108]:
         b(x,0,82,9 if abs(x)>100 else 6,19,166,steel,.65)
     for x in [-80,80]:
-        b(x,0,78,49,6,153,'91bfc4',2)
-        b(x,4,78,50,2,11,teal)
+        glazing(x,78,48,152)
+        for z in (3,152):b(x,0,z,48,8,5,steel,.45)
+        for side in (-1,1):b(x,side*.6,78,48,1,11,teal)
     b(0,0,163,225,20,20,coal,1)
     for i in [-1,1]:
         b(i*21,10,163,31,2,5,linen,.8,rot=(0,i*26,0))

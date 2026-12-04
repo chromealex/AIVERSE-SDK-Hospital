@@ -170,6 +170,15 @@ for (vertical,constant),seg in spans.items():
         ends=[(constant,t) if vertical else (t,constant) for t in (a,b)]
         for point in ends:
             junctions.setdefault(point,[]).append((owner[2],vertical))
+        # A T junction divides ownership on the plan, but a matching finish
+        # must form one continuous face. Two separate caps can leave a dotted
+        # line in the depth buffer even with zero mathematical separation.
+        if runs:
+            v,line,start,stop,previous,corners=runs[-1]
+            if (v==vertical and line==constant and stop==a and previous[2]==owner[2]
+                    and (not v or accents[previous[3]]==accents[owner[3]])):
+                runs[-1]=(v,line,start,b,previous,[corners[0],ends[1]])
+                continue
         runs.append((vertical,constant,a,b,owner,ends))
 
 # At an L joint the higher wall owns the full corner square. A continuous

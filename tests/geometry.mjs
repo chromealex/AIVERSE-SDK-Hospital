@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
+import {roomLayers,preset,position,loop,nearestWall,item,area,metres,boundary,solid,overlaps} from '../panel/plan.js'
 
 test('presets are clean copies, all items fit, exports match',()=>{
  for(const mini of [true,false]){
@@ -77,3 +77,15 @@ for (const [key,make] of [['valley',valley],['ocean-b',ocean]]) {
     assert.notEqual(make().items[0].x,p.items[0].x)
   })
 }
+
+test('shared walls occlude the far room regardless of insertion order',()=>{
+  const wards=preset(true).items.filter(o=>o.kind==='room')
+  const ids=rooms=>roomLayers(rooms).map(o=>o.id)
+  assert.deepEqual(ids(wards),['R205','R204','C1'])
+  assert.deepEqual(ids([...wards].reverse()),ids(wards))
+  const left={id:'left',x:0,y:0,w:400,d:600}
+  const right={id:'right',x:400,y:150,w:400,d:450}
+  const above={id:'above',x:400,y:0,w:400,d:150}
+  assert.deepEqual(ids([left,right,above]),['above','right','left'])
+  assert.deepEqual(ids([left,{...right,level:2}]),['left','right'])
+})

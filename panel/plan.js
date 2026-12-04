@@ -254,3 +254,25 @@ export function loop(items) {
       return [...items.filter((o) => !sides.includes(o)), room]
   }
 }
+
+// The camera sees the south and west faces. Draw the far room's furniture
+// before the neighbour that owns their shared wall, even on staggered rows.
+export function roomLayers(rooms) {
+  const ordered = [...rooms].sort((a, b) => a.y - b.y || b.x - a.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const seen = new Set()
+  const result = []
+  function visit(r) {
+    // An invalid draft can contain overlapping rooms or cycles.
+    if (seen.has(r)) return
+    seen.add(r)
+    for (const q of ordered) {
+      if ((r.level ?? 1) !== (q.level ?? 1)) continue
+      const north = q.y + q.d === r.y && q.x < r.x + r.w && q.x + q.w > r.x
+      const east = q.x === r.x + r.w && q.y < r.y + r.d && q.y + q.d > r.y
+      if (north || east) visit(q)
+    }
+    result.push(r)
+  }
+  ordered.forEach(visit)
+  return result
+}

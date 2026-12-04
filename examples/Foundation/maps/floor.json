@@ -257,7 +257,7 @@
       "type": "part010",
       "owner": 0,
       "pos": [
-        31.775,
+        33.35,
         27.175
       ],
       "components": {
@@ -274,7 +274,7 @@
       "type": "part011",
       "owner": 0,
       "pos": [
-        33.575,
+        37.21,
         27.175
       ],
       "components": {
@@ -291,8 +291,8 @@
       "type": "part012",
       "owner": 0,
       "pos": [
-        37.21,
-        27.175
+        32.0,
+        29.425
       ],
       "components": {
         "Transform": {
@@ -308,8 +308,8 @@
       "type": "part013",
       "owner": 0,
       "pos": [
-        32.0,
-        29.425
+        28.175,
+        31.675
       ],
       "components": {
         "Transform": {
@@ -325,7 +325,7 @@
       "type": "part014",
       "owner": 0,
       "pos": [
-        28.175,
+        33.0,
         31.675
       ],
       "components": {
@@ -342,7 +342,7 @@
       "type": "part015",
       "owner": 0,
       "pos": [
-        31.425,
+        36.825,
         31.675
       ],
       "components": {
@@ -359,8 +359,8 @@
       "type": "part016",
       "owner": 0,
       "pos": [
-        33.575,
-        31.675
+        26.6,
+        32.035
       ],
       "components": {
         "Transform": {
@@ -376,8 +376,8 @@
       "type": "part017",
       "owner": 0,
       "pos": [
-        36.825,
-        31.675
+        37.4,
+        32.035
       ],
       "components": {
         "Transform": {
@@ -393,8 +393,8 @@
       "type": "part018",
       "owner": 0,
       "pos": [
-        26.6,
-        29.425
+        32.0,
+        36.825
       ],
       "components": {
         "Transform": {
@@ -410,8 +410,8 @@
       "type": "part019",
       "owner": 0,
       "pos": [
-        26.6,
-        34.285
+        30.65,
+        27.175
       ],
       "components": {
         "Transform": {
@@ -427,8 +427,8 @@
       "type": "part020",
       "owner": 0,
       "pos": [
-        37.4,
-        29.425
+        30.3,
+        31.675
       ],
       "components": {
         "Transform": {
@@ -444,8 +444,8 @@
       "type": "part021",
       "owner": 0,
       "pos": [
-        37.4,
-        34.285
+        27.12,
+        27.615
       ],
       "components": {
         "Transform": {
@@ -461,8 +461,8 @@
       "type": "part022",
       "owner": 0,
       "pos": [
-        32.0,
-        36.825
+        27.74,
+        28.765
       ],
       "components": {
         "Transform": {
@@ -478,8 +478,8 @@
       "type": "part023",
       "owner": 0,
       "pos": [
-        30.65,
-        27.175
+        28.675,
+        28.535
       ],
       "components": {
         "Transform": {
@@ -495,8 +495,8 @@
       "type": "part024",
       "owner": 0,
       "pos": [
-        30.3,
-        31.675
+        29.66,
+        28.005
       ],
       "components": {
         "Transform": {
@@ -512,8 +512,8 @@
       "type": "part025",
       "owner": 0,
       "pos": [
-        27.12,
-        27.615
+        31.31,
+        28.695
       ],
       "components": {
         "Transform": {
@@ -529,8 +529,8 @@
       "type": "part026",
       "owner": 0,
       "pos": [
-        27.74,
-        28.765
+        31.58,
+        29.555
       ],
       "components": {
         "Transform": {
@@ -546,8 +546,8 @@
       "type": "part027",
       "owner": 0,
       "pos": [
-        28.675,
-        28.535
+        27.095,
+        30.45
       ],
       "components": {
         "Transform": {
@@ -563,8 +563,8 @@
       "type": "part028",
       "owner": 0,
       "pos": [
-        29.66,
-        28.005
+        36.05,
+        27.175
       ],
       "components": {
         "Transform": {
@@ -580,8 +580,8 @@
       "type": "part029",
       "owner": 0,
       "pos": [
-        31.31,
-        28.695
+        35.7,
+        31.675
       ],
       "components": {
         "Transform": {
@@ -597,8 +597,8 @@
       "type": "part030",
       "owner": 0,
       "pos": [
-        31.58,
-        29.555
+        32.52,
+        27.615
       ],
       "components": {
         "Transform": {
@@ -614,8 +614,8 @@
       "type": "part031",
       "owner": 0,
       "pos": [
-        27.095,
-        30.45
+        33.14,
+        28.765
       ],
       "components": {
         "Transform": {
@@ -631,8 +631,8 @@
       "type": "part032",
       "owner": 0,
       "pos": [
-        36.05,
-        27.175
+        34.075,
+        28.535
       ],
       "components": {
         "Transform": {
@@ -648,8 +648,8 @@
       "type": "part033",
       "owner": 0,
       "pos": [
-        35.7,
-        31.675
+        35.06,
+        28.005
       ],
       "components": {
         "Transform": {
@@ -665,8 +665,8 @@
       "type": "part034",
       "owner": 0,
       "pos": [
-        32.52,
-        27.615
+        36.71,
+        28.695
       ],
       "components": {
         "Transform": {
@@ -682,8 +682,8 @@
       "type": "part035",
       "owner": 0,
       "pos": [
-        33.14,
-        28.765
+        36.98,
+        29.555
       ],
       "components": {
         "Transform": {
@@ -699,8 +699,8 @@
       "type": "part036",
       "owner": 0,
       "pos": [
-        34.075,
-        28.535
+        32.495,
+        30.45
       ],
       "components": {
         "Transform": {
@@ -716,8 +716,8 @@
       "type": "part037",
       "owner": 0,
       "pos": [
-        35.06,
-        28.005
+        27.175,
+        32.25
       ],
       "components": {
         "Transform": {
@@ -733,8 +733,8 @@
       "type": "part038",
       "owner": 0,
       "pos": [
-        36.71,
-        28.695
+        35.035,
+        34.535
       ],
       "components": {
         "Transform": {
@@ -750,8 +750,8 @@
       "type": "part039",
       "owner": 0,
       "pos": [
-        36.98,
-        29.555
+        30.78,
+        34.685
       ],
       "components": {
         "Transform": {
@@ -767,8 +767,8 @@
       "type": "part040",
       "owner": 0,
       "pos": [
-        32.495,
-        30.45
+        27.77,
+        34.985
       ],
       "components": {
         "Transform": {
@@ -784,74 +784,6 @@
       "type": "part041",
       "owner": 0,
       "pos": [
-        27.175,
-        32.25
-      ],
-      "components": {
-        "Transform": {
-          "y": 0,
-          "scale": 1
-        },
-        "StaticModel": {
-          "asset": "content/part041.glb"
-        }
-      }
-    },
-    {
-      "type": "part042",
-      "owner": 0,
-      "pos": [
-        35.035,
-        34.535
-      ],
-      "components": {
-        "Transform": {
-          "y": 0,
-          "scale": 1
-        },
-        "StaticModel": {
-          "asset": "content/part042.glb"
-        }
-      }
-    },
-    {
-      "type": "part043",
-      "owner": 0,
-      "pos": [
-        30.78,
-        34.685
-      ],
-      "components": {
-        "Transform": {
-          "y": 0,
-          "scale": 1
-        },
-        "StaticModel": {
-          "asset": "content/part043.glb"
-        }
-      }
-    },
-    {
-      "type": "part044",
-      "owner": 0,
-      "pos": [
-        27.77,
-        34.985
-      ],
-      "components": {
-        "Transform": {
-          "y": 0,
-          "scale": 1
-        },
-        "StaticModel": {
-          "asset": "content/part044.glb"
-        }
-      }
-    },
-    {
-      "type": "part045",
-      "owner": 0,
-      "pos": [
         33.78,
         35.245
       ],
@@ -861,7 +793,7 @@
           "scale": 1
         },
         "StaticModel": {
-          "asset": "content/part045.glb"
+          "asset": "content/part041.glb"
         }
       }
     }

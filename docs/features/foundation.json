@@ -36,7 +36,10 @@
     "F1 and F3 · build a ward from scratch, repair errors and reopen the saved plan in Studio",
     "H01 · preserve lower-level context and use the same daylight window scene in the kit and native export",
     "H01 · seal slab, sill, jamb, threshold and wall junctions on both levels",
-    "H01.4 · deterministic badge crossing and tester-only trajectory on the floor plan"
+    "H01.4 · deterministic badge crossing and tester-only trajectory on the floor plan",
+    "H01 · preserve shared partition occlusion between adjacent rooms in the Studio plan",
+    "H01 · double-sided vision panels and glazed entrance sidelights in the catalogue and player",
+    "H01 · uninterrupted matching wall runs and a fixed-camera AO comparison"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

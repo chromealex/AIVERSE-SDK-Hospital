@@ -146,7 +146,7 @@
       "sight": 24
     },
     "part012": {
-      "name": "R205.Wall.001",
+      "name": "R204.Wall.002",
       "view": {
         "model": "content/part012.glb",
         "scale": 1,
@@ -158,7 +158,7 @@
       "sight": 24
     },
     "part013": {
-      "name": "R204.Wall.002",
+      "name": "R204.Wall.003",
       "view": {
         "model": "content/part013.glb",
         "scale": 1,
@@ -170,7 +170,7 @@
       "sight": 24
     },
     "part014": {
-      "name": "R204.Wall.003",
+      "name": "R204.Wall.004",
       "view": {
         "model": "content/part014.glb",
         "scale": 1,
@@ -182,7 +182,7 @@
       "sight": 24
     },
     "part015": {
-      "name": "R204.Wall.004",
+      "name": "R205.Wall.001",
       "view": {
         "model": "content/part015.glb",
         "scale": 1,
@@ -194,7 +194,7 @@
       "sight": 24
     },
     "part016": {
-      "name": "R205.Wall.002",
+      "name": "R204.Wall.005",
       "view": {
         "model": "content/part016.glb",
         "scale": 1,
@@ -206,7 +206,7 @@
       "sight": 24
     },
     "part017": {
-      "name": "R205.Wall.003",
+      "name": "R205.Wall.002",
       "view": {
         "model": "content/part017.glb",
         "scale": 1,
@@ -218,7 +218,7 @@
       "sight": 24
     },
     "part018": {
-      "name": "R204.Wall.005",
+      "name": "C1.Wall",
       "view": {
         "model": "content/part018.glb",
         "scale": 1,
@@ -230,7 +230,7 @@
       "sight": 24
     },
     "part019": {
-      "name": "C1.Wall",
+      "name": "WINDOW-1",
       "view": {
         "model": "content/part019.glb",
         "scale": 1,
@@ -242,7 +242,7 @@
       "sight": 24
     },
     "part020": {
-      "name": "R205.Wall.004",
+      "name": "DOOR-1",
       "view": {
         "model": "content/part020.glb",
         "scale": 1,
@@ -254,7 +254,7 @@
       "sight": 24
     },
     "part021": {
-      "name": "C1.Wall.001",
+      "name": "CABINET-1",
       "view": {
         "model": "content/part021.glb",
         "scale": 1,
@@ -266,7 +266,7 @@
       "sight": 24
     },
     "part022": {
-      "name": "C1.Wall.002",
+      "name": "IV-1",
       "view": {
         "model": "content/part022.glb",
         "scale": 1,
@@ -278,7 +278,7 @@
       "sight": 24
     },
     "part023": {
-      "name": "WINDOW-1",
+      "name": "BED-1",
       "view": {
         "model": "content/part023.glb",
         "scale": 1,
@@ -290,7 +290,7 @@
       "sight": 24
     },
     "part024": {
-      "name": "DOOR-1",
+      "name": "TABLE-1",
       "view": {
         "model": "content/part024.glb",
         "scale": 1,
@@ -302,7 +302,7 @@
       "sight": 24
     },
     "part025": {
-      "name": "CABINET-1",
+      "name": "CHAIR-1",
       "view": {
         "model": "content/part025.glb",
         "scale": 1,
@@ -314,7 +314,7 @@
       "sight": 24
     },
     "part026": {
-      "name": "IV-1",
+      "name": "STAND-1",
       "view": {
         "model": "content/part026.glb",
         "scale": 1,
@@ -326,7 +326,7 @@
       "sight": 24
     },
     "part027": {
-      "name": "BED-1",
+      "name": "HUB-1",
       "view": {
         "model": "content/part027.glb",
         "scale": 1,
@@ -338,7 +338,7 @@
       "sight": 24
     },
     "part028": {
-      "name": "TABLE-1",
+      "name": "WINDOW-2",
       "view": {
         "model": "content/part028.glb",
         "scale": 1,
@@ -350,7 +350,7 @@
       "sight": 24
     },
     "part029": {
-      "name": "CHAIR-1",
+      "name": "DOOR-2",
       "view": {
         "model": "content/part029.glb",
         "scale": 1,
@@ -362,7 +362,7 @@
       "sight": 24
     },
     "part030": {
-      "name": "STAND-1",
+      "name": "CABINET-2",
       "view": {
         "model": "content/part030.glb",
         "scale": 1,
@@ -374,7 +374,7 @@
       "sight": 24
     },
     "part031": {
-      "name": "HUB-1",
+      "name": "IV-2",
       "view": {
         "model": "content/part031.glb",
         "scale": 1,
@@ -386,7 +386,7 @@
       "sight": 24
     },
     "part032": {
-      "name": "WINDOW-2",
+      "name": "BED-2",
       "view": {
         "model": "content/part032.glb",
         "scale": 1,
@@ -398,7 +398,7 @@
       "sight": 24
     },
     "part033": {
-      "name": "DOOR-2",
+      "name": "TABLE-2",
       "view": {
         "model": "content/part033.glb",
         "scale": 1,
@@ -410,7 +410,7 @@
       "sight": 24
     },
     "part034": {
-      "name": "CABINET-2",
+      "name": "CHAIR-2",
       "view": {
         "model": "content/part034.glb",
         "scale": 1,
@@ -422,7 +422,7 @@
       "sight": 24
     },
     "part035": {
-      "name": "IV-2",
+      "name": "STAND-2",
       "view": {
         "model": "content/part035.glb",
         "scale": 1,
@@ -434,7 +434,7 @@
       "sight": 24
     },
     "part036": {
-      "name": "BED-2",
+      "name": "HUB-2",
       "view": {
         "model": "content/part036.glb",
         "scale": 1,
@@ -446,7 +446,7 @@
       "sight": 24
     },
     "part037": {
-      "name": "TABLE-2",
+      "name": "HUB-3",
       "view": {
         "model": "content/part037.glb",
         "scale": 1,
@@ -458,7 +458,7 @@
       "sight": 24
     },
     "part038": {
-      "name": "CHAIR-2",
+      "name": "WHEELCHAIR-1",
       "view": {
         "model": "content/part038.glb",
         "scale": 1,
@@ -470,7 +470,7 @@
       "sight": 24
     },
     "part039": {
-      "name": "STAND-2",
+      "name": "DESK-1",
       "view": {
         "model": "content/part039.glb",
         "scale": 1,
@@ -482,7 +482,7 @@
       "sight": 24
     },
     "part040": {
-      "name": "HUB-2",
+      "name": "PLANT-1",
       "view": {
         "model": "content/part040.glb",
         "scale": 1,
@@ -494,57 +494,9 @@
       "sight": 24
     },
     "part041": {
-      "name": "HUB-3",
-      "view": {
-        "model": "content/part041.glb",
-        "scale": 1,
-        "forward": "-z",
-        "center": false,
-        "fit": false,
-        "team": "none"
-      },
-      "sight": 24
-    },
-    "part042": {
-      "name": "WHEELCHAIR-1",
-      "view": {
-        "model": "content/part042.glb",
-        "scale": 1,
-        "forward": "-z",
-        "center": false,
-        "fit": false,
-        "team": "none"
-      },
-      "sight": 24
-    },
-    "part043": {
-      "name": "DESK-1",
-      "view": {
-        "model": "content/part043.glb",
-        "scale": 1,
-        "forward": "-z",
-        "center": false,
-        "fit": false,
-        "team": "none"
-      },
-      "sight": 24
-    },
-    "part044": {
-      "name": "PLANT-1",
-      "view": {
-        "model": "content/part044.glb",
-        "scale": 1,
-        "forward": "-z",
-        "center": false,
-        "fit": false,
-        "team": "none"
-      },
-      "sight": 24
-    },
-    "part045": {
       "name": "PLANT-2",
       "view": {
-        "model": "content/part045.glb",
+        "model": "content/part041.glb",
         "scale": 1,
         "forward": "-z",
         "center": false,

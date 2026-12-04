@@ -1,5 +1,5 @@
 import React from 'react'
-import { boundary, line, solid, metres, names } from './plan'
+import { boundary, line, solid, metres, names, roomLayers } from './plan'
 import art from './art'
 
 export function xy(x, y, z = 0) {
@@ -125,12 +125,12 @@ export function Defs() {
         <path d="M75 0H0V75" fill="none" stroke="#988f80" strokeWidth="1.3" opacity=".29" />
       </pattern>
       <linearGradient id="hsunbeam" x1="0" y1="0" x2="0" y2="1">
-        <stop stopColor="#ffefc4" stopOpacity=".68" />
+        <stop stopColor="#ffefc4" stopOpacity=".46" />
         <stop offset="1" stopColor="#fff6d8" stopOpacity="0" />
       </linearGradient>
       <linearGradient id="hsunpatch" x1="0" y1="0" x2="0" y2="1">
         <stop stopColor="#fffbed" stopOpacity=".18" />
-        <stop offset=".62" stopColor="#fffdf2" stopOpacity=".76" />
+        <stop offset=".62" stopColor="#fffdf2" stopOpacity=".53" />
         <stop offset="1" stopColor="#fff2cf" stopOpacity=".12" />
       </linearGradient>
       <filter id="hpolish" x="-20%" y="-30%" width="140%" height="160%">
@@ -148,7 +148,7 @@ export function Defs() {
     </defs>
   )
 }
-function Wall({ o, h = 126, ghost = false }) {
+function Wall({ o, h = 126, rear = h, ghost = false }) {
   const { x, y, w, d } = o,
     X = x + w,
     Y = y + d,
@@ -156,7 +156,7 @@ function Wall({ o, h = 126, ghost = false }) {
     dx = d ? 13 : 0,
     dy = w ? -13 : 0
   const face = (z) => [
-      [x, y, z],
+      [x, y, z === h ? rear : z],
       [X, Y, z],
     ],
     poly = (a, b) => (
@@ -183,10 +183,10 @@ function Wall({ o, h = 126, ghost = false }) {
       {!ghost && h > 40 && poly(1, 16)}
       <polygon
         points={pts([
-          [x, y, h],
+          [x, y, rear],
           [X, Y, h],
           [X + dx, Y + dy, h],
-          [x + dx, y + dy, h],
+          [x + dx, y + dy, rear],
         ])}
         fill={ghost ? '#47fff0' : '#ebe4dc'}
         stroke={ghost ? '#52f7e5' : '#c2b6ad'}
@@ -285,6 +285,7 @@ function perimeter(r, edge, items) {
     baseHeight,
   )
   // Render each shared wall once, including a corridor spanning multiple wards.
+  const cutaway = s.d && r.use === 'ward' && !cuts.length && r.d >= 270
   const covered = items
     .filter(
       (q) =>
@@ -315,7 +316,8 @@ function perimeter(r, edge, items) {
         <Wall
           key={'w' + at}
           o={{ ...s, accent: s.d ? r.accent : null, [a]: at, [b]: q.start - at + extra }}
-          h={h}
+          h={cutaway && at === s[a] && q.start === end ? 130 : h}
+          rear={cutaway && at === s[a] && q.start === end ? 196 : h}
         />,
       )
     }
@@ -353,6 +355,16 @@ function FloorLight({ room, items, objects }) {
         <polygon points={footprint(room)} />
       </clipPath>
       <g clipPath={'url(#' + id + ')'}>
+        <rect
+          transform={matrix}
+          x={room.x + room.w - 10}
+          y={room.y}
+          width={20}
+          height={room.d}
+          fill="#574439"
+          opacity=".25"
+          filter="url(#hblur)"
+        />
         {windows.map((o) => {
           const length = o.w || o.d
           // Local +Y always points into the room, including side windows.
@@ -389,7 +401,7 @@ function FloorLight({ room, items, objects }) {
                         width={Math.max(1, length / 3 - 8)}
                         height={58}
                         fill="#fffef1"
-                        opacity={j ? 0.44 : 0.56}
+                        opacity={j ? 0.32 : 0.42}
                       />
                     ))}
                   </g>
@@ -661,43 +673,40 @@ export function Scene({
         </g>
       ))}
       {!mini && rooms.map((r) => <FloorLight key={r.id} room={r} items={items} objects={objects} />)}
-      {[...rooms]
-        .sort((a, b) => a.y - b.y)
-        .map((r) => (
-          <g key={r.id}>
-            {[0, 3, 1].map((edge) => {
-              const s = side(r, edge)
-              if (
-                rooms.some(
-                  (q) =>
-                    q !== r && boundary(q, s) && ((edge === 0 && q.y < r.y) || (edge === 3 && q.x < r.x)),
-                )
+      {roomLayers(rooms).map((r) => (
+        <g key={r.id} data-room-layer={r.id}>
+          {[0, 3, 1].map((edge) => {
+            const s = side(r, edge)
+            if (
+              rooms.some(
+                (q) => q !== r && boundary(q, s) && ((edge === 0 && q.y < r.y) || (edge === 3 && q.x < r.x)),
               )
-                return null
-              return perimeter(r, edge, items)
-            })}
-            {r.use === 'ward' && !r.sideBed && r.w >= 370 && <Fittings r={r} items={items} />}
-            {r.connector && <Landing room={r} />}
-            {objects
-              .filter((o) => insideRoom(r, o))
-              .sort((a, b) => a.y + a.d - b.y - b.d)
-              .map((o) => (
-                <Furniture o={o} key={o.id} />
-              ))}
-            {perimeter(r, 2, items)}
-            {r.use === 'ward' && !r.sideBed && r.w >= 370 && (
-              <g
-                transform={'translate(' + xy(r.x + r.w * 0.48, r.y + r.d).join(' ') + ') skewY(-5)'}
-                pointerEvents="none"
-              >
-                <rect x="-32" y="-75" width="64" height="34" rx="4" fill="#e9dfd1" filter="url(#hdrops)" />
-                <text textAnchor="middle" fontWeight="700" fontSize="22" y="-51" fill="#213d38">
-                  {r.code.replace(/^R/, '')}
-                </text>
-              </g>
-            )}
-          </g>
-        ))}
+            )
+              return null
+            return perimeter(r, edge, items)
+          })}
+          {r.use === 'ward' && !r.sideBed && r.w >= 370 && <Fittings r={r} items={items} />}
+          {r.connector && <Landing room={r} />}
+          {objects
+            .filter((o) => insideRoom(r, o))
+            .sort((a, b) => a.y + a.d - b.y - b.d)
+            .map((o) => (
+              <Furniture o={o} key={o.id} />
+            ))}
+          {perimeter(r, 2, items)}
+          {r.use === 'ward' && !r.sideBed && r.w >= 370 && (
+            <g
+              transform={'translate(' + xy(r.x + r.w * 0.48, r.y + r.d).join(' ') + ') skewY(-5)'}
+              pointerEvents="none"
+            >
+              <rect x="-32" y="-75" width="64" height="34" rx="4" fill="#e9dfd1" filter="url(#hdrops)" />
+              <text textAnchor="middle" fontWeight="700" fontSize="22" y="-51" fill="#213d38">
+                {r.code.replace(/^R/, '')}
+              </text>
+            </g>
+          )}
+        </g>
+      ))}
       {objects
         .filter((o) => !rooms.some((r) => insideRoom(r, o)))
         .map((o) => (

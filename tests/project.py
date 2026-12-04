@@ -13,7 +13,12 @@ assert fx['hdr'] == 'on' and 'fxaa' not in effects
 assert effects['smaa'] == dict(type='smaa', threshold=.055, searchSteps=32, cornerRounding=.2)
 assert {'screenSpaceReflections', 'rayTracedReflections'} <= effects.keys()
 assert fx['localFog']['enabled'] and len(fx['localFog']['volumes']) == 2
-assert len(floor['entities']) == 46
+assert all(0 < v['density'] < .15 for v in fx['localFog']['volumes'])
+assert 'ambientOcclusion' in effects
+assert len(floor['entities']) == 42
+# The T between the wards must not split a straight corridor into two
+# independently rasterized faces. Its top and skirting follow the same run.
+assert sum('.Wall' in t['name'] for t in rules['types'].values()) == 10
 tiles = []
 windows = []
 origin = None
@@ -58,4 +63,4 @@ for entity in floor['entities']:
     for chunk in gltf['bufferViews']:
         assert chunk['byteOffset'] + chunk['byteLength'] <= gltf['buffers'][0]['byteLength']
 assert len(tiles) == 3 and len(windows) == 2
-print('46 paired model bindings, GLB buffers and shared SMAA, reflections and volume settings passed')
+print('42 paired model bindings, GLB buffers and shared SMAA, reflections and volume settings passed')

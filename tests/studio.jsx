@@ -366,6 +366,29 @@ async function exercise() {
     button.click()
     await delay(380)
   }
+  if (phase === 'glazing') {
+    await choose('Мини-отделение')
+    await click('Свернуть каталог')
+    await frame('video-start')
+    for (let i = 0; i < 13; i++) {
+      const svg = board()
+      const point = new DOMPoint(0.9915 * 395 + 0.1305 * 437, 0.679 * 437 - 0.0894 * 395).matrixTransform(
+        svg.getScreenCTM(),
+      )
+      svg.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          deltaY: -100,
+          clientX: point.x,
+          clientY: point.y,
+        }),
+      )
+      await delay(140)
+    }
+    await frame('glazing')
+    await frame('video-end')
+    return
+  }
   if (phase === 'walk') {
     await choose('Палата 204')
     await click('Смена')
@@ -517,6 +540,19 @@ async function exercise() {
   await pointer('up', 425, 0)
   await click('Пресеты')
   await choose('Мини-отделение')
+  await click('Выбрать')
+  for (const [x, y, id] of [
+    [592, 44, 'CABINET-2'],
+    [370, 417, 'DOOR-1'],
+    [910, 417, 'DOOR-2'],
+  ]) {
+    await pointer('down', x, y)
+    await pointer('up', x, y)
+    if (![...document.querySelectorAll('.hf aside input')].some((el) => el.value === id))
+      throw Error(
+        'Selection near partition ' + id + ' ' + document.querySelector('.hf aside h2')?.textContent,
+      )
+  }
   await click('Мебель')
   if (find('Стена') || !find('Кровать')) throw Error('Category filter')
   await frame('furniture')
@@ -573,6 +609,8 @@ async function exercise() {
   await click('Комната')
   await pointer('down', -400, 450)
   await pointer('move', 0, 800)
+  const layers = [...board().querySelectorAll('[data-room-layer]')].map((el) => el.dataset.roomLayer)
+  if (layers.join() !== 'R205,R204,C1') throw Error('Shared partition order ' + layers.join())
   await frame('approved')
   await pointer('up', 0, 800)
   await click('Отменить')

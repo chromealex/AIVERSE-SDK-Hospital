@@ -106,6 +106,9 @@ def pieces(path):
             if material['name']=='aba699' and top['name'].endswith('.Floor'): continue
             pbr=material.setdefault('pbrMetallicRoughness',{})
             # The player uses core metallic/roughness. No offline shader or environment required.
+            if material['name']=='95c9d3':
+                material.update(name='VisionGlass',alphaMode='BLEND',doubleSided=True)
+                pbr.update(baseColorFactor=[.30,.66,.74,.27],metallicFactor=0,roughnessFactor=.10)
             if material['name']=='909c89':
                 pbr.update(metallicFactor=.38,roughnessFactor=.135)
             if material['name'] in ('c8dab9','c4cfc6','f6ead9'):
@@ -165,7 +168,7 @@ def publish(path, folder, items=()):
                 volumes.append(dict(id=len(volumes)+1,
                     center=[x+1.44*dx-.36*dz,1.03,z+1.44*dz+.36*dx],
                     halfExtents=[width*.46,.52,1.74],rotation=[34,-16+turn*90,0],
-                    feather=.32,color=[1,.92,.76],density=.72))
+                    feather=.32,color=[1,.92,.76],density=.085))
         if 'Headwall' in name or name.startswith('DESK-'):
             lights.append(dict(name=name,x=x,z=z+.6,height=1.56,color=[1,.86,.65],intensity=1.2,radius=2.2))
     post=dict(enabled=True,hdr='on',effects=[dict(type='ambientOcclusion'),dict(type='screenSpaceReflections',intensity=1,fresnel=.45,roughCutoff=.49,steps=64,maxDistance=12),dict(type='rayTracedReflections',mode='full',resolutionScale=.75,maxRoughness=.36),dict(type='bloom',intensity=.17),dict(type='smaa',threshold=.055,searchSteps=32,cornerRounding=.2)])

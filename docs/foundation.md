@@ -1,5 +1,7 @@
 # H01 · Foundation · owner review
 
+[Прозрачные двери и затенение · проверка в Studio и плеере](screenshots/h01/glass/README.md)
+
 [Проход через дверь · испытатель и координатор в Studio](screenshots/h01/walk/README.md)
 
 [Стыки стен, окон и пола · сравнение и запись Studio](screenshots/h01/joints/README.md)
