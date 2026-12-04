@@ -68,6 +68,7 @@ import {
 } from './plan'
 import { valley, ocean } from './hospitals'
 import { Revisions } from './Revisions.jsx'
+import { NativeScene } from './NativeScene.jsx'
 import { bedStatuses,bedRoom,searchObjects,occupiedConflict } from './occupancy.js'
 import { findUnderlay,setUnderlay,heightCm,calibrate,importRaster,storeRaster,readRaster } from './underlay.js'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
@@ -1364,6 +1365,8 @@ function App({ api }) {
         </div>
         {inspect && (
           <aside className="medical-fields">
+            {!shift&&<NativeScene api={api} role={role} building={building} level={level} plan={plan}
+              saved={draftBase.current} revision={draftRevision.current}/>}
             <OccupancyPanel data={occupancy} selected={selected} plan={whole} disabled={pending||offline||role==='observer'} change={changeBedStatus} refresh={refreshOccupancy}/>
             {state ? (
               <fieldset className="hf-command-group" disabled={pending || offline}>

@@ -135,7 +135,7 @@ def pieces(path):
         yield top['name'],x,z,struct.pack('<5I',magic,2,28+len(blob)+len(block),len(blob),kind)+blob+struct.pack('<II',len(block),0x004e4942)+block
 
 
-def publish(path, folder, items=()):
+def publish(path, folder, items=(), *, bindings=None):
     windows={q['code']:q for q in items if q['kind']=='window'}
     folder.mkdir(parents=True,exist_ok=False)
     (folder/'maps').mkdir()
@@ -145,8 +145,11 @@ def publish(path, folder, items=()):
     ox=round(32-(min(p[1] for p in models)+max(p[1] for p in models))/2,3)
     oz=round(32-(min(p[2] for p in models)+max(p[2] for p in models))/2,3)
     types,entities,lights,volumes={ },[],[],[]
+    linked=[]
     floors=[i for i,(name,*_) in enumerate(models) if name.endswith('.Floor')]
     if len(floors)<2: raise ValueError('The playable floor needs at least two rooms')
+    if bindings is not None and set(bindings)!={name for name,*_ in models}:
+        raise ValueError('Native assembly bindings do not match exported GLB roots')
     shared={}
     for i,(name,x,z,data) in enumerate(models):
         digest=hashlib.sha256(data).digest()
@@ -157,6 +160,8 @@ def publish(path, folder, items=()):
         key=f'part{i:03}'
         types[key]=dict(name=name,view=dict(model=asset,scale=1,forward='-z',center=False,fit=False,team='none'),sight=24)
         entities.append(dict(type=key,owner=1 if i==floors[0] else 2 if i==floors[1] else 0,pos=[x,z],components=dict(Transform=dict(y=0,scale=1),StaticModel=dict(asset=asset))))
+        if bindings is not None:
+            linked.append(dict(**bindings[name],entityIndex=i,type=key,name=name,asset=asset,pos=[x,z]))
         if name in windows or (not items and name.startswith('WINDOW-')):
             turn=windows.get(name,{}).get('angle',0)
             dx,dz=[(0,1),(-1,0),(0,-1),(1,0)][turn]
@@ -191,6 +196,8 @@ def publish(path, folder, items=()):
     write(folder/'rules.json',dict(victory='noEntities',types=types))
     write(folder/'maps/floor.json',dict(name='Foundation',size=[64,64],players=[dict(name='Demo',team=1),dict(name='Staff',team=2)],terrain=dict(rows=['.'*64]*64),entities=entities,lights=lights,
         lighting=dict(time=.5, sunDir=[.65, 1, -.22])))
+    if bindings is not None:
+        write(folder/'hospital-scene-bindings.json',dict(schema=1,origin=[ox,oz],units='metres',map='maps/floor.json',entities=linked))
 
 
 if __name__=='__main__':
