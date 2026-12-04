@@ -732,3 +732,5 @@
 .hf-revisions .hf-revision-list .au-button {min-height:36px;text-align:left;white-space:normal;height:auto}
 .hf-revisions label {display:grid;gap:8px}
 .hf-revisions pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
+
+.hf-native-path {overflow-wrap:anywhere;white-space:normal}

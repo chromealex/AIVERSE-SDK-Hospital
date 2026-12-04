@@ -31,7 +31,13 @@ rooms=[r for r in items if r['kind']=='room']
 if not rooms: raise ValueError('A floor needs at least one room')
 # Reuse evaluated kit geometry across beds and equipment on larger floors.
 templates={}
-def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1):
+bindings={}
+def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
+    def bind(group):
+        if group.name in bindings:
+            raise ValueError('Duplicate assembly name')
+        bindings[group.name]=dict(planId=source_id,part=part)
+        return group
     cached=len(items)>75 and build.__module__==kit.__name__
     if cached and build in templates:
         original=templates[build]
@@ -45,7 +51,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1):
         group.location=(x*.01,-y*.01,z*.01)
         group.rotation_euler.z=radians(angle)
         group.scale=(sx*.01,sy*.01,sz*.01)
-        return group
+        return bind(group)
     before=set(sc.objects)
     build()
     if cached or len(items)<=75:bpy.context.view_layer.update()
@@ -66,7 +72,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1):
     group.scale=(sx*.01,sy*.01,sz*.01)
     for ob in objects:
         ob.parent=group
-    return group
+    return bind(group)
 
 def block(x,y,z,w,d,h,color,r=0):
     if len(items)<=75:
@@ -126,9 +132,9 @@ def furnish(q):
         size=q['w'] or q['d']
         build=(lambda:wall(size,132)) if k=='wall' else getattr(kit,k)
         angle=(0 if q['w'] else -90) if k in ('door','wall') else -90*q['angle']
-        place(q['code'],x,y,0,build,angle,size/({'window':180,'door':110,'entrance':220}.get(k,size)))
+        place(q['code'],x,y,0,build,angle,size/({'window':180,'door':110,'entrance':220}.get(k,size)),source_id=q['id'],part=k)
     else:
-        place(q['code'],x,y,0,getattr(kit,k),-q['angle']*90+(54 if k=='chair' else 0))
+        place(q['code'],x,y,0,getattr(kit,k),-q['angle']*90+(54 if k=='chair' else 0),source_id=q['id'],part=k)
 
 
 if len(items)>75:
@@ -146,18 +152,18 @@ openings=[q for q in items if q['kind'] in ('door','window','entrance')]
 spans={}
 for r in rooms:
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
-    place(r['code']+'.Floor',x+w/2,y+d/2,0,lambda:floor(r))
+    place(r['code']+'.Floor',x+w/2,y+d/2,0,lambda:floor(r),source_id=r['id'],part='floor')
     for vertical,constant,start,end,height in edges(r):
         spans.setdefault((vertical,constant),[]).append((start,end,height,r['code']))
     if r.get('connector')=='lift':
-        place(r['code']+'.Landing',x+w/2,y+55,0,kit.lift)
+        place(r['code']+'.Landing',x+w/2,y+55,0,kit.lift,source_id=r['id'],part='landing')
     if r.get('connector')=='stairs':
-        place(r['code']+'.Landing',x+w/2,y+d/2,0,kit.stairs,-90 if w>d else 0)
+        place(r['code']+'.Landing',x+w/2,y+d/2,0,kit.stairs,-90 if w>d else 0,source_id=r['id'],part='landing')
     if r['use']=='ward' and w>=370 and not r.get('sideBed'):
         if d>=270 and not any(q['kind'] in ('window','door','entrance') and q['x']==x+w and not q['w'] and q['y']<y+176 and q['y']+q['d']>y+90 for q in items):
-            place(r['code']+'.Landscape',x+w-10,y+133,106,kit.picture)
-        place(r['code']+'.Headwall',x+w*.38,y+10,112,kit.rail)
-        place(r['code']+'.Number',x+w*.48,y+d+9,78,lambda:plaque(r))
+            place(r['code']+'.Landscape',x+w-10,y+133,106,kit.picture,source_id=r['id'],part='landscape')
+        place(r['code']+'.Headwall',x+w*.38,y+10,112,kit.rail,source_id=r['id'],part='headwall')
+        place(r['code']+'.Number',x+w*.48,y+d+9,78,lambda:plaque(r),source_id=r['id'],part='number')
 runs=[]
 junctions={}
 for (vertical,constant),seg in spans.items():
@@ -195,13 +201,14 @@ def corner_return(point,vertical):
             return 0
     return WALL_WIDTH/2
 
+room_ids={r['code']:r['id'] for r in rooms}
 for vertical,constant,a,b,owner,ends in runs:
     a-=corner_return(ends[0],vertical)
     b+=corner_return(ends[1],vertical)
     middle=(a+b)/2
     x,y=(constant,middle) if vertical else (middle,constant)
     color=accents[owner[3]] if vertical else 'c8bcaf'
-    place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0)
+    place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0,source_id=room_ids[owner[3]],part='wall')
 if len(items)<=75:
     for obj in items:furnish(obj)
 
@@ -209,4 +216,4 @@ if len(items)<=75:
 bpy.ops.export_scene.gltf(filepath=str(out/'ward.glb'),export_format='GLB',export_apply=True,
                           export_yup=True,export_cameras=False,export_lights=False,export_extras=False)
 from project import publish
-publish(out/'ward.glb',out/'Foundation',items)
+publish(out/'ward.glb',out/'Foundation',items,bindings=bindings)

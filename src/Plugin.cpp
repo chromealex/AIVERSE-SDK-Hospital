@@ -1,6 +1,7 @@
 #include "Shift.h"
 #include "Occupancy.h"
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <sqlite3.h>
 
@@ -257,6 +258,47 @@ J layoutOperation(Db &db,const S &project,const S &op,const J &args,const J &dra
     db.query("INSERT OR REPLACE INTO documents VALUES('layout:published',?)",{std::to_string(current)});
     return put(J::object(),"publishedRevision",n(current),"currentRevision",n(current));
 }
+// Only inspect the fixed revision cache, never a caller-provided path.
+J sceneStatus(const S &project, const J &args, const J &draft) {
+    const auto building=label(args,"building");
+    const int level=integer(args,"level",0,31);
+    const int revision=int(draft.getInt("revision"));
+    auto result=put(J::object(),"revision",n(revision),"ready",flag(false));
+    if(!revision) return result;
+    bool known=building=="main";
+    for(auto &b:draft["plan"]["buildings"].items()) if(b.getStr("id")==building) known=true;
+    if(!known) return result;
+    S encoded="b";
+    for(unsigned char c:building) {
+        encoded+="0123456789abcdef"[c>>4];
+        encoded+="0123456789abcdef"[c&15];
+    }
+    const fs::path root=fs::path(project);
+    const fs::path relative=fs::path(".hospital-demo")/"scene-cache"/("r"+std::to_string(revision))/encoded/("f"+std::to_string(level));
+    auto dir=root;
+    for(const auto &part:relative) {
+        dir/=part;
+        if(fs::is_symlink(dir)||!fs::is_directory(dir)) return result;
+    }
+    const auto file=dir/"ready.json", native=dir/"Foundation";
+    if(fs::is_symlink(file)||!fs::is_regular_file(file)||fs::file_size(file)>4096||
+       fs::is_symlink(native)||!fs::is_directory(native)) return result;
+    for(auto name:{"Foundation.aiverse","hospital-scene-bindings.json"})
+        if(fs::is_symlink(native/name)||!fs::is_regular_file(native/name)) return result;
+    std::ifstream in(file,std::ios::binary);
+    S bytes((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+    try {
+        auto marker=J::parse(bytes);
+        if(marker.getInt("schema")!=1||marker.getInt("exporterVersion")!=1||
+           marker.getInt("revision")!=revision||marker.getStr("building")!=building||
+           marker.getInt("level")!=level||marker.getInt("entities")<=0||
+           marker.getStr("projectFile")!="Foundation/Foundation.aiverse") return result;
+        result.set("ready",flag(true));
+        result.set("entities",marker["entities"]);
+        result.set("projectFile",str((relative/"Foundation/Foundation.aiverse").generic_string()));
+    } catch(const std::exception &) {}
+    return result;
+}
 J execute(const S &project, const J &args) {
     check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
@@ -264,7 +306,7 @@ J execute(const S &project, const J &args) {
     check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
     const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read" ||
-                         op == "layout_list" || op == "layout_get" || op == "layout_published";
+                         op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status";
     check(reading || role != "observer", "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
@@ -280,6 +322,12 @@ J execute(const S &project, const J &args) {
     if (op=="occupancy_read" || op=="occupancy_set") {
         auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
         auto result=occupancyOperation(db,op,args,bytes.empty()?J::object():J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op=="layout_scene_status") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=sceneStatus(project,args,bytes.empty()?J::object():J::parse(bytes));
         db.query("COMMIT");
         return result;
     }
@@ -434,7 +482,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore or layout_publish.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");
