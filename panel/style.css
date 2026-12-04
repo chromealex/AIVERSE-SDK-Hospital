@@ -719,3 +719,10 @@
   font-weight: 600;
   white-space: normal;
 }
+
+.hf-search-results {max-height: min(52vh, 500px);overflow: auto;padding: 4px}
+.hf-search-results .au-button {display: flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;height:auto}
+.hf-search-results small {opacity:.8}
+.hf-occupancy > summary {cursor:pointer;padding:8px 0}
+.hf-occupancy > .hf-extra {padding-top:8px}
+.hf-occupancy label {display:grid;gap:8px}

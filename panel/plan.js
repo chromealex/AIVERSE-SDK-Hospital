@@ -279,8 +279,10 @@ export function position(p, items) {
     if (rooms.some((r) => overlaps(r, p))) return 'Комнаты пересекаются'
   } else if (solid(p)) {
     const box = placementBox(p)
-    if (!rooms.some((r) => inside(r, box.x, box.y) && inside(r, box.x + box.w, box.y + box.d)))
-      return 'Предмет выходит за стену'
+    const containing = rooms.filter((r) => inside(r, box.x, box.y) && inside(r, box.x + box.w, box.y + box.d))
+    if (!containing.length) return 'Предмет выходит за стену'
+    if (p.kind === 'bed' && (containing.length !== 1 || containing[0].use !== 'ward'))
+      return 'Кровать должна стоять в палате'
     if (rest.some((q) => solid(q) && overlaps(placementBox(q), box))) return 'Место занято · переместите предмет'
   } else if (p.kind !== 'wall') {
     if (rooms.filter((r) => boundary(r, p)).length !== (p.kind === 'door' ? 2 : 1))
