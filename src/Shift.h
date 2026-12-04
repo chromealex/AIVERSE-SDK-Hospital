@@ -1,5 +1,5 @@
 #pragma once
-#include "Plan.h"
+#include "Crossing.h"
 #include <cstdio>
 #include <ctime>
 
@@ -248,6 +248,14 @@ struct Shift {
             check(now() + steps <= 86400, "End of demo day");
             for (int i = 0; i < steps; i++) {
                 info.set("tick", n(now() + 1));
+                auto &badge = device("Badge");
+                if (badge.has("walk")) {
+                    auto elapsed = badge["walk"].getInt("elapsed");
+                    if (now() >= badge.getInt("expires") || !info.getBool("onDuty"))
+                        badge.erase("walk");
+                    else if (elapsed < 20)
+                        positionCrossing(badge, int(elapsed + 1));
+                }
                 if (now() % 5 == 0)
                     for (auto &[id, e] : devices)
                         advance(id, e);
@@ -255,6 +263,8 @@ struct Shift {
         } else if (op == "duty") {
             check(c["enabled"].type() == J::Type::Bool, "Expected duty state");
             info.set("onDuty", c["enabled"]);
+            if (!info.getBool("onDuty"))
+                device("Badge").erase("walk");
         } else if (op == "close" || op == "meeting") {
             auto task = label(c, "taskId");
             check(tasks.count(task), "Unknown task");
@@ -280,13 +290,24 @@ struct Shift {
                     check(connected(from, next.str()), "No direct route");
                     from = next.str();
                 }
-                put(d, "route", path, "due", n(now() + 1));
+                if (c.has("door")) {
+                    check(id == "Badge" && path.size() == 2 && path[1].str() == d.getStr("truth"),
+                          "Expected a round trip for Badge");
+                    d.set("walk", crossing(info, d.getStr("truth"), path[0].str(), label(c, "door")));
+                    d.erase("route");
+                    d.erase("due");
+                    positionCrossing(d, 0);
+                } else {
+                    d.erase("walk");
+                    put(d, "route", path, "due", n(now() + 1));
+                }
             } else if (op == "move") {
                 check(available(d) && (id != "Badge" || info.getBool("onDuty")), "No active device");
                 S z = label(c, "zone");
                 check(connected(d.getStr("truth"), z), "No direct route");
                 d.erase("route");
                 d.erase("due");
+                d.erase("walk");
                 d.set("truth", str(z));
                 sample(id);
             } else if (op == "sample")
@@ -302,6 +323,7 @@ struct Shift {
                 put(d, "owner", str(owner), "bound", n(now()), "expires",
                     n(op == "bind" ? now() + integer(c, "ttl", 1, 86400) : now()));
                 d.erase("zone");
+                d.erase("walk");
                 d.erase("route");
                 d.erase("due");
                 d.erase("candidate");
@@ -323,6 +345,7 @@ struct Shift {
                               (id == "Badge" && !info.getBool("onDuty"));
                 if (!tester || hidden) {
                     d.erase("truth");
+                    d.erase("walk");
                     d.erase("route");
                     d.erase("due");
                 }

@@ -561,6 +561,47 @@ function Badge({ x, y, label, alert = false, unit }) {
     </g>
   )
 }
+function Crossing({ walk, unit }) {
+  const project = (p) => xy(p.x, p.y)
+  const route = [walk.start, walk.gate, walk.end]
+    .map(project)
+    .map((p) => p.join(','))
+    .join(' ')
+  const point = project(walk.point)
+  return (
+    <g
+      pointerEvents="none"
+      data-walk={walk.door}
+      data-elapsed={walk.elapsed}
+      aria-label="Траектория модели Badge"
+    >
+      <polyline points={route} fill="none" stroke="#2e2449" strokeWidth={6 * unit} strokeLinecap="round" />
+      <polyline
+        points={route}
+        fill="none"
+        stroke="#e6dbff"
+        strokeWidth={3 * unit}
+        strokeDasharray={8 * unit + ' ' + 4 * unit}
+      />
+      {[walk.start, walk.end].map((p) => (
+        <circle
+          key={p.zone}
+          cx={project(p)[0]}
+          cy={project(p)[1]}
+          r={5 * unit}
+          fill="#f5f1ff"
+          stroke="#503482"
+          strokeWidth={2 * unit}
+        />
+      ))}
+      <g transform={'translate(' + point.join(' ') + ') scale(' + unit + ')'}>
+        <circle r="15" fill="#7042b8" stroke="white" strokeWidth="2.5" />
+        <circle cy="-4" r="4" fill="#fff" />
+        <path d="M-7 7Q-7 0 0 0T7 7Z" fill="#fff" />
+      </g>
+    </g>
+  )
+}
 export function Scene({
   plan,
   ghost,
@@ -572,6 +613,7 @@ export function Scene({
   svgRef,
   issues = [],
   state,
+  walk,
   task,
   mini = false,
 }) {
@@ -747,6 +789,7 @@ export function Scene({
               alert={!state.devices[o.code]?.online}
             />
           ))}
+      {walk && <Crossing walk={walk} unit={unit} />}
       {sel && !ghost && !mini && (
         <g pointerEvents="none">
           <polygon

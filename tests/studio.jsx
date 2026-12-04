@@ -366,6 +366,54 @@ async function exercise() {
     button.click()
     await delay(380)
   }
+  if (phase === 'walk') {
+    await choose('Палата 204')
+    await click('Смена')
+    await wait(() => find('Вызов'), 'Start walk')
+    const details = document.querySelector('.hf aside details')
+    details.open = true
+    await click('Туда и обратно · R204')
+    details.open = false
+    document.querySelector('.hf aside').scrollTop = 0
+    const checkWalk = async (t) => {
+      await wait(
+        () => board().querySelector('[data-walk="DOOR-1"]')?.dataset.elapsed === String(t),
+        'Walk step ' + t,
+      )
+      if (!document.querySelector('.hf-walk')?.innerText.includes(t + ' из 20 с'))
+        throw Error('Wrong walk time')
+    }
+    await checkWalk(0)
+    await frame('video-start')
+    for (let i = 1; i <= 20; i++) {
+      await click('Шаг')
+      await checkWalk(i)
+      await delay(190)
+      if (i === 5 || i === 10 || i === 20) {
+        const label = i === 5 ? 'Зона уточняется' : i === 10 ? 'Зона · R204' : 'Зона · C1'
+        if (!document.querySelector('.hf aside').innerText.includes(label)) throw Error('Wrong estimate ' + i)
+        await frame('walk' + i)
+      }
+      if (i === 8) {
+        const role = document.querySelector('select[aria-label="Режим"]')
+        const switchTo = async (value) => {
+          role.value = value
+          role.dispatchEvent(new Event('change', { bubbles: true }))
+          await delay(300)
+          await wait(idle, 'Switch role')
+        }
+        await switchTo('coordinator')
+        if (board().querySelector('[data-walk]') || document.querySelector('.hf-walk') || find('Шаг'))
+          throw Error('Model visible to coordinator')
+        await frame('walk-coordinator')
+        await switchTo('tester')
+        await checkWalk(8)
+        await frame('walk-tester')
+      }
+    }
+    await frame('video-end')
+    return
+  }
   if (phase === 'hospital') {
     const onPlan = (id) => board().querySelector('[data-id="' + id + '"]')
     await choose('Valley · вся больница')

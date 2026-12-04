@@ -941,6 +941,11 @@ function App({ api }) {
             events={events}
             issues={shift ? [] : issues}
             state={state}
+            walk={
+              role === 'tester' && state?.devices.Badge.walk?.level === level
+                ? state.devices.Badge.walk
+                : null
+            }
             task={task}
           />
           <div className="hf-zoom">

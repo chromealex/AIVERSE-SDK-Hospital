@@ -691,3 +691,20 @@
 .hf .hf-main > aside > .hf-command-group > * {
   flex-shrink: 0;
 }
+
+.hf .hf-walk {
+  border-color: #aa87ee;
+  background: #28203d;
+  overflow-wrap: anywhere;
+}
+.hf .hf-walk h3 {
+  color: #d7c0ff;
+}
+.hf .hf-walk h3::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #7042b8;
+  border: 2px solid white;
+}

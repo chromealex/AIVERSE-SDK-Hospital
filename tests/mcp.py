@@ -32,6 +32,15 @@ with tempfile.TemporaryDirectory() as path:
     tools,replies=run(current,project,[(op,dict(action='start',revision=0,plan=ward)),(op,dict(action='read'))])
     assert replies[0]['state']==replies[1]['state']
     assert len(replies[0]['state']['links'])==1
+    walk=dict(action='route',id='Badge',door='DOOR-1',path=['R204','C1'],role='tester',run=1,commandId='walk')
+    step=dict(action='step',seconds=5,role='tester',run=1,commandId='cross')
+    _,states=run(current,project,[(op,walk),(op,step),(op,dict(action='read',role='coordinator')),
+                                  (op,dict(action='replay',role='tester'))])
+    badge=states[1]['state']['devices']['Badge']
+    assert badge['walk']['point']==dict(x=370,y=450) and badge['status']=='uncertain'
+    assert 'walk' not in states[2]['state']['devices']['Badge']
+    assert states[3]['state']==states[1]['state']
+    print('MCP door walk at 5 s, coordinator view and replay passed')
     def manage(action):
         return subprocess.run([sys.executable,engine/'tools/medical-sdk/manager.py','--json',action],
             capture_output=True,text=True,env={**os.environ,'AIVERSE_STUDIO_PLUGIN_HOME':str(current)})

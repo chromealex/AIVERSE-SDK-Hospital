@@ -241,6 +241,20 @@ export function Monitor({
           )}
         </section>
       ))}
+      {role === 'tester' && stamp.walk && (
+        <section className="hf-signal hf-walk">
+          <h3>Модель · Badge</h3>
+          <strong>
+            {stamp.truth} · {stamp.walk.elapsed} из 20 с
+          </strong>
+          <small>
+            {stamp.walk.start.zone} → {stamp.walk.end.zone} → {stamp.walk.start.zone}
+          </small>
+          <small>
+            X {stamp.walk.point.x} см · Y {stamp.walk.point.y} см
+          </small>
+        </section>
+      )}
       <section className="hf-signal">
         <h3>
           <Radio size={16} /> Badge · {status[stamp.status]}
@@ -328,8 +342,15 @@ export function Monitor({
                             Перейти · {zone}
                           </B>
                           <B
+                            title={e.door || e.kind}
                             onClick={() =>
-                              run({ action: 'route', id, path: [zone, d.truth], note: 'Маршрут ' + id })
+                              run({
+                                action: 'route',
+                                id,
+                                path: [zone, d.truth],
+                                ...(id === 'Badge' && e.door ? { door: e.door } : {}),
+                                note: 'Маршрут ' + id,
+                              })
                             }
                           >
                             Туда и обратно · {zone}
