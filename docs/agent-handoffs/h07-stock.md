@@ -14,7 +14,10 @@ failure, repeated write-off.
   through patient wards or rooms listed by `flow_guest_restrict` (it may start or end there).
 - Studio «Склад и очередь». Voice: the device's own dictation fills a text field (ordinary text editing); the panel
   parses «списать 2 GLV-M» / «use 2 GLV-M» and asks for confirmation. Capturing the microphone inside Studio is NOT
-  implemented: it needs an InputFlow voice source in the engine first (AGENTS: no second input path).
+  implemented yet. The engine side exists since InputFlow Stage 66 (AIVERSE `feature/inputflow-voice-dec05`:
+  `Device::Voice`, `VoiceGrammar`, `VoiceInput`); the panel switches to it after Stage 67 (Studio Web voice transport
+  and a native macOS recognizer) — then «списать N <item>» becomes a Voice-bound Action that still opens the same
+  confirmation.
 
 ## Evidence (Linux container, local Medical SDK stand-in; not the Mac gate)
 
