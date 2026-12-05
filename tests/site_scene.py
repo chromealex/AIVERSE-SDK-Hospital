@@ -159,6 +159,23 @@ def main(headless=None):
             pass
         else:
             raise AssertionError('Tampered site marker must be rejected')
+        # Cutaway at level 2: no floor above 2, level 1 muted (structure only, translucent grey), no terrain models.
+        cut_marker, cut_target, _ = site_scene.export(project, runner=fake_export, render_signs=render, cutaway=2)
+        cut = cut_target / 'Foundation'
+        cut_info = json.loads((cut / 'hospital-site.json').read_text())
+        cut_map = json.loads((cut / 'maps/site.json').read_text())
+        levels = {r['level'] for r in cut_info['entities'] if r['kind'] == 'floor'}
+        assert levels == {1, 2}, levels
+        assert 'roadNetwork' not in cut_map and not cut_info['helipads']
+        assert {r['kind'] for r in cut_info['entities']} == {'floor', 'base'}
+        for row in cut_info['entities']:
+            if row['kind'] == 'floor' and row['level'] == 1:
+                assert site_scene.structural(row['part']), row['part']
+                data = (cut / row['asset']).read_bytes()
+                doc = json.loads(data[20:20 + struct.unpack_from('<I', data, 12)[0]])
+                assert all(m['alphaMode'] == 'BLEND' and m['pbrMetallicRoughness']['baseColorFactor'] == site_scene.MUTED
+                           for m in doc['materials'])
+        assert cut_target != target
         if headless:
             result = subprocess.run([headless, '--project', str(out), '--map', 'maps/site.json', '--max-seconds', '5', '--quiet'], capture_output=True,
                                     text=True, timeout=300)

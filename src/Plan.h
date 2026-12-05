@@ -109,7 +109,7 @@ inline void siteIssues(const J &plan, J &issues);
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
-    check(plan["items"].isArray() && plan["items"].size() <= 768, "Invalid floor");
+    check(plan["items"].isArray() && plan["items"].size() <= 8192, "Invalid floor");
     std::set<S> buildings{"main"}, explicitBuildings;
     if (plan.has("buildings")) {
         check(plan["buildings"].isArray() && plan["buildings"].size() <= 16, "Invalid buildings");

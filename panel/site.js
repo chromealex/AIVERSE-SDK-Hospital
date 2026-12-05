@@ -154,7 +154,7 @@ export function duplicateBuilding(plan, id) {
       if (o.departmentId) next.departmentId = departmentIds.get(o.departmentId)
       return next
     })
-  if (plan.items.length + items.length > 768) return null
+  if (plan.items.length + items.length > 8192) return null
   const levels = (plan.levels || []).filter((l) => buildingOf(l) === id).map((l) => ({ ...l, building: target }))
   const underlays = (plan.underlays || []).filter((u) => buildingOf(u) === id).map((u) => ({ ...u, building: target }))
   const sourceEntry = entry(plan, id)

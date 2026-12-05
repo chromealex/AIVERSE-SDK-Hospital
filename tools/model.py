@@ -30,6 +30,8 @@ items=[o for o in plan['items'] if o.get('level',1)==level and o.get('building',
 rooms=[r for r in items if r['kind']=='room']
 
 if not rooms: raise ValueError('A floor needs at least one room')
+# Massing floors (shell rooms) and large floors build in bulk: plain meshes, no per-piece graph updates.
+BULK=len(items)>75 or any(r.get('shell') for r in rooms)
 # Reuse evaluated kit geometry across beds and equipment on larger floors.
 templates={}
 bindings={}
@@ -39,7 +41,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
             raise ValueError('Duplicate assembly name')
         bindings[group.name]=dict(planId=source_id,part=part)
         return group
-    cached=len(items)>75 and build.__module__==kit.__name__
+    cached=BULK and build.__module__==kit.__name__
     if cached and build in templates:
         original=templates[build]
         group=original.copy()
@@ -55,7 +57,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
         return bind(group)
     before=set(sc.objects)
     build()
-    if cached or len(items)<=75:bpy.context.view_layer.update()
+    if cached or not BULK:bpy.context.view_layer.update()
     objects=sorted(set(sc.objects)-before,key=lambda o:o.name)
     if cached:
         # Collapse each rigid assembly once, retaining material slots and normals.
@@ -76,7 +78,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
     return bind(group)
 
 def block(x,y,z,w,d,h,color,r=0):
-    if len(items)<=75:
+    if not BULK:
         return kit.b(x,y,z,w,d,h,color,r)
     # Bulk creation avoids rebuilding the full Blender dependency graph per wall.
     verts=[(x+i*w/2,y+j*d/2,z+k*h/2) for k in (-1,1) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
@@ -226,6 +228,14 @@ for vertical,constant,a,b,owner,ends in runs:
     x,y=(constant,middle) if vertical else (middle,constant)
     color=accents[owner[3]] if vertical or owner[3] in shells else 'c8bcaf'
     place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part)
+    if owner[3] in shells and b-a>=200:
+        # Facade of a massing floor: a glazed band with mullions on both faces (the inner face stays hidden).
+        def glazing(length=b-a):
+            for side in (-1,1):
+                block(0,side*(WALL_WIDTH/2+.8),195,length-40,1.6,150,'4d6573')
+                for k in range(int((length-40)//600)+1):
+                    block(-(length-40)/2+k*600,side*(WALL_WIDTH/2+1.6),195,10,1.6,154,'e7e2d9')
+        place(owner[3]+'.Glazing',x,y,0,glazing,-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part+':glazing')
 if len(items)<=75:
     for obj in items:furnish(obj)
 

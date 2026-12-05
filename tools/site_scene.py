@@ -102,6 +102,57 @@ def turn(deg, x, y):
     return x, y
 
 
+
+DRAFTING_SHADES = ([.012, .038, .064, 1], [.021, .061, .088, 1])
+
+
+def strip_drafting_base(data):
+    """Remove the dark drafting surface (and its grid) that a single-floor export puts under its first floor:
+    on the site it would float as a large plane at every level. Other primitives and buffers stay as they are."""
+    if data[:4] != b'glTF':
+        return data
+    length = struct.unpack('<I', data[12:16])[0]
+    doc = json.loads(data[20:20 + length])
+    mats = doc.get('materials', [])
+    base = {i for i, m in enumerate(mats) if 'name' not in m
+            and m.get('pbrMetallicRoughness', {}).get('baseColorFactor') in DRAFTING_SHADES}
+    if not base:
+        return data
+    for mesh in doc.get('meshes', []):
+        mesh['primitives'] = [p for p in mesh['primitives'] if p.get('material') not in base]
+    blob = json.dumps(doc, separators=(',', ':')).encode()
+    blob += b' ' * (-len(blob) % 4)
+    rest = data[20 + length:]
+    return struct.pack('<5I', 0x46546C67, 2, 20 + len(blob) + len(rest), len(blob), 0x4E4F534A) + blob + rest
+
+
+MUTED = [.62, .67, .73, .3]
+STRUCTURE = ('floor', 'door', 'window', 'entrance')
+
+
+def mute_glb(data):
+    """A floor below the cut: every material becomes a pale translucent grey without textures."""
+    if data[:4] != b'glTF':
+        return data
+    length = struct.unpack('<I', data[12:16])[0]
+    doc = json.loads(data[20:20 + length])
+    for m in doc.get('materials', []):
+        for key in ('extras', 'emissiveFactor', 'emissiveTexture', 'normalTexture', 'occlusionTexture'):
+            m.pop(key, None)
+        m['alphaMode'] = 'BLEND'
+        m['doubleSided'] = True
+        m['pbrMetallicRoughness'] = dict(baseColorFactor=MUTED, metallicFactor=0, roughnessFactor=1)
+    blob = json.dumps(doc, separators=(',', ':')).encode()
+    blob += b' ' * (-len(blob) % 4)
+    rest = data[20 + length:]
+    return struct.pack('<5I', 0x46546C67, 2, 20 + len(blob) + len(rest), len(blob), 0x4E4F534A) + blob + rest
+
+
+def structural(part):
+    """Floor slabs, walls and openings; furniture, roofs and facade glazing are left out of a muted floor."""
+    return part in STRUCTURE or (part.startswith('wall:') and not part.endswith(':glazing'))
+
+
 def site_signs(site):
     """English site signage, all as textures: helipad marking, parking signs, ambulance bay."""
     wanted = []
@@ -114,7 +165,7 @@ def site_signs(site):
     return wanted
 
 
-def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.render):
+def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.render, cutaway=None):
     """floors: {(building, level): exported folder containing Foundation/}. Writes out/ (must not exist)."""
     profiles = plan.get('site', {}).get('profiles', {})
     level_height = profiles.get('levelHeightCm', 360) / 100
@@ -176,6 +227,10 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
                              type=key, asset=asset, pos=entities[-1]['pos'], **(extra or {})))
 
     for (building, level), folder in sorted(floors.items()):
+        if cutaway and level > cutaway:
+            continue
+        # Cutaway: the chosen level is shown whole, every level below it muted (structure only).
+        muted = bool(cutaway) and level < cutaway
         project = folder / 'Foundation'
         at = placements[building]
         angle = degrees(at)
@@ -184,7 +239,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         floor_map = json.loads((project / 'maps/floor.json').read_text())
         game = game or json.loads((project / 'game.json').read_text())
         origin = manifest.get('origin', [0, 0])
-        prefix = 'b' + building.encode('utf-8').hex() + f'-f{level}'
+        prefix = 'b' + building.encode('utf-8').hex() + f'-f{level}' + ('-muted' if muted else '')
         copied = {}
         rows = {r['entityIndex']: r for r in manifest['entities']}
 
@@ -194,16 +249,20 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
 
         for index, entity in enumerate(floor_map['entities']):
             asset = entity['components']['StaticModel']['asset']
+            row = rows[index]
+            if cutaway and (row['part'] == 'roof' or (muted and not structural(row['part']))):
+                continue
             if asset not in copied:
                 target = f'content/{prefix}/{Path(asset).name}'
                 (out / target).parent.mkdir(parents=True, exist_ok=True)
-                data = (project / asset).read_bytes()
+                data = strip_drafting_base((project / asset).read_bytes())
+                if muted:
+                    data = mute_glb(data)
                 if floor_signs[(building, level)] and asset.endswith('.glb'):
                     data = signs.retarget_glb(data, signs.layout(floor_signs[(building, level)]), atlas,
                                               '../' + signs.ATLAS)
                 (out / target).write_bytes(data)
                 copied[asset] = target
-            row = rows[index]
             transform = dict(entity['components'].get('Transform', {}))
             transform['y'] = round(transform.get('y', 0) + (level - 1) * level_height, 4)
             # Transform yaw is counter-clockwise; a site quarter turn is clockwise on screen.
@@ -211,7 +270,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
             # Keep player ownership (badge and band markers): a map without owned entities ends the match at once.
             add('floor', row['planId'], row['part'], copied[asset], place(*entity['pos']), transform,
                 dict(building=building, level=level), owner=entity.get('owner', 0))
-        for light in floor_map.get('lights', []):
+        for light in ([] if muted else floor_map.get('lights', [])):
             x, z = place(light['x'], light['z'])
             moved = dict(light, x=round(x, 4), z=round(z, 4), name=f'{prefix}.{light.get("name", "light")}',
                          height=round(light.get('height', 0) + (level - 1) * level_height, 4))
@@ -235,7 +294,17 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         return path
 
     helipads = []
-    for h in site.get('helipads', []):
+    if cutaway:
+        # No terrain, roads or site furniture in a cutaway: one drafting surface with a 5 m grid under the campus.
+        span = max(width, height) * .8
+        grid = []
+        for k in range(int(-span / 5), int(span / 5) + 1):
+            t = k * 5
+            grid += [flat(t - .04, -span, t + .04, span, -.085), flat(-span, t - .04, span, t + .04, -.085)]
+        add('base', 'drafting', 'surface', model('drafting-surface', [flat(-span, -span, span, span, -.09)], [.012, .038, .064, 1]),
+            (width / 2, height / 2), dict(y=0))
+        add('base', 'drafting', 'grid', model('drafting-grid', grid, [.021, .061, .088, 1]), (width / 2, height / 2), dict(y=0))
+    for h in ([] if cutaway else site.get('helipads', [])):
         half = h['sizeCm'] / 200
         if h['placement'] == 'roof':
             at = placements.get(h['building'])
@@ -252,7 +321,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         add('helipad', h['id'], 'marking', sign_model('helipad', [flat(-half * .9, -half * .9, half * .9, half * .9, .03)], True),
             (x, z), dict(y=round(y, 4)))
         helipads.append(dict(id=h['id'], placement=h['placement'], pos=[round(x, 4), round(z, 4)], elevation=round(y, 3)))
-    for lot in site.get('parking', []):
+    for lot in ([] if cutaway else site.get('parking', [])):
         w, d = lot['w'] / 100, lot['d'] / 100
         stall = (profiles.get('parking', {}).get('stallWcm', 250) if lot['kind'] != 'ambulance'
                  else profiles.get('vehicle', {}).get('widthCm', 240) + 100) / 100
@@ -271,7 +340,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
 
     # Roads: the engine's own network, shifted into map cells (1 cell = 1 metre).
     road_network = None
-    if site.get('roads'):
+    if site.get('roads') and not cutaway:
         net = json.loads(json.dumps(site['roads']['network']))
         for node in net['nodes']:
             node['x'] += ox
@@ -326,11 +395,12 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
     return len(entities)
 
 
-def site_dir(project, revision):
-    return project / '.hospital-demo' / 'scene-cache' / f'v{sync_scene.EXPORTER_VERSION}' / f'r{revision}' / 'site'
+def site_dir(project, revision, cutaway=None):
+    name = f'site-l{cutaway}' if cutaway else 'site'
+    return project / '.hospital-demo' / 'scene-cache' / f'v{sync_scene.EXPORTER_VERSION}' / f'r{revision}' / name
 
 
-def export(project, revision=None, published=False, *, runner=subprocess.run, render_signs=signs.render):
+def export(project, revision=None, published=False, *, runner=subprocess.run, render_signs=signs.render, cutaway=None):
     project = project.resolve()
     snapshot = sync_scene.read_snapshot(project, revision, published)
     plan, rev = snapshot['plan'], snapshot['revision']
@@ -342,6 +412,8 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     for building in placed:
         levels = sorted({o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == building})
         for level in levels:
+            if cutaway and level > cutaway:
+                continue
             try:
                 sync_scene.floor_items(plan, building, level)
             except ValueError as e:
@@ -349,9 +421,9 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
                 continue
             _, folder, _ = sync_scene.sync(project, building, level, rev, runner=runner)
             floors[(building, level)] = folder
-    target = site_dir(project, rev)
+    target = site_dir(project, rev, cutaway)
     sync_scene.check_path(project, target)
-    fingerprint = sync_scene.digest(dict(plan=plan, floors={f'{b}/{l}': json.loads(sync_scene.read_marker(project, f))
+    fingerprint = sync_scene.digest(dict(plan=plan, cutaway=cutaway, floors={f'{b}/{l}': json.loads(sync_scene.read_marker(project, f))
                                                             for (b, l), f in floors.items()}))
     if target.exists():
         marker = json.loads((target / 'ready.json').read_text())
@@ -361,7 +433,7 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.site-stage-', dir=target.parent) as tmp:
         stage = Path(tmp) / 'site'
-        count = compose(plan, rev, floors, stage / 'Foundation', skipped=skipped, render_signs=render_signs)
+        count = compose(plan, rev, floors, stage / 'Foundation', skipped=skipped, render_signs=render_signs, cutaway=cutaway)
         marker = dict(schema=1, exporterVersion=SITE_EXPORTER_VERSION, revision=rev, sha256=fingerprint, entities=count,
                       projectFile='Foundation/Foundation.aiverse', files=sync_scene.export_hashes(stage))
         (stage / 'ready.json').write_text(json.dumps(marker, ensure_ascii=False) + '\n')
@@ -375,8 +447,12 @@ def main():
     select = parser.add_mutually_exclusive_group()
     select.add_argument('--revision', type=int)
     select.add_argument('--published', action='store_true')
+    parser.add_argument('--level', type=int, help='Cutaway: this floor of every building, the floors below muted, '
+                                                  'nothing above, no terrain or roads')
     args = parser.parse_args()
-    marker, target, built = export(args.project, args.revision, args.published)
+    if args.level is not None and not 1 <= args.level <= 31:
+        parser.error('--level must be 1..31')
+    marker, target, built = export(args.project, args.revision, args.published, cutaway=args.level)
     print(json.dumps(dict(built=built, project=str(target.relative_to(args.project.resolve()) / marker['projectFile']),
                           entities=marker['entities'], revision=marker['revision']), ensure_ascii=False))
 

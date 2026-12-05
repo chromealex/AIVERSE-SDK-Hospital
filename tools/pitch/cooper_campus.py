@@ -143,6 +143,114 @@ def unit(level, ox, oy, prefix):
     return out, dict(x=ox, y=oy, w=3240, d=2360)
 
 
+# Interior programme of the two detailed floors per building (an example layout, not Cooper's).
+PROGRAM = {'main': ('clinic', 'ward'), 'TWA': ('ward', 'ward'), 'RMH': ('ward', 'ward'), 'MDA': ('clinic', 'clinic'),
+           'SHP': ('clinic', 'office'), 'ERB': ('lab', 'lab'), 'CMS': ('office', 'lab'), 'G1': ('garage', 'garage'),
+           'G3': ('garage', 'garage')}
+DETAILED = (1, 2)
+SERIAL = [0]   # item numbers stay unique across every outline and floor
+ROOM, CORRIDOR = 700, 260
+
+
+def furniture(kind, w, d):
+    """Pieces of one room type in room coordinates, door on the bottom edge: (kind, x, y, w, d, angle)."""
+    if kind == 'ward':
+        return [('bed', w // 2 - 57, 26, 115, 220, 0), ('chair', w - 120, 60, 84, 82, 0), ('cabinet', 20, 16, 74, 56, 0),
+                ('iv', w // 2 - 130, 100, 48, 48, 0)]
+    if kind == 'exam':
+        return [('therapy', 50, 40, 110, 210, 0), ('workdesk', w - 200, 30, 154, 78, 0), ('swivel', w - 160, 120, 70, 70, 0),
+                ('visitor', w - 270, 130, 70, 74, 0)]
+    if kind == 'office':
+        return [('workdesk', 50, 40, 154, 78, 0), ('swivel', 90, 130, 70, 70, 0), ('workdesk', w - 210, 40, 154, 78, 0),
+                ('swivel', w - 170, 130, 70, 70, 0)]
+    if kind == 'lab':
+        return [('labbench', 60, 30, 280, 96, 0), ('stool', 110, 140, 54, 62, 0), ('stool', 230, 140, 54, 62, 0),
+                ('utility', w - 220, 30, 180, 94, 0)]
+    if kind == 'imaging':
+        return [('mri', w // 2 - 118, 60, 236, 360, 0)]
+    if kind == 'xray':
+        return [('xray', w // 2 - 145, 80, 290, 150, 0), ('workdesk', 40, d - 200, 154, 78, 0)]
+    if kind == 'waiting':
+        return [('couch', 40, 40, 204, 80, 0), ('couch', w - 244, 40, 204, 80, 0), ('plant', w // 2 - 27, 60, 54, 54, 0)]
+    if kind == 'station':
+        return [('reception', w // 2 - 254, 120, 508, 224, 0)]
+    return []
+
+
+def room_kinds(programme, i):
+    """Room type for the i-th room of a floor: wards and clinics get a station every eight rooms."""
+    if programme == 'ward':
+        return 'station' if i % 8 == 4 else 'ward'
+    if programme == 'clinic':
+        return ('station', 'exam', 'exam', 'waiting', 'exam', 'xray', 'exam', 'imaging')[i % 8]
+    return programme
+
+
+def layout(poly, level, building, bid, programme, exclude=()):
+    """Bands of rooms on both sides of a corridor across the building's own grid, with doors to the corridor,
+    windows on the outside and furniture by programme. Only cells fully inside the outline are used."""
+    xs, ys = [p[0] for p in poly], [p[1] for p in poly]
+    x0, y0 = math.floor(min(xs) / 100) * 100, math.floor(min(ys) / 100) * 100
+    cols = int((max(xs) - x0) // ROOM)
+    band = 2 * ROOM + CORRIDOR
+
+    def ok(x, y, w, d):
+        if any(x < e['x'] + e['w'] and e['x'] < x + w and y < e['y'] + e['d'] and e['y'] < y + d for e in exclude):
+            return False
+        return all(inside(poly, px, py) for px, py in ((x + 1, y + 1), (x + w - 1, y + 1), (x + 1, y + d - 1), (x + w - 1, y + d - 1)))
+    out, n = [], SERIAL
+
+    def item(kind, x, y, w, d, angle=0, **extra):
+        n[0] += 1
+        code = f'{bid}-{level}-{kind[:3].upper()}{n[0]:04d}'
+        extra.setdefault('name', kind)
+        out.append(dict(id=code, code=code, kind=kind, x=int(x), y=int(y), w=int(w), d=int(d), angle=angle,
+                        level=level, **extra, **building))
+        return out[-1]
+    if programme == 'garage':
+        for r in raster(poly, 1000, exclude):
+            item('room', r['x'], r['y'], r['w'], r['d'], use='hall', name='Parking deck')
+        return out
+    rooms = 0
+    by = y0
+    while by + band <= max(ys) + 1:
+        cy = by + ROOM
+        run = []
+        for c in range(cols + 1):
+            cx = x0 + c * ROOM
+            if c < cols and ok(cx, cy, ROOM, CORRIDOR):
+                run.append(cx)
+                continue
+            if run:   # close a corridor run, split at 50 m
+                start = run[0]
+                while start <= run[-1]:
+                    length = min(run[-1] + ROOM - start, 4900 // ROOM * ROOM)
+                    item('room', start, cy, length, CORRIDOR, use='hall', name='Corridor')
+                    start += length
+                for rx in run:
+                    for top in (True, False):
+                        ry = by if top else cy + CORRIDOR
+                        if not ok(rx, ry, ROOM, ROOM):
+                            continue
+                        kind = room_kinds(programme, rooms)
+                        rooms += 1
+                        room = item('room', rx, ry, ROOM, ROOM, use='ward' if kind == 'ward' else 'other',
+                                    name=kind.capitalize())
+                        door_y = ry + ROOM if top else ry
+                        item('door', rx + ROOM // 2 - 55, door_y, 110, 0)
+                        outer = ry if top else ry + ROOM
+                        if not ok(rx, outer - ROOM if top else outer, ROOM, ROOM):
+                            item('window', rx + ROOM // 2 - 90, outer, 180, 0)
+                        for k, fx, fy, fw, fd, a in furniture(kind, ROOM, ROOM):
+                            if top:
+                                item(k, rx + fx, ry + fy, fw, fd, a)
+                            else:   # mirror: door on the top edge
+                                item(k, rx + ROOM - fx - fw, ry + ROOM - fy - fd, fw, fd, (a + 2) % 4)
+                run = []
+        by += band
+    return out
+
+
 def campus():
     items, buildings, levels = [], [], []
 
@@ -165,12 +273,22 @@ def campus():
         reserved = []
         if bid == 'main':
             # Top floor: an example inpatient unit in the north-east wing, the helipad lobby and its lift.
-            uox, uoy = site([175, 45])
-            block, box = unit(top, int(uox), int(uoy), 'U-')
+            # Top floor: the helipad lobby and its lift. The example unit is a separate interior project, so every
+            # building on the campus keeps a closed roof.
+            block = []
             roof = dict(x=int(hx - 1500), y=int(hy - 1500), w=3000, d=3000)
             lift = dict(x=roof['x'] + 3000, y=roof['y'] + 1300, w=400, d=400)
-            reserved = [box, roof, lift]
+            reserved = [roof, lift]
         for level in range(1, top + 1):
+            if level in DETAILED:
+                detailed = [o for poly in local for o in layout(poly, level, building, bid, PROGRAM[bid][level - 1],
+                                                                reserved if level == top else ())]
+                if sum(o['kind'] == 'room' for o in detailed) >= 2:
+                    for o in detailed:
+                        items.append(o)
+                    if level > 1:
+                        levels.append(dict(level=level, **building))
+                    continue
             parts = [r for poly in local for r in raster(poly, cell, reserved if level == top else ())]
             if len(parts) == 1:   # the native player needs two rooms per floor: split along the longer side
                 r = parts[0]
@@ -222,10 +340,9 @@ def campus():
              x=door_room['x'] + door_room['w'] // 2 - 110, y=door_room['y'], w=220, d=0))
     # Emergency entrance (assumed): the west wall of the main building facing the open courtyard off Benson St.
     tx, ty = site([110, 40])
-    wall = min((r for r in mains if r['y'] <= ty - 110 and ty + 110 <= r['y'] + r['d'] and r['x'] >= tx - 600),
-               key=lambda r: abs(r['x'] - tx))
+    wall = min((r for r in mains if r['d'] >= 300), key=lambda r: abs(r['x'] - tx) + abs(r['y'] + r['d'] / 2 - ty))
     add(dict(id='ENTRANCE-ED', code='ENTRANCE-ED', kind='entrance', name='Emergency entrance', level=1,
-             x=wall['x'], y=int(ty) - 110, w=0, d=220))
+             x=wall['x'], y=wall['y'] + wall['d'] // 2 - 110, w=0, d=220))
 
     # Streets (OSM): MLK Blvd, Haddon Ave, Broadway, Benson St, Stevens St, S 6th St and the Cooper Plaza drive.
     pts = {

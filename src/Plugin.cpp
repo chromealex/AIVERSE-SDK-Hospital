@@ -733,7 +733,7 @@ J deviceOperation(Db &db,const S &op,const J &args,const J &draft) {
     return result;
 }
 J execute(const S &project, const J &args) {
-    check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
+    check(args.isObject() && args.dump(-1).size() < 4 * 1024 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
     check(role == "tester" || role == "coordinator" || role == "observer" || role == "nurse" || role == "finance" || role == "relative",
           "Access denied");
