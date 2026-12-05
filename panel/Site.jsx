@@ -52,8 +52,10 @@ function Pick({ title, value, options, change }) {
 
 // Display only: the site is drawn from the plan and the native validation
 // summary. Selection and editing happen in the inspector, not on the drawing.
-export function SiteView({ plan, summary, selected, issues }) {
-  const box = siteBounds(plan, summary)
+// Drag offsets come from the engine's panel InputFlow events; the drawing itself has no handlers.
+export function SiteView({ plan, summary, selected, issues, svgRef, view, dragging }) {
+  const box = view || siteBounds(plan, summary)
+  const shift = (id) => (dragging?.id === id ? `translate(${dragging.dx} ${dragging.dy})` : undefined)
   const bad = new Set(issues.map((e) => e.id))
   const s = plan.site || {}
   const stroke = Math.max(box.w, box.d) / 400
@@ -68,7 +70,7 @@ export function SiteView({ plan, summary, selected, issues }) {
   for (let x = Math.ceil(box.x / 1000) * 1000; x < box.x + box.w; x += 1000) grid.push(<line key={'x' + x} x1={x} y1={box.y} x2={x} y2={box.y + box.d} />)
   for (let y = Math.ceil(box.y / 1000) * 1000; y < box.y + box.d; y += 1000) grid.push(<line key={'y' + y} x1={box.x} y1={y} x2={box.x + box.w} y2={y} />)
   return (
-    <svg className="hf-site" viewBox={`${box.x} ${box.y} ${box.w} ${box.d}`} role="img" aria-label="Территория больницы">
+    <svg className="hf-site" ref={svgRef} viewBox={`${box.x} ${box.y} ${box.w} ${box.d}`} role="img" aria-label="Территория больницы">
       <rect x={box.x} y={box.y} width={box.w} height={box.d} fill="#0c1a22" />
       <g stroke="#173040" strokeWidth={stroke / 2}>{grid}</g>
       {(network?.edges || []).map((e) => {
@@ -93,7 +95,7 @@ export function SiteView({ plan, summary, selected, issues }) {
             : <line key={i} x1={p.x + p.w * t} y1={p.y} x2={p.x + p.w * t} y2={p.y + p.d} />)
         }
         return (
-          <g key={p.id}>
+          <g key={p.id} data-site-id={p.id} transform={shift(p.id)}>
             <rect x={p.x} y={p.y} width={p.w} height={p.d} fill="#26323a" stroke={tone(p.id, '#90a4ae')} strokeWidth={stroke} />
             <g stroke="#90a4ae" strokeWidth={stroke / 2}>{lines}</g>
             <text x={p.x + p.w / 2} y={p.y + p.d / 2} fontSize={stroke * 9} fill="#eceff1" textAnchor="middle">{p.code} · {info ? info.capacity : '…'}</text>
@@ -110,7 +112,7 @@ export function SiteView({ plan, summary, selected, issues }) {
         const poly = [corridor[0], corridor[1], far[1], far[0]].map((p) => p.join(',')).join(' ')
         const size = pad.sizeCm / 2
         return (
-          <g key={h.id}>
+          <g key={h.id} data-site-id={h.id} transform={shift(h.id)}>
             <polygon points={poly} fill="rgba(255,193,7,.08)" stroke="#ffc107" strokeDasharray={`${stroke * 4} ${stroke * 3}`} strokeWidth={stroke} />
             <rect x={h.x - half} y={h.y - half} width={half * 2} height={half * 2} fill="none" stroke="#ffc107" strokeWidth={stroke} />
             <rect x={h.x - size} y={h.y - size} width={size * 2} height={size * 2} fill="#1f2a30" stroke={tone(h.id, '#ffe082')} strokeWidth={stroke * 1.5} />
@@ -122,7 +124,7 @@ export function SiteView({ plan, summary, selected, issues }) {
         const f = footprint(plan, b.id)
         if (!f) return null
         return (
-          <g key={b.id}>
+          <g key={b.id} data-site-id={b.id} transform={shift(b.id)}>
             <rect x={f.x} y={f.y} width={f.w} height={f.d} fill="#e8eef0" fillOpacity=".9" stroke={tone(b.id, '#b0bec5')} strokeWidth={stroke * 2} />
             <text x={f.x + f.w / 2} y={f.y + f.d / 2} fontSize={stroke * 10} fill="#102027" textAnchor="middle">{b.name}</text>
             <text x={f.x + f.w / 2} y={f.y + f.d / 2 + stroke * 12} fontSize={stroke * 8} fill="#455a64" textAnchor="middle">этажей до {f.top}</text>
@@ -455,3 +457,4 @@ export function useSiteSummary(api, plan, active) {
   }, [api, plan, active])
   return data
 }
+

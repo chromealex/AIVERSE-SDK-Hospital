@@ -370,3 +370,23 @@ export function siteBounds(plan, summary) {
     y = Math.min(...ys) - 1500
   return { x, y, w: Math.max(...xs) + 1500 - x, d: Math.max(...ys) + 1500 - y }
 }
+
+// Move a dragged site element by a whole-centimetre offset (snapped to 50 cm).
+export function dropSiteItem(plan, id, dx, dy) {
+  const snap = (v) => Math.round(v / 50) * 50
+  dx = snap(dx); dy = snap(dy)
+  if (!dx && !dy) return null
+  if (buildings(plan).some((b) => b.id === id)) return moveBuilding(plan, id, dx, dy)
+  for (const list of ['helipads', 'parking']) {
+    const o = (plan.site?.[list] || []).find((x) => x.id === id)
+    if (!o) continue
+    if (list === 'helipads' && o.placement === 'roof') {
+      // Roof pads move in the building's local frame: undo the quarter turns.
+      let [a, b] = [dx, dy]
+      for (let i = 0; i < (placementOf(plan, o.building)?.angle || 0); i++) [a, b] = [b, -a]
+      return updateSiteItem(plan, list, id, { x: o.x + a, y: o.y + b })
+    }
+    return updateSiteItem(plan, list, id, { x: o.x + dx, y: o.y + dy })
+  }
+  return null
+}

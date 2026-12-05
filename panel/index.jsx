@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { StudioButton as B, StudioInput as Input, StudioSelect as Select } from 'studio-ui'
+import { StudioButton as B, StudioInput as Input, StudioSelect as Select, createPanelInput } from 'studio-ui'
 import 'studio-ui/ClinicalWorkspace.css'
 import 'studio-ui/MedicalFields.css'
 import {
@@ -70,6 +70,7 @@ import { valley, ocean, hospital100 } from './hospitals'
 import { Revisions } from './Revisions.jsx'
 import { NativeScene } from './NativeScene.jsx'
 import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
+import { rotateBuilding, removeSiteItem, siteBounds, dropSiteItem } from './site.js'
 import { bedStatuses,bedRoom,searchObjects,occupiedConflict } from './occupancy.js'
 import { findUnderlay,setUnderlay,heightCm,calibrate,importRaster,storeRaster,readRaster } from './underlay.js'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
@@ -497,7 +498,7 @@ function OccupancyPanel({data,selected,plan,disabled,change,refresh}) {
     </div>
   </details>
 }
-function App({ api }) {
+function App({ api, invoke }) {
   const [level, setLevel] = useState(1)
   const [building, setBuilding] = useState(mainBuilding)
   const [plan, setPlan] = useState(preset(true)),
@@ -506,7 +507,7 @@ function App({ api }) {
     [chooser, show] = useState(false),
     [tool, pick] = useState('select'),
     [selected, select] = useState(''),
-    [ghost, preview] = useState(null),
+    [ghost, setGhost] = useState(null),
     [snap, toggle] = useState(true),
     [issues, errors] = useState([]),
     [repair, setRepair] = useState(null),
@@ -526,7 +527,15 @@ function App({ api }) {
     [occupancy,setOccupancy]=useState(null),
     [historyOpen,setHistoryOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
-    [siteSelected,selectSite]=useState('')
+    [siteSelected,selectSite]=useState(''),
+    [siteView,setSiteView]=useState(null),
+    [siteDrag,setSiteDrag]=useState(null)
+  const ghostRef = useRef(null)
+  // Several InputFlow events can arrive in one batch; read the latest ghost, not the last render's.
+  function preview(next) {
+    ghostRef.current = next
+    setGhost(next)
+  }
   const svg = useRef(),
     drag = useRef(),
     past = useRef([]),
@@ -1072,44 +1081,122 @@ function App({ api }) {
   function up() {
     const g = drag.current
     drag.current = null
-    if (!g || g.pan || !ghost) return
-    if ((line(ghost) ? Math.max(ghost.w, ghost.d) : Math.min(ghost.w, ghost.d)) <= 0) {
+    const current = ghostRef.current
+    if (!g || g.pan || !current) return
+    if ((line(current) ? Math.max(current.w, current.d) : Math.min(current.w, current.d)) <= 0) {
       preview(null)
       return
     }
-    if (error) {
-      flash(error)
+    const why = position(current, plan.items)
+    if (why) {
+      flash(why)
       if (!g.place) preview(null)
       return
     }
-    commit(ghost)
+    commit(current)
   }
   function activate(k) {
     clear()
     select('')
     pick(k)
   }
-  useEffect(() => {
-    function key(e) {
-      if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
-      if (e.key === 'Escape') {
+  // Physical input goes through the engine's 2D panel InputFlow (studio.panelInput): the
+  // board only forwards device samples; select, drag, pan, zoom, rotate, delete, cancel,
+  // undo and redo arrive as resolved events and drive the same editor functions.
+  function pointerAt(x, y) {
+    const r = board.current.getBoundingClientRect()
+    const clientX = r.left + x, clientY = r.top + y
+    const target = document.elementFromPoint(clientX, clientY) || board.current
+    return { clientX, clientY, button: 0, target, isTrusted: false, pointerId: 0, preventDefault() {} }
+  }
+  const siteSvg = useRef(), siteDragRef = useRef(null)
+  function siteEvents(events) {
+    const svgEl = siteSvg.current
+    if (!svgEl) return
+    const toSite = (e) => {
+      const at = pointerAt(e.x, e.y)
+      const p = new DOMPoint(at.clientX, at.clientY).matrixTransform(svgEl.getScreenCTM().inverse())
+      return { ...at, sx: p.x, sy: p.y, hit: at.target.closest?.('[data-site-id]')?.dataset.siteId || '' }
+    }
+    const box = siteView || siteBounds(plan, siteData.site)
+    let view = box
+    for (const e of events) {
+      if (e.kind === 'pan') {
+        const scale = view.w / (svgEl.clientWidth || 1)
+        view = { ...view, x: view.x - (e.dx || 0) * scale, y: view.y - (e.dy || 0) * scale }
+      } else if (e.kind === 'zoom') {
+        const p = toSite(e), f = (e.amount || 0) > 0 ? 1.12 : 1 / 1.12
+        const w = Math.max(1000, Math.min(400000, view.w * f)), d = view.d * (w / view.w)
+        view = { x: p.sx - (p.sx - view.x) * (w / view.w), y: p.sy - (p.sy - view.y) * (w / view.w), w, d }
+      } else if (e.kind === 'select') selectSite(toSite(e).hit)
+      else if (e.kind === 'dragStart') {
+        const p = toSite(e)
+        siteDragRef.current = p.hit ? { id: p.hit, sx: p.sx, sy: p.sy, dx: 0, dy: 0 } : null
+        if (p.hit) selectSite(p.hit)
+      } else if (e.kind === 'drag' && siteDragRef.current) {
+        const p = toSite(e), g = siteDragRef.current
+        siteDragRef.current = { ...g, dx: p.sx - g.sx, dy: p.sy - g.sy }
+      } else if (e.kind === 'dragEnd' && siteDragRef.current) {
+        const p = toSite(e), g = siteDragRef.current
+        siteDragRef.current = null
+        const next = dropSiteItem(plan, g.id, p.sx - g.sx, p.sy - g.sy)
+        if (next) changeMetadata(next)
+      } else if (e.kind === 'dragCancel' || e.kind === 'cancel') siteDragRef.current = null
+      else if (e.kind === 'rotate' && buildings(plan).some((b) => b.id === siteSelected)) changeMetadata(rotateBuilding(plan, siteSelected))
+      else if (e.kind === 'delete') {
+        for (const list of ['helipads', 'parking', 'gates', 'dropoffs'])
+          if ((plan.site?.[list] || []).some((o) => o.id === siteSelected)) { changeMetadata(removeSiteItem(plan, list, siteSelected)); selectSite('') }
+      } else if (e.kind === 'undo') rewind(past, future)
+      else if (e.kind === 'redo') rewind(future, past)
+    }
+    if (view !== box) setSiteView(view)
+    setSiteDrag(siteDragRef.current && { ...siteDragRef.current })
+  }
+  function panelEvents(events) {
+    if (siteOpen) return siteEvents(events)
+    let dx = 0, dy = 0, zoomSteps = 0, zoomAt = null
+    for (const e of events) {
+      const at = pointerAt(e.x, e.y)
+      if (e.kind === 'pan') { dx += e.dx || 0; dy += e.dy || 0; continue }
+      if (e.kind === 'zoom') { zoomSteps += Math.sign(e.amount || 0); zoomAt = at; continue }
+      if (e.kind === 'hover') { if (!drag.current) move(at) }
+      else if (e.kind === 'dragStart') start(at)
+      else if (e.kind === 'drag') move(at)
+      else if (e.kind === 'dragEnd') { move(at); up() }
+      else if (e.kind === 'dragCancel') { drag.current = null; preview(null) }
+      else if (e.kind === 'select') {
+        start(at)
+        if (drag.current?.place) move(at)
+        up()
+      } else if (e.kind === 'cancel') {
         setSearchOpen(false)
         setHistoryOpen(false)
         show(false)
-        activate('select')
-        return
-      }
-      if (shift || historyOpen || searchOpen || chooser) return
-      if (e.key.toLowerCase() === 'r') rotate()
-      if (e.key === 'Delete' || e.key === 'Backspace') remove()
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        e.shiftKey ? rewind(future, past) : rewind(past, future)
-      }
+        if (!shift) activate('select')
+      } else if (shift || historyOpen || searchOpen || chooser) continue
+      else if (e.kind === 'rotate') rotate()
+      else if (e.kind === 'delete') remove()
+      else if (e.kind === 'undo') rewind(past, future)
+      else if (e.kind === 'redo') rewind(future, past)
     }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  })
+    if (dx || dy) pan({ ...cam, x: cam.x - dx * unit, y: cam.y - dy * unit })
+    if (zoomSteps && zoomAt) {
+      const p = point(zoomAt)
+      zoom(Math.pow(zoomSteps > 0 ? 1.12 : 1 / 1.12, Math.abs(zoomSteps)), p.a, p.b)
+    }
+  }
+  const panelHandler = useRef(panelEvents)
+  panelHandler.current = panelEvents
+  useEffect(() => {
+    if (!invoke || !board.current) return
+    const input = createPanelInput(invoke, {
+      panel: 'hospital-sdk',
+      viewport: siteOpen ? 'site' : 'plan',
+      onEvents: (events) => panelHandler.current(events),
+      onError: (error) => console.warn('Hospital plan input', error),
+    })
+    return input.attach(board.current)
+  }, [invoke, siteOpen])
   async function save(action) {
     if (busy.current) return
     busy.current = true
@@ -1224,20 +1311,7 @@ function App({ api }) {
       setPending(false)
     }
   }
-  const events = {
-    onPointerDown: start,
-    onPointerMove: move,
-    onPointerUp: up,
-    onPointerCancel: () => clear(),
-    onPointerLeave: () => {
-      if (!drag.current) preview(null)
-    },
-    onWheel: (e) => {
-      const p = point(e)
-      zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, p.a, p.b)
-    },
-    onContextMenu: (e) => e.preventDefault(),
-  }
+  const events = {}
   return (
     <section
       className="clinical-workspace hf"
@@ -1304,7 +1378,8 @@ function App({ api }) {
       </header>
       <div className={'hf-main ' + (inspect ? '' : 'hf-wide')}>
         <div className="hf-board" ref={board}>
-          {siteOpen ? <SiteView plan={plan} summary={siteData.site} selected={siteSelected} issues={siteData.issues.filter(e=>e.site)} /> : <Scene
+          {siteOpen ? <SiteView plan={plan} summary={siteData.site} selected={siteSelected} issues={siteData.issues.filter(e=>e.site)}
+            svgRef={siteSvg} view={siteView} dragging={siteDrag} /> : <Scene
             plan={active}
             ghost={ghost}
             error={error}
@@ -1327,6 +1402,7 @@ function App({ api }) {
           />}
           <div className="hf-zoom">
             {!shift && <B aria-pressed={siteOpen} onClick={() => { activate('select'); setSiteMode(!siteMode) }}>Территория</B>}
+            {siteOpen && <B onClick={() => setSiteView(null)} title="Уместить территорию">Вся территория <Focus size={15} /></B>}
             {!siteOpen && <>
             <B onClick={() => pan(null)} title="Уместить этаж">
               {multi ? 'Весь этаж' : 'Этаж 1'} <Focus size={15} />
@@ -1517,7 +1593,7 @@ export function mount(node, invoke) {
       const expectedProject = path
       const api = async (params) =>
         (await invoke('studio.op', { op: 'hospital_foundation', params, expectedProject })).result
-      root.render(<App key={path} api={api} />)
+      root.render(<App key={path} api={api} invoke={invoke} />)
     },
     dispose() {
       root.unmount()

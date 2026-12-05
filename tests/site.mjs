@@ -6,6 +6,7 @@ import {
   footprint, placeBuilding, moveBuilding, rotateBuilding, duplicateBuilding, removeBuildingAll, addHelipad,
   addParking, addRoad, removeRoad, bendRoad, addGate, addDropoff, setConnection, passages, updateSiteItem,
   removeSiteItem, toSite, roadLine, siteBounds, setRoofLoad, unplaceBuilding, setProfile,
+  dropSiteItem,
 } from '../panel/site.js'
 
 const campus = () => JSON.parse(readFileSync(new URL('../examples/campus.json', import.meta.url)))
@@ -114,4 +115,20 @@ test('helipads, parking, roads, gates and drop-offs edit immutably', () => {
   assert.equal(setRoofLoad(plan, 'B2', 12).buildings.find((b) => b.id === 'B2').roofLoadT, 12)
   assert.equal(setRoofLoad(plan, 'B2', -1), null)
   assert.equal(setProfile(plan, ['helipad', 'safetyMarginCm'], 500).site.profiles.helipad.safetyMarginCm, 500)
+})
+
+test('dropping a dragged site element snaps to 50 cm; roof pads move in the building frame', () => {
+  const plan = campus()
+  assert.equal(dropSiteItem(plan, 'B2', 10, 20), null, 'below the snap step')
+  const moved = dropSiteItem(plan, 'B2', 260, -140)
+  assert.deepEqual(moved.buildings.find((b) => b.id === 'B2').site, { x: 5250, y: -150, angle: 1 })
+  const lot = dropSiteItem(plan, 'P-STAFF', 1000, 0).site.parking.find((p) => p.id === 'P-STAFF')
+  assert.equal(lot.x, -2500)
+  // B2 is turned once: a site move east is a local move along -y.
+  const roof = dropSiteItem(plan, 'HP-R', 300, 0).site.helipads.find((h) => h.id === 'HP-R')
+  assert.deepEqual([roof.x, roof.y], [1200, 900])
+  const [ex, ey] = toSite(plan.buildings.find((b) => b.id === 'B2').site, roof.x, roof.y)
+  const [sx, sy] = toSite(plan.buildings.find((b) => b.id === 'B2').site, 1200, 1200)
+  assert.deepEqual([ex - sx, ey - sy], [300, 0])
+  assert.equal(dropSiteItem(plan, 'NOPE', 500, 0), null)
 })
