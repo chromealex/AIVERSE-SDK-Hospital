@@ -55,4 +55,4 @@ SDK route check; not the Mac gate)
 ## Next
 
 Mac job with `tests/registry.py`; then H04 (assignments, mobile actions, shift handover, transfers that create one
-cleaning task, cleaning). Owner wishes W1–W4 are recorded in docs/hospital-sdk-plan.md.
+cleaning task, cleaning). Owner wishes W1–W3 and agent proposals W4–W10 are recorded in docs/hospital-sdk-plan.md.
