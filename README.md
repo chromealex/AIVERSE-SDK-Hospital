@@ -5,13 +5,13 @@
 
 **English** · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
 
-**In development** · [Catalog](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [Implementation plan · RU](docs/hospital-sdk-plan.md)
+**Preview** · [Catalog](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [Implementation plan · RU](docs/hospital-sdk-plan.md)
 
 [Valley hospital · Studio projects](examples/Valley-Studio.zip) · [Screenshots and source map](docs/valley.md) · [Ocean ward](docs/ocean-b.md)
 
 A hospital digital twin for simulating ward calls, equipment tracking and shift handovers.
 
-No installable release yet. The first demo uses fictional data and runs offline.
+**Preview 0.1.0** for macOS · Apple Silicon — [download](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0). Fictional data only, not a medical device. Install [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) first, quit Studio and MCP, unpack the archive and run `install.command` (or `python3 package.py install`), then restart. Needs a Studio build with the dependent plugin host, see [engine.lock.json](engine.lock.json). Remove Hospital before Medical.
 
 **[Dependency](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 

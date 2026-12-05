@@ -5,11 +5,11 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [Português](README.pt-BR.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
 
-**En développement** · [Catalogue](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [Plan de développement · RU](docs/hospital-sdk-plan.md)
+**Préversion** · [Catalogue](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [Plan de développement · RU](docs/hospital-sdk-plan.md)
 
 Jumeau numérique d’un hôpital pour simuler les appels, les déplacements du matériel et les relèves.
 
-Aucune version installable pour le moment. La première démonstration est prévue hors ligne avec des données fictives.
+**Préversion 0.1.0** pour macOS · Apple Silicon — [télécharger](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0). Données fictives uniquement, pas un dispositif médical. Installez d’abord [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3), quittez Studio et MCP, décompressez l’archive et lancez `install.command` (ou `python3 package.py install`), puis redémarrez. Nécessite une version de Studio prenant en charge les plugins dépendants, voir [engine.lock.json](engine.lock.json). Retirez Hospital avant Medical.
 
 **[Dépendance](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
