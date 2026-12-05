@@ -30,14 +30,26 @@ inline const std::set<S> &flows() {
     return k;
 }
 
+// Guest path: the visitor flow, never through patient wards or rooms the coordinator restricted.
+inline std::set<S> guestAvoid(const J &plan, const J &f) {
+    std::set<S> out;
+    for (auto &o : plan["items"].items())
+        if (o.getStr("kind") == "room" && o.getStr("use") == "ward") out.insert(o.getStr("code"));
+    for (auto &r : f["guestRestricted"].items()) out.insert(r.str());
+    return out;
+}
 // Route with closures and flow rules. A connector with rules admits only the listed flows; without rules, all.
-inline J route(const J &plan, const J &links, const J &f, const S &from, const S &to, bool trolley, const S &flowName) {
+// `avoid`: rooms a route may not pass through (it may still start or end there) — the guest path (H07).
+inline J route(const J &plan, const J &links, const J &f, const S &from, const S &to, bool trolley, const S &flowName,
+               const std::set<S> &avoid = {}) {
     check(flowName.empty() || flows().count(flowName), "Unknown flow");
     site::Site campus(plan);
     std::set<S> closedNow;
     for (auto &[k, v] : f["closures"].members()) closedNow.insert(k);
-    auto allow = [&](const S &, const S &via) {
+    auto allow = [&](const S &, const S &via, const S &a, const S &b) {
         if (closedNow.count(via)) return false;
+        for (const S *room : {&a, &b})
+            if (avoid.count(*room) && *room != from && *room != to) return false;
         if (flowName.empty() || !f["rules"].has(via)) return true;
         for (auto &x : f["rules"][via].items())
             if (x.str() == flowName) return true;
@@ -127,6 +139,16 @@ inline J command(J &f, const S &op, const J &args, const registry::Access &a, co
             f.member("rules").set(via, list);
         }
         journal(f, put(J::object(), "kind", str("rule"), "connector", str(via)));
+    } else if (op == "flow_guest_restrict") {
+        check(a.full(), "Coordinator required");
+        auto list = J::array();
+        for (auto &r : args["rooms"].items()) {
+            check(r.isString() && !r.str().empty() && r.str().size() <= 96, "Invalid room");
+            list.push(r);
+        }
+        check(list.size() <= 512, "Too many rooms");
+        f.set("guestRestricted", list);
+        journal(f, put(J::object(), "kind", str("guest-restrict"), "count", n(int64_t(list.size()))));
     } else if (op == "flow_reserve") {
         const auto itemId = label(args, "itemId");
         const auto *item = planItem(plan, itemId);
@@ -183,7 +205,8 @@ inline J view(const J &f, const registry::Access &a) {
             if (a.masked()) x.erase("holderId");
             res.push(x);
         }
-    return put(J::object(), "flowRevision", f["revision"], "closures", f["closures"], "rules", f["rules"], "reservations", res);
+    return put(J::object(), "flowRevision", f["revision"], "closures", f["closures"], "rules", f["rules"], "reservations", res,
+               "guestRestricted", f["guestRestricted"].isArray() ? f["guestRestricted"] : J::array());
 }
 
 } // namespace ward::flow

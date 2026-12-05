@@ -73,6 +73,7 @@ import { Devices } from './Devices.jsx'
 import { Work } from './Work.jsx'
 import { Flow } from './Flow.jsx'
 import { History } from './History.jsx'
+import { Stock } from './Stock.jsx'
 import { displayName } from './registry.js'
 import { NativeScene } from './NativeScene.jsx'
 import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
@@ -539,6 +540,7 @@ function App({ api, invoke }) {
     [workOpen,setWorkOpen]=useState(false),
     [flowOpen,setFlowOpen]=useState(false),
     [historyDayOpen,setHistoryDayOpen]=useState(false),
+    [stockOpen,setStockOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
     [siteSelected,selectSite]=useState(''),
     [siteView,setSiteView]=useState(null),
@@ -1473,6 +1475,7 @@ function App({ api, invoke }) {
             baseRevision={draftRevision.current} close={()=>setHistoryOpen(false)} adopt={adoptRevision}/>}
           {registryOpen && !shift && <Registry api={api} role={role} plan={whole} close={()=>setRegistryOpen(false)}
             changed={refreshOccupancy}/>}
+          {stockOpen && !shift && <Stock api={api} role={role} close={()=>setStockOpen(false)}/>}
           {historyDayOpen && !shift && <History api={api} role={role} close={()=>setHistoryDayOpen(false)}/>}
           {flowOpen && !shift && <Flow api={api} role={role} plan={whole} close={()=>setFlowOpen(false)}/>}
           {workOpen && !shift && <Work api={api} role={role} plan={whole} close={()=>{setWorkOpen(false);refreshOccupancy()}}/>}
@@ -1576,6 +1579,7 @@ function App({ api, invoke }) {
                     <B disabled={pending} onClick={()=>{activate('select');setWorkOpen(true)}}>Задачи и смены</B>
                     <B disabled={pending} onClick={()=>{activate('select');setFlowOpen(true)}}>Маршруты и резервы</B>
                     <B disabled={pending} onClick={()=>{activate('select');setHistoryDayOpen(true)}}>История и прогноз</B>
+                    <B disabled={pending} onClick={()=>{activate('select');setStockOpen(true)}}>Склад и очередь</B>
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>
