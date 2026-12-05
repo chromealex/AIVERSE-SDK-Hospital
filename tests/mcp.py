@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory() as path:
         tools,replies=run(current,project,[('studio_plugins_status',{})])
         # The host reports a disabled package only on stderr; show it on failure.
         why='\n'.join(l for l in run.stderr.splitlines() if 'disabled' in l or 'Incompatible' in l or 'Damaged' in l)
+        if not why: why='\n'.join(run.stderr.splitlines()[-20:])
+        print('Packages',packages,'medical tool',med in tools,'hospital tool',op in tools)
+        if why: print(why)
+        print('Status',json.dumps(replies[0],ensure_ascii=False)[:600])
         assert (op in tools)==(len(packages)==2),(packages,why)
         assert (med in tools)==('medical-sdk' in packages),(packages,why)
         assert bool(replies[0].get('dependent',{}).get('active'))==(len(packages)==2)

@@ -314,9 +314,13 @@ struct Site {
         std::vector<const Building *> placedList;
         for (auto &[id, bd] : buildings)
             if (bd.placed && bd.footprint.x1 > bd.footprint.x0) {
+                // Both buildings carry the conflict, so each one points at it in the list.
                 for (auto other : placedList)
-                    if (other->footprint.overlaps(bd.footprint))
-                        issue(id, "Корпуса пересекаются на территории: " + other->name + " и " + bd.name, "site");
+                    if (other->footprint.overlaps(bd.footprint)) {
+                        const S text = "Корпуса пересекаются на территории: " + other->name + " и " + bd.name;
+                        issue(other->id, text, "site");
+                        issue(id, text, "site");
+                    }
                 placedList.push_back(&bd);
             }
     }
