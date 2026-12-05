@@ -72,3 +72,19 @@ relatives, analysis and reports. The H07 voice actions now use InputFlow Stage 6
   Floor counts, the ED entrance and the Tower A outline are assumptions.
 - **Tests.** `tests/site_outline.py` passes locally. site, campus, multilevel, hospitals, acceptance, flow, modules,
   `site.mjs` and the site panel smoke still pass.
+
+## Cutaway campus for the pitch (same branch, d23d467)
+
+- `tools/site_scene.py --level N` exports a cutaway: floor N of every building, the floors below muted
+  (structural parts only), nothing above, no terrain, roads or helipads. A dark drafting surface with a 5 m grid
+  sits just above the engine ground, so no grass shows. `tests/site_scene.py` checks the cutaway.
+- New plan item kind `car` (SDK validation, panel catalogue, furniture kit). The Cooper garage decks get parked
+  cars (979 on levels 1–2).
+- `tools/model.py` builds floors with more than 40 items in bulk (a 71-item floor took over 20 minutes before).
+- Tests run locally after the change: site_scene, site_outline (Cooper 0 site issues), acceptance, hospitals,
+  campus, site and all `.mjs` tests.
+- Mac captures: the shots6 run worked (12 frames). The shots7 run (garage cars, no grass) did not start: the
+  committed `cooper-capture.command` lost its execute bit, and the device shell could not start to restore it.
+
+Next: run shots7 on the Mac, then build the deck from those frames. Engine follow-up for the render owner:
+virtual shadow maps, or at least the far sun cascade in the game player (now only in renderbench).
