@@ -11,6 +11,7 @@ def run(home,project,ops):
     p=subprocess.run([exe,"--engine",engine,"--game",project,"--port","0","--no-editor"],
         input="\n".join(lines)+"\n",env={**os.environ,'AIVERSE_STUDIO_PLUGIN_HOME':str(home)},
         text=True,capture_output=True,timeout=120,check=True)
+    run.stderr=p.stderr
     r={x['id']:x['result'] for x in map(json.loads,p.stdout.splitlines()) if 'id' in x}
     return {x['name'] for x in r[1]['tools']},[json.loads(r[i+2]['content'][0]['text']) for i in range(len(ops))]
 
@@ -25,8 +26,10 @@ with tempfile.TemporaryDirectory() as path:
         current.mkdir(parents=True)
         for name in packages:shutil.copytree(profile/name,current/name)
         tools,replies=run(current,project,[('studio_plugins_status',{})])
-        assert (op in tools)==(len(packages)==2)
-        assert (med in tools)==('medical-sdk' in packages)
+        # The host reports a disabled package only on stderr; show it on failure.
+        why='\n'.join(l for l in run.stderr.splitlines() if 'disabled' in l or 'Incompatible' in l or 'Damaged' in l)
+        assert (op in tools)==(len(packages)==2),(packages,why)
+        assert (med in tools)==('medical-sdk' in packages),(packages,why)
         assert bool(replies[0].get('dependent',{}).get('active'))==(len(packages)==2)
         print('Registry',packages,len(tools))
     tools,replies=run(current,project,[(op,dict(action='start',revision=0,plan=ward)),(op,dict(action='read'))])
