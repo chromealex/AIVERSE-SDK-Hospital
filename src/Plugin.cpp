@@ -1,5 +1,6 @@
 #include "Shift.h"
 #include "Occupancy.h"
+#include "Registry.h"
 #include "engine/pack/Sha256.h"
 #include <filesystem>
 #include <fstream>
@@ -172,6 +173,14 @@ J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
     auto beds=bedRooms(plan);
     auto bed=beds.find(id);
     check(bed!=beds.end() && bed->second,"Bed must be inside one ward");
+    // H03: a bed that holds an episode changes only through placement transfer or release.
+    {
+        auto regBytes=db.query("SELECT data FROM documents WHERE id='registry'");
+        if(!regBytes.empty()) {
+            const auto who=registry::occupant(J::parse(regBytes),id);
+            check(who.empty(),"Bed holds episode "+who+". Transfer or release it.");
+        }
+    }
     // Discharge explicitly to free before closing or marking unknown.
     check(store["states"].getStr(id)!="occupied" || status=="occupied" || status=="free",
           "Discharge occupied bed first");
@@ -396,17 +405,90 @@ J parkingOperation(Db &db,const S &op,const J &args,const J &draft) {
     return put(J::object(),"parkingRevision",store["revision"],"lots",lots,"byKind",totals,
                "draftRevision",n(draft.getInt("revision")));
 }
+// H03 registry, placement and role-filtered reads. Placement writes the registry and the occupancy store in one
+// transaction (the caller commits).
+J loadRegistry(Db &db) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='registry'");
+    return bytes.empty()?registry::empty():J::parse(bytes);
+}
+void saveRegistry(Db &db,const J &reg) {
+    db.query("INSERT OR REPLACE INTO documents VALUES('registry',?)",{reg.dump(-1)});
+}
+J registryOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    const J &plan=draft["plan"];
+    const int rev=int(draft.getInt("revision"));
+    if(op=="registry_read") {
+        if(args.has("sinceRegistryRevision") &&
+           integer(args,"sinceRegistryRevision",0,1000000000)==reg.getInt("revision"))
+            return put(J::object(),"unchanged",flag(true),"registryRevision",reg["revision"]);
+        return registry::view(reg,who);
+    }
+    if(op=="registry_history") {
+        const int before=args.has("beforeSeq")?integer(args,"beforeSeq",1,1000000000):0;
+        const int limit=args.has("limit")?integer(args,"limit",1,500):100;
+        return registry::history(reg,who,before,limit);
+    }
+    if(op=="registry_export") {
+        // The export is the same filtered view and journal; nothing else leaves the store.
+        return put(J::object(),"schema",n(1),"exportedAt",str(utc(std::time(nullptr))),"role",str(who.role),
+                   "registry",registry::view(reg,who),"journal",registry::history(reg,who,0,5000)["entries"]);
+    }
+    check(who.role!="observer","Read-only role");
+    if(op=="registry_import" || op=="registry_revoke") {
+        check(who.full(),"Coordinator required");
+        if(op=="registry_import") {
+            const bool changed=registry::importRecords(reg,args,registry::planDepartments(plan));
+            if(changed) saveRegistry(db,reg);
+            auto result=registry::view(reg,who);
+            if(!changed) result.set("duplicate",flag(true));
+            return result;
+        }
+        check(integer(args,"registryRevision",0,1000000000)==reg.getInt("revision"),"Registry changed. Refresh.");
+        registry::revoke(reg,label(args,"targetStaffId"));
+        saveRegistry(db,reg);
+        return registry::view(reg,who);
+    }
+    check(op=="placement_set","Unknown registry operation");
+    const auto command=label(args,"commandId");
+    J body=args;
+    for(auto k:{"role","staffId","source"}) body.erase(k);
+    body=canonical(body);
+    auto occupancy=loadOccupancy(db);
+    if(reg["commands"].has(command)) {
+        check(reg["commands"][command]==body,"Command ID conflict");
+        auto result=occupancyView(plan,rev,occupancy);
+        registry::decorateOccupancy(result,plan,reg,who);
+        result.set("duplicate",flag(true));
+        return result;
+    }
+    check(rev>0 && integer(args,"revision",0,10000000)==rev,"Draft changed. Reopen the saved project.");
+    check(integer(args,"registryRevision",0,1000000000)==reg.getInt("revision"),"Registry changed. Refresh.");
+    registry::place(reg,occupancy,plan,who,args);
+    auto &commands=reg.member("commands");
+    if(commands.size()>=2000) commands.membersMut().erase(commands.membersMut().begin());
+    commands.set(command,body);
+    saveRegistry(db,reg);
+    saveOccupancy(db,occupancy);
+    auto result=occupancyView(plan,rev,occupancy);
+    registry::decorateOccupancy(result,plan,reg,who);
+    return result;
+}
 J execute(const S &project, const J &args) {
     check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
-    check(role == "tester" || role == "coordinator" || role == "observer", "Access denied");
+    check(role == "tester" || role == "coordinator" || role == "observer" || role == "nurse", "Access denied");
     // site_arrival uses "source" for the arrival kind (helipad | ambulance); every other action names the data source.
     check(op == "site_arrival" || args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
     const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read" ||
                          op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status" ||
-                         op == "site_route" || op == "site_arrival" || op == "parking_read";
+                         op == "site_route" || op == "site_arrival" || op == "parking_read" ||
+                         op == "registry_read" || op == "registry_history" || op == "registry_export";
     check(reading || role != "observer", "Read-only role");
+    // A nurse writes only bed placement in her own department (checked in the registry).
+    check(reading || role != "nurse" || op == "placement_set", "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
         auto result = put(J::object(), "issues", floor.issues, "links", floor.links);
@@ -426,7 +508,17 @@ J execute(const S &project, const J &args) {
     }
     if (op=="occupancy_read" || op=="occupancy_set") {
         auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
-        auto result=occupancyOperation(db,op,args,bytes.empty()?J::object():J::parse(bytes));
+        auto draft=bytes.empty()?J::object():J::parse(bytes);
+        auto reg=loadRegistry(db);
+        const auto who=registry::access(args,reg);
+        auto result=occupancyOperation(db,op,args,draft);
+        if(!result.getBool("unchanged")) registry::decorateOccupancy(result,draft["plan"],reg,who);
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("registry_",0)==0 || op=="placement_set") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=registryOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",J::object()):J::parse(bytes));
         db.query("COMMIT");
         return result;
     }
@@ -609,7 +701,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish, layout_scene_status, site_route, site_arrival, parking_read or parking_set. Site distances, speeds and clearances are configurable synthetic project parameters, not regulations.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"},"from":{"type":"string"},"to":{"type":"string"},"mode":{"type":"string","enum":["trolley","walk"]},"source":{"type":"string","enum":["helipad","ambulance"]},"code":{"type":"string"},"parked":{"type":"integer"},"parkingRevision":{"type":"integer"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish, layout_scene_status, site_route, site_arrival, parking_read, parking_set, registry_import, registry_read, registry_history, registry_export, registry_revoke or placement_set. Roles: coordinator and tester see everything, nurse (with staffId) only her department, observer every department with masked names. Site distances, speeds and clearances are configurable synthetic project parameters, not regulations.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester","nurse"]},"staffId":{"type":"string","description":"Internal staff ID of the nurse making the request"},"importId":{"type":"string"},"staff":{"type":"array"},"episodes":{"type":"array"},"registryRevision":{"type":"integer"},"sinceRegistryRevision":{"type":"integer"},"beforeSeq":{"type":"integer"},"limit":{"type":"integer"},"targetStaffId":{"type":"string"},"placement":{"type":"string","enum":["admit","transfer","release"]},"episodeId":{"type":"string"},"bed":{"type":"string"},"fromBed":{"type":"string"},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"},"from":{"type":"string"},"to":{"type":"string"},"mode":{"type":"string","enum":["trolley","walk"]},"source":{"type":"string","enum":["helipad","ambulance"]},"code":{"type":"string"},"parked":{"type":"integer"},"parkingRevision":{"type":"integer"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

@@ -68,6 +68,8 @@ import {
 } from './plan'
 import { valley, ocean, hospital100 } from './hospitals'
 import { Revisions } from './Revisions.jsx'
+import { Registry } from './Registry.jsx'
+import { displayName } from './registry.js'
 import { NativeScene } from './NativeScene.jsx'
 import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
 import { rotateBuilding, removeSiteItem, siteBounds, dropSiteItem } from './site.js'
@@ -488,11 +490,13 @@ function OccupancyPanel({data,selected,plan,disabled,change,refresh}) {
         <span>Закрыто: {summary.closed} · Неизвестно: {summary.unknown}</span>
         <small>Доступный фонд: {summary.capacity}</small>
       </> : <p>Нет актуальных данных</p>}
+      {entry?.episode && <span data-episode={entry.episode.id}>Пациент: {entry.episode.id} · {displayName(entry.episode)}</span>}
       {bed && <label>Статус · {bed.code}
-        <Select disabled={disabled||!eligible} value={eligible?entry.status:'unknown'} onChange={e=>change(bed.id,e.target.value)}>
+        <Select disabled={disabled||!eligible||!!entry?.episode} value={eligible?entry.status:'unknown'} onChange={e=>change(bed.id,e.target.value)}>
           {Object.entries(bedStatuses).map(([k,v])=><option key={k} value={k} disabled={entry?.status==='occupied'&&k!=='occupied'&&k!=='free'}>{v}</option>)}
         </Select>
         {!eligible&&<small>Сначала сохраните размещение койки в палате.</small>}
+        {entry?.episode&&<small>Койку занимает эпизод: переведите или выпишите его в «Персонал и пациенты».</small>}
       </label>}
       <B disabled={disabled} onClick={refresh}>Обновить занятость</B>
     </div>
@@ -526,6 +530,7 @@ function App({ api, invoke }) {
     [searchOpen,setSearchOpen]=useState(false),
     [occupancy,setOccupancy]=useState(null),
     [historyOpen,setHistoryOpen]=useState(false),
+    [registryOpen,setRegistryOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
     [siteSelected,selectSite]=useState(''),
     [siteView,setSiteView]=useState(null),
@@ -1458,6 +1463,8 @@ function App({ api, invoke }) {
           {(error || msg) && <PlanNote error={error} message={msg} />}
           {historyOpen && !shift && <Revisions api={api} role={role} local={plan} base={draftBase.current}
             baseRevision={draftRevision.current} close={()=>setHistoryOpen(false)} adopt={adoptRevision}/>}
+          {registryOpen && !shift && <Registry api={api} role={role} plan={whole} close={()=>setRegistryOpen(false)}
+            changed={refreshOccupancy}/>}
           {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
           {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
         </div>
@@ -1552,6 +1559,7 @@ function App({ api, invoke }) {
                       Удалить пустой этаж
                     </B>}
                     <B disabled={pending} onClick={()=>{activate('select');setHistoryOpen(true)}}>Ревизии и публикация</B>
+                    <B disabled={pending} onClick={()=>{activate('select');setRegistryOpen(true)}}>Персонал и пациенты</B>
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>

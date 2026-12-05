@@ -744,3 +744,6 @@
 .hf .hf-site-inspector .hf-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .hf .hf-timeline { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .hf .hf-danger { color: #fff; background: #b3261e; }
+.hf-registry .hf-registry-row {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hf-registry .hf-registry-row > span {flex:1 1 220px}
+.hf-registry label {display:grid;gap:4px}
