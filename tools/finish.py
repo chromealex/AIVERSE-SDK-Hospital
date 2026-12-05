@@ -83,7 +83,7 @@ def apply_contact(doc, block, material, receiver, groups, points, attributes, em
     size = np.ceil((xz.max(axis=0) + .15 - lo) * scale).astype(int)
     mask = Image.new('L', tuple(size))
     draw = ImageDraw.Draw(mask)
-    for key, (positions, _, indices, _) in groups.items():
+    for key, (positions, _, indices, *_) in groups.items():
         if key == receiver:
             continue
         xyz = np.concatenate(positions)

@@ -116,8 +116,8 @@ export function SiteView({ plan, summary, selected, issues, svgRef, view, draggi
         const edge = tone(b.id, '#b0bec5')
         return (
           <g key={b.id} data-site-id={b.id} transform={shift(b.id)}>
-            {parts.map((r, i) => <rect key={'o' + i} x={r.x} y={r.y} width={r.w} height={r.d} fill="none" stroke={edge} strokeWidth={stroke * 4} />)}
-            {parts.map((r, i) => <rect key={'f' + i} x={r.x} y={r.y} width={r.w} height={r.d} fill="#e8eef0" />)}
+            {parts.map((r, i) => <polygon key={'o' + i} points={r.points.map((p) => p.join(',')).join(' ')} fill="none" stroke={edge} strokeWidth={stroke * 4} strokeLinejoin="round" />)}
+            {parts.map((r, i) => <polygon key={'f' + i} points={r.points.map((p) => p.join(',')).join(' ')} fill="#e8eef0" stroke="#e8eef0" strokeWidth={stroke / 2} />)}
             <text x={big.x + big.w / 2} y={big.y + big.d / 2} fontSize={stroke * 10} fill="#102027" textAnchor="middle">{b.name}</text>
             <text x={big.x + big.w / 2} y={big.y + big.d / 2 + stroke * 12} fontSize={stroke * 8} fill="#455a64" textAnchor="middle">этажей до {f.top}</text>
           </g>

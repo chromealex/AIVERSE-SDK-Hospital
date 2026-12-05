@@ -87,8 +87,17 @@ def flat(x0, z0, x1, z1, y=0.02):
     return [(x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0)]
 
 
-def turn(angle, x, y):
-    for _ in range(angle):
+def degrees(at):
+    """Clockwise rotation of a building placement: free whole degrees in 'deg', else quarter turns."""
+    return at['deg'] if 'deg' in at else 90 * at.get('angle', 0)
+
+
+def turn(deg, x, y):
+    """Rotate a local point clockwise on the site (x east, y south) by whole degrees."""
+    if deg % 90:
+        t = math.radians(deg)
+        return x * math.cos(t) - y * math.sin(t), x * math.sin(t) + y * math.cos(t)
+    for _ in range(deg // 90 % 4):
         x, y = -y, x
     return x, y
 
@@ -117,8 +126,8 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         at = placements[building]
         rooms = [o for o in plan['items'] if o['kind'] == 'room' and o.get('building', 'main') == building]
         for r in rooms:
-            for x, y in ((r['x'], r['y']), (r['x'] + r['w'], r['y'] + r['d'])):
-                tx, ty = turn(at.get('angle', 0), x, y)
+            for x, y in ((r['x'], r['y']), (r['x'] + r['w'], r['y']), (r['x'], r['y'] + r['d']), (r['x'] + r['w'], r['y'] + r['d'])):
+                tx, ty = turn(degrees(at), x, y)
                 pts.append(((tx + at['x']) / 100, (ty + at['y']) / 100))
     for node in site.get('roads', {}).get('network', {}).get('nodes', []):
         pts.append((node['x'], node['z']))
@@ -169,7 +178,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
     for (building, level), folder in sorted(floors.items()):
         project = folder / 'Foundation'
         at = placements[building]
-        angle = at.get('angle', 0)
+        angle = degrees(at)
         manifest = json.loads((project / 'hospital-scene-bindings.json').read_text())
         rules = json.loads((project / 'rules.json').read_text())
         floor_map = json.loads((project / 'maps/floor.json').read_text())
@@ -198,7 +207,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
             transform = dict(entity['components'].get('Transform', {}))
             transform['y'] = round(transform.get('y', 0) + (level - 1) * level_height, 4)
             # Transform yaw is counter-clockwise; a site quarter turn is clockwise on screen.
-            transform['yaw'] = (transform.get('yaw', 0) - 90 * angle) % 360
+            transform['yaw'] = round((transform.get('yaw', 0) - angle) % 360, 4)
             add('floor', row['planId'], row['part'], copied[asset], place(*entity['pos']), transform,
                 dict(building=building, level=level))
         for light in floor_map.get('lights', []):
@@ -206,7 +215,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
             moved = dict(light, x=round(x, 4), z=round(z, 4), name=f'{prefix}.{light.get("name", "light")}',
                          height=round(light.get('height', 0) + (level - 1) * level_height, 4))
             if 'yaw' in moved:
-                moved['yaw'] = (moved['yaw'] + 90 * angle) % 360
+                moved['yaw'] = (moved['yaw'] + angle) % 360
             lights.append(moved)
 
     # Flat site models: helipads, parking lots, drop-off canopies.
@@ -232,7 +241,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
             if not at:
                 continue
             top = max(o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == h['building'])
-            tx, ty = turn(at.get('angle', 0), h['x'], h['y'])
+            tx, ty = turn(degrees(at), h['x'], h['y'])
             x, z, y = (tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz, top * level_height + .05
         else:
             x, z, y = h['x'] / 100 + ox, h['y'] / 100 + oz, 0

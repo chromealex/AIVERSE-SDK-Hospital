@@ -21,7 +21,6 @@ OUT = ROOT / 'examples/pitch/cooper-camden.json'
 LAT0, LON0 = 120, 20            # origin of the site: the middle of the main hospital block
 CM_LAT = 111.2                  # cm per 1e-5 degree of latitude
 CM_LON = 111.2 * math.cos(math.radians(39.9412))   # ≈ 85.2 cm per 1e-5 degree of longitude
-CELL = 400                      # raster cell, cm
 SIDE = 1                        # drop-off side of the courtyard drive (east, towards the building)
 
 
@@ -45,7 +44,7 @@ OSM = {
 LEVELS = {'main': 11, 'MDA': 4, 'SHP': 8, 'ERB': 5, 'CMS': 6, 'G1': 7, 'G3': 8, 'RMH': 2, 'TWA': 10}
 # Tower A (planned, 2028): "corner of MLK and Haddon Avenue, across from MD Anderson" (press release, Jan 2025).
 # Its outline here is a placeholder on the free corner west of Haddon Avenue, south of MLK Blvd.
-TOWER_A = ('Tower A · 2028', [[236, 40], [236, 96], [186, 118], [186, 40]])
+TOWER_A = ('Tower A · 2028', [[236, 54], [218, 92], [184, 74], [202, 36]])   # rotated with Haddon Ave
 HELIPAD = [[93, 73], [92, 90], [106, 91], [107, 74]]   # OSM "Cooper Medical Center Heliport", on the main roof
 
 
@@ -58,35 +57,57 @@ def inside(poly, x, y):
     return hit
 
 
-def raster(points):
-    """Cells whose centre lies inside the outline, merged into rectangles (runs per row, then equal runs stacked)."""
-    poly = [site(p) for p in points]
+def rot(deg, x, y):
+    t = math.radians(deg)
+    return x * math.cos(t) - y * math.sin(t), x * math.sin(t) + y * math.cos(t)
+
+
+def orient(poly):
+    """Whole-degree clockwise angle of the building's own grid: the minimum-area bounding rectangle."""
+    def area(deg):
+        pts = [rot(-deg, x, y) for x, y in poly]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return (max(xs) - min(xs)) * (max(ys) - min(ys))
+    best = min(range(90), key=area)
+    return 0 if best in (0, 1, 89) else best
+
+
+def raster(poly, cell, exclude=()):
+    """Cells whose centre lies inside the (local) outline and that touch no excluded rectangle, merged into
+    rectangles of at most 50 m: runs per row, equal runs stacked."""
     xs, ys = [p[0] for p in poly], [p[1] for p in poly]
-    x0, y0 = math.floor(min(xs) / CELL) * CELL, math.floor(min(ys) / CELL) * CELL
-    cols, rows = math.ceil((max(xs) - x0) / CELL), math.ceil((max(ys) - y0) / CELL)
-    grid = [[inside(poly, x0 + (c + .5) * CELL, y0 + (r + .5) * CELL) for c in range(cols)] for r in range(rows)]
+    x0, y0 = math.floor(min(xs) / cell) * cell, math.floor(min(ys) / cell) * cell
+    cols, rows = math.ceil((max(xs) - x0) / cell), math.ceil((max(ys) - y0) / cell)
+
+    def keep(c, r):
+        cx, cy = x0 + c * cell, y0 + r * cell
+        if any(cx < e['x'] + e['w'] and e['x'] < cx + cell and cy < e['y'] + e['d'] and e['y'] < cy + cell for e in exclude):
+            return False
+        return inside(poly, cx + cell / 2, cy + cell / 2)
+    grid = [[keep(c, r) for c in range(cols)] for r in range(rows)]
+    limit = 5000 // cell
     runs = []
     for r in range(rows):
         c = 0
         while c < cols:
             if grid[r][c]:
-                s = c
-                while c < cols and grid[r][c] and c - s < 5000 // CELL:
+                s0 = c
+                while c < cols and grid[r][c] and c - s0 < limit:
                     c += 1
-                runs.append([r, s, c])
+                runs.append((r, s0, c))
             else:
                 c += 1
     rects, open_ = [], {}
     for r, a, b in runs:
         key = (a, b)
-        if key in open_ and open_[key][1] == r and (r + 1 - open_[key][0]) * CELL <= 5000:
+        if key in open_ and open_[key][1] == r and r + 1 - open_[key][0] <= limit:
             open_[key][1] = r + 1
         else:
             if key in open_:
-                rects.append((key, open_[key]))
+                rects.append((key, open_.pop(key)))
             open_[key] = [r, r + 1]
     rects += list(open_.items())
-    return [dict(x=int(x0 + a * CELL), y=int(y0 + r0 * CELL), w=int((b - a) * CELL), d=int((r1 - r0) * CELL))
+    return [dict(x=int(x0 + a * cell), y=int(y0 + r0 * cell), w=int((b - a) * cell), d=int((r1 - r0) * cell))
             for (a, b), (r0, r1) in rects]
 
 
@@ -95,65 +116,110 @@ def node(p):
     return round(x / 100, 1), round(y / 100, 1)
 
 
+ENGLISH = {'Дверь': 'Door', 'Капельница': 'IV stand', 'Коляска': 'Wheelchair', 'Кресло': 'Chair', 'Кровать': 'Bed',
+           'Окно': 'Window', 'Пост': 'Nurse station', 'Тумба': 'Bedside table', 'Шкаф': 'Wardrobe', 'Шлюз': 'Gateway',
+           'Северная галерея': 'North corridor', 'Южная галерея': 'South corridor', 'Санузел': 'Bathroom'}
+
+
+def english(name):
+    for ru, en in (('Палата ', 'Room '), ('Санузел ', 'Bathroom '), ('Служебная ', 'Utility ')):
+        if name.startswith(ru):
+            return en + name[len(ru):]
+    return ENGLISH.get(name, name)
+
+
+def unit(level, ox, oy, prefix):
+    """The Ocean B inpatient block (12 rooms with bathrooms, two corridors, central station), moved to (ox, oy) on
+    the given level with English names: an example unit, not Cooper's layout."""
+    block = json.loads((ROOT / 'examples/ocean-b.json').read_text())
+    out = []
+    for o in block['items']:
+        o = dict(o, id=prefix + o['id'], code=prefix + o['code'] if o['kind'] != 'room' else o['code'].replace('3', str(level), 1) if o['code'][1:2] == '3' else prefix + o['code'],
+                 name=english(o.get('name', '')), x=o['x'] + ox, y=o['y'] + oy, level=level)
+        o.pop('building', None)
+        out.append(o)
+    return out, dict(x=ox, y=oy, w=3240, d=2360)
+
+
 def campus():
     items, buildings, levels = [], [], []
-    hubs = [0]
 
     def add(o):
         items.append({'angle': 0, **o})
 
     outlines = dict(OSM, TWA=TOWER_A)
+    hx, hy = (sum(site(p)[0] for p in HELIPAD) / 4, sum(site(p)[1] for p in HELIPAD) / 4)
     for bid, (name, pts) in outlines.items():
+        polys = pts if isinstance(pts[0][0], list) else [pts]
+        world = [[site(p) for p in poly] for poly in polys]
+        allpts = [p for poly in world for p in poly]
+        deg = 0 if bid == 'main' else orient(allpts)
+        cx = 0 if bid == 'main' else round(sum(p[0] for p in allpts) / len(allpts))
+        cy = 0 if bid == 'main' else round(sum(p[1] for p in allpts) / len(allpts))
+        local = [[rot(-deg, x - cx, y - cy) for x, y in poly] for poly in world]
         building = {} if bid == 'main' else dict(building=bid)
-        parts = [r for poly in (pts if isinstance(pts[0][0], list) else [pts]) for r in raster(poly)]
-        for i, r in enumerate(parts, 1):
-            code = f'{bid}-G{i:02d}'
-            add(dict(id=code, code=code, kind='room', name=f'{name} · ground {i}', use='hall', level=1, **r, **building))
-        # A lift on the ground and top level makes the height explicit; the roof lobby serves the helipad.
         top = LEVELS[bid]
-        core = max(parts, key=lambda r: r['w'] * r['d'])
+        cell = 1000
+        reserved = []
         if bid == 'main':
-            hx, hy = (sum(site(p)[0] for p in HELIPAD) / 4, sum(site(p)[1] for p in HELIPAD) / 4)
-            core = min(parts, key=lambda r: abs(r['x'] + r['w'] / 2 - hx) + abs(r['y'] + r['d'] / 2 - hy))
-        if bid == 'main':
-            # Roof lobby centred on the OSM heliport, with the lift core on its east side.
+            # Top floor: an example inpatient unit in the north-east wing, the helipad lobby and its lift.
+            uox, uoy = site([175, 45])
+            block, box = unit(top, int(uox), int(uoy), 'U-')
             roof = dict(x=int(hx - 1500), y=int(hy - 1500), w=3000, d=3000)
-            add(dict(id='main-ROOF', code='main-ROOF', kind='room', name='Helipad lobby', use='hall', level=top, **roof))
             lift = dict(x=roof['x'] + 3000, y=roof['y'] + 1300, w=400, d=400)
+            reserved = [box, roof, lift]
+        for level in range(1, top + 1):
+            parts = [r for poly in local for r in raster(poly, cell, reserved if level == top else ())]
+            if len(parts) == 1:   # the native player needs two rooms per floor: split along the longer side
+                r = parts[0]
+                if r['w'] >= r['d']:
+                    half = r['w'] // 2 // 100 * 100
+                    parts = [dict(r, w=half), dict(r, x=r['x'] + half, w=r['w'] - half)]
+                else:
+                    half = r['d'] // 2 // 100 * 100
+                    parts = [dict(r, d=half), dict(r, y=r['y'] + half, d=r['d'] - half)]
+            for i, r in enumerate(parts, 1):
+                code = f'{bid}-{level}-{i:02d}'
+                add(dict(id=code, code=code, kind='room', name=f'{name} · level {level}', use='hall', level=level,
+                         **r, **building))
+            if level > 1:
+                levels.append(dict(level=level, **building))
+        if bid == 'main':
+            for o in block:
+                items.append(o)
+            add(dict(id='main-ROOF', code='main-ROOF', kind='room', name='Helipad lobby', use='hall', level=top, **roof))
         else:
-            lift = dict(x=core['x'], y=core['y'], w=min(400, core['w']), d=min(400, core['d']))
-        # The top floor carries the building height (floors are assumptions until Cooper's drawings are in).
-        add(dict(id=f'{bid}-LIFT-{top}', code=f'{bid}-LIFT-{top}', kind='room', name=f'{name} · lift', use='other',
-                 level=top, connector='lift', connectorId=f'{bid}-LIFT', **lift, **building))
-        entry = dict(id=bid, name=name, site=dict(x=0, y=0, angle=0))
+            lift = None
+        # The top-floor lift: on the main building it serves the roof pad (it sits beside the lobby).
+        if lift:
+            add(dict(id=f'{bid}-LIFT-{top}', code=f'{bid}-LIFT-{top}', kind='room', name=f'{name} · lift', use='other',
+                     level=top, connector='lift', connectorId=f'{bid}-LIFT', **lift, **building))
+        entry = dict(id=bid, name=name, site=dict(x=cx, y=cy, angle=0, **({'deg': deg} if deg else {})))
         if bid == 'main':
             entry['roofLoadT'] = 8
-        if bid != 'main':
-            buildings.append(entry)
-        else:
             buildings.insert(0, entry)
-        for level in range(2, top + 1):
-            levels.append(dict(level=level, **building))
+        else:
+            buildings.append(entry)
+
     # Interior hallway from the One Cooper Plaza garage to the main lobby (Cooper's parking page).
-    g1 = max((o for o in items if o.get('building') == 'G1' and o['level'] == 1), key=lambda r: r['x'] + r['w'])
+    g1 = [o for o in items if o.get('building') == 'G1' and o['level'] == 1]
+    g1_east = max(g1, key=lambda r: rot(next(b['site'].get('deg', 0) for b in buildings if b['id'] == 'G1'), r['x'] + r['w'], 0)[0])
     mains = [o for o in items if o.get('building') is None and o['level'] == 1 and o['kind'] == 'room']
-    near = min(mains, key=lambda r: abs(r['x'] - (g1['x'] + g1['w'])) + abs(r['y'] + r['d'] / 2 - (g1['y'] + g1['d'] / 2)))
-    g1['passageId'] = near['passageId'] = 'HALL-G1'
+    gx, gy = site([120, -100])
+    near = min(mains, key=lambda r: abs(r['x'] - gx) + abs(r['y'] + r['d'] / 2 - gy))
+    g1_east['passageId'] = near['passageId'] = 'HALL-G1'
     # Ground entrance of the main building on the MLK side (OSM entrance "main" at 207, -26).
     ex, ey = site([207, -26])
-    main_rooms = [o for o in items if o.get('building') is None and o['level'] == 1 and o['kind'] == 'room']
-    door_room = min(main_rooms, key=lambda r: abs(r['y'] - ey) + abs(r['x'] + r['w'] / 2 - ex))
+    door_room = min(mains, key=lambda r: abs(r['y'] - ey) + abs(r['x'] + r['w'] / 2 - ex))
     add(dict(id='ENTRANCE-MAIN', code='ENTRANCE-MAIN', kind='entrance', name='Main entrance', level=1,
              x=door_room['x'] + door_room['w'] // 2 - 110, y=door_room['y'], w=220, d=0))
-
     # Emergency entrance (assumed): the west wall of the main building facing the open courtyard off Benson St.
     tx, ty = site([110, 40])
-    wall = min((r for r in main_rooms if r['y'] <= ty - 110 and ty + 110 <= r['y'] + r['d'] and r['x'] >= tx - CELL),
+    wall = min((r for r in mains if r['y'] <= ty - 110 and ty + 110 <= r['y'] + r['d'] and r['x'] >= tx - 600),
                key=lambda r: abs(r['x'] - tx))
     add(dict(id='ENTRANCE-ED', code='ENTRANCE-ED', kind='entrance', name='Emergency entrance', level=1,
              x=wall['x'], y=int(ty) - 110, w=0, d=220))
 
-    hx, hy = (sum(site(p)[0] for p in HELIPAD) / 4, sum(site(p)[1] for p in HELIPAD) / 4)
     # Streets (OSM): MLK Blvd, Haddon Ave, Broadway, Benson St, Stevens St, S 6th St and the Cooper Plaza drive.
     pts = {
         'mlk_w': [242, -225], 'mlk_6': [240, -105], 'mlk_m': [239, -48], 'mlk_h': [254, 61], 'mlk_e': [271, 317],

@@ -20,12 +20,20 @@ function setEntry(plan, id, patch) {
   return { ...plan, buildings: [...(plan.buildings || []).filter((b) => b.id !== id), { ...current, ...patch }] }
 }
 
-// Quarter turns clockwise about the local origin, then translate.
+// Clockwise about the local origin (quarter turns, or free whole degrees in `deg`), then translate.
+export const degreesOf = (placement) => (placement?.deg != null ? placement.deg : 90 * (placement?.angle || 0))
 export function toSite(placement, x, y) {
   let [a, b] = [x, y]
-  for (let i = 0; i < (placement.angle || 0); i++) [a, b] = [-b, a]
+  const deg = degreesOf(placement)
+  if (deg % 90) {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t)
+    ;[a, b] = [Math.round(x * c - y * s), Math.round(x * s + y * c)]
+  } else for (let i = 0; i < deg / 90; i++) [a, b] = [-b, a]
   return [a + placement.x, b + placement.y]
 }
+// Site corners of a local rectangle, in drawing order.
+export const corners = (placement, x, y, w, d) =>
+  [[x, y], [x + w, y], [x + w, y + d], [x, y + d]].map(([px, py]) => toSite(placement, px, py))
 export function localBounds(plan, id) {
   const rooms = plan.items.filter((o) => o.kind === 'room' && buildingOf(o) === id)
   if (!rooms.length) return null
@@ -42,9 +50,10 @@ export function footprint(plan, id) {
   const at = placementOf(plan, id),
     b = localBounds(plan, id)
   if (!at || !b) return null
-  const [ax, ay] = toSite(at, b.x0, b.y0),
-    [bx, by] = toSite(at, b.x1, b.y1)
-  return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), d: Math.abs(by - ay), top: b.top }
+  const pts = corners(at, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+  const x = Math.min(...xs), y = Math.min(...ys)
+  return { x, y, w: Math.max(...xs) - x, d: Math.max(...ys) - y, top: b.top }
 }
 // The real outline: one site rectangle per room on the building's ground level (lowest level), so an
 // L-shaped or diagonal building is drawn as it is, not as its bounding box.
@@ -55,9 +64,10 @@ export function outline(plan, id) {
   if (!rooms.length) return []
   const ground = Math.min(...rooms.map((r) => r.level ?? 1))
   return rooms.filter((r) => (r.level ?? 1) === ground).map((r) => {
-    const [ax, ay] = toSite(at, r.x, r.y),
-      [bx, by] = toSite(at, r.x + r.w, r.y + r.d)
-    return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), d: Math.abs(by - ay) }
+    const pts = corners(at, r.x, r.y, r.w, r.d)
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1])
+    const x = Math.min(...xs), y = Math.min(...ys)
+    return { x, y, w: Math.max(...xs) - x, d: Math.max(...ys) - y, points: pts }
   })
 }
 export const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d
@@ -84,7 +94,8 @@ export function rotateBuilding(plan, id) {
     f = footprint(plan, id)
   if (!at) return null
   const angle = ((at.angle || 0) + 1) % 4
-  if (!f) return setEntry(plan, id, { site: { ...at, angle } })
+  const { deg, ...rest } = at
+  if (!f) return setEntry(plan, id, { site: { ...rest, angle } })
   const b = localBounds(plan, id)
   const turned = { x: 0, y: 0, angle }
   const [ax, ay] = toSite(turned, b.x0, b.y0),
@@ -395,9 +406,9 @@ export function dropSiteItem(plan, id, dx, dy) {
     const o = (plan.site?.[list] || []).find((x) => x.id === id)
     if (!o) continue
     if (list === 'helipads' && o.placement === 'roof') {
-      // Roof pads move in the building's local frame: undo the quarter turns.
-      let [a, b] = [dx, dy]
-      for (let i = 0; i < (placementOf(plan, o.building)?.angle || 0); i++) [a, b] = [b, -a]
+      // Roof pads move in the building's local frame: undo the building's rotation.
+      const t = (-degreesOf(placementOf(plan, o.building)) * Math.PI) / 180
+      const a = Math.round(dx * Math.cos(t) - dy * Math.sin(t)), b = Math.round(dx * Math.sin(t) + dy * Math.cos(t))
       return updateSiteItem(plan, list, id, { x: o.x + a, y: o.y + b })
     }
     return updateSiteItem(plan, list, id, { x: o.x + dx, y: o.y + dy })

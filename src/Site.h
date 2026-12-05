@@ -73,18 +73,77 @@ struct Rect {
     bool contains(const Rect &o) const { return o.x0 >= x0 && o.y0 >= y0 && o.x1 <= x1 && o.y1 <= y1; }
     J json() const { return put(J::object(), "x", n(x0), "y", n(y0), "w", n(x1 - x0), "d", n(y1 - y0)); }
 };
+// A room on the site: four corners in drawing order (a rotated rectangle for free building angles).
+struct Quad {
+    std::array<std::pair<double, double>, 4> p{};
+    Rect box() const {
+        double x0 = p[0].first, y0 = p[0].second, x1 = x0, y1 = y0;
+        for (auto &[x, y] : p) x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+        return {int64_t(std::floor(x0)), int64_t(std::floor(y0)), int64_t(std::ceil(x1)), int64_t(std::ceil(y1))};
+    }
+    // Separating axis test on the quads' own edge normals; touching edges (within 1 cm) do not overlap.
+    bool overlaps(const Quad &o) const {
+        for (const Quad *q : {this, &o})
+            for (int i = 0; i < 2; ++i) {
+                const double ax = q->p[i + 1].second - q->p[i].second, ay = q->p[i].first - q->p[i + 1].first;
+                const double len = std::sqrt(ax * ax + ay * ay);
+                if (len == 0) continue;
+                auto span = [&](const Quad &k) {
+                    double lo = 1e300, hi = -1e300;
+                    for (auto &[x, y] : k.p) lo = std::min(lo, (x * ax + y * ay) / len), hi = std::max(hi, (x * ax + y * ay) / len);
+                    return std::make_pair(lo, hi);
+                };
+                auto [a0, a1] = span(*this);
+                auto [b0, b1] = span(o);
+                if (a1 <= b0 + 1 || b1 <= a0 + 1) return false;
+            }
+        return true;
+    }
+    static Quad of(const Rect &r) {
+        Quad q;
+        q.p = {{{double(r.x0), double(r.y0)}, {double(r.x1), double(r.y0)}, {double(r.x1), double(r.y1)}, {double(r.x0), double(r.y1)}}};
+        return q;
+    }
+    bool inside(double x, double y) const {
+        bool in = false;
+        for (int i = 0, j = 3; i < 4; j = i++)
+            if ((p[i].second > y) != (p[j].second > y) &&
+                x < (p[j].first - p[i].first) * (y - p[i].second) / (p[j].second - p[i].second) + p[i].first)
+                in = !in;
+        return in;
+    }
+};
 struct Placement {
     int64_t x = 0, y = 0;
     int angle = 0;
-    // Quarter turns clockwise about the building's local origin, then translate.
+    int deg = -1; // optional free rotation in whole degrees (0..359); when set it replaces the quarter turns
+    // Clockwise about the building's local origin (x east, y south), then translate.
     std::pair<int64_t, int64_t> map(int64_t lx, int64_t ly) const {
-        for (int i = 0; i < angle; ++i) std::tie(lx, ly) = std::make_pair(-ly, lx);
+        if (deg >= 0 && deg % 90) {
+            const double a = deg * 3.14159265358979323846 / 180.0, c = std::cos(a), s = std::sin(a);
+            return {std::llround(lx * c - ly * s) + x, std::llround(lx * s + ly * c) + y};
+        }
+        const int turns = deg >= 0 ? deg / 90 : angle;
+        for (int i = 0; i < turns; ++i) std::tie(lx, ly) = std::make_pair(-ly, lx);
         return {lx + x, ly + y};
     }
+    Quad quad(const Rect &r) const {
+        Quad q;
+        int i = 0;
+        for (auto [px, py] : {std::make_pair(r.x0, r.y0), std::make_pair(r.x1, r.y0), std::make_pair(r.x1, r.y1), std::make_pair(r.x0, r.y1)}) {
+            auto [qx, qy] = map(px, py);
+            q.p[size_t(i++)] = {double(qx), double(qy)};
+        }
+        return q;
+    }
+    // Site bounding rectangle of a local rectangle (exact for quarter turns, enclosing for free angles).
     Rect map(const Rect &r) const {
-        auto [ax, ay] = map(r.x0, r.y0);
-        auto [bx, by] = map(r.x1, r.y1);
-        return {std::min(ax, bx), std::min(ay, by), std::max(ax, bx), std::max(ay, by)};
+        int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
+        for (auto [px, py] : {std::make_pair(r.x0, r.y0), std::make_pair(r.x1, r.y0), std::make_pair(r.x1, r.y1), std::make_pair(r.x0, r.y1)}) {
+            auto [qx, qy] = map(px, py);
+            x0 = std::min(x0, qx), y0 = std::min(y0, qy), x1 = std::max(x1, qx), y1 = std::max(y1, qy);
+        }
+        return {x0, y0, x1, y1};
     }
 };
 inline double dist(double ax, double ay, double bx, double by) { return std::sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)); }
@@ -104,6 +163,7 @@ inline void shapeSite(const J &plan, const std::set<S> &buildings) {
                 integer(p, "x", -500000, 500000);
                 integer(p, "y", -500000, 500000);
                 opt(p, "angle", 0, 0, 3);
+                opt(p, "deg", 0, 0, 359);
             }
             if (b.has("roofLoadT")) integer(b, "roofLoadT", 0, 100);
         }
@@ -195,19 +255,20 @@ struct Building {
     bool placed = false;
     Placement at;
     Rect local, footprint, roof;
-    std::vector<Rect> parts; // site rectangles of every room on every level: the real outline, not the bounding box
+    std::vector<Quad> parts; // every room on every level as placed on the site: the real outline, not the bounding box
     int top = 1, roofLoad = -1;
     int64_t height = 0;
-    bool hits(const Rect &r) const {
-        if (!r.overlaps(footprint)) return false;
+    bool hits(const Quad &r) const {
+        if (!r.box().overlaps(footprint)) return false;
         for (auto &q : parts)
             if (q.overlaps(r)) return true;
         return false;
     }
+    bool hits(const Rect &r) const { return hits(Quad::of(r)); }
     bool covers(int64_t x, int64_t y) const {
         if (!footprint.inside(x, y)) return false;
         for (auto &q : parts)
-            if (q.inside(x, y)) return true;
+            if (q.inside(double(x), double(y))) return true;
         return false;
     }
 };
@@ -273,7 +334,8 @@ struct Site {
                 bd.name = b.getStr("name");
                 if (b.has("site")) {
                     bd.placed = any = true;
-                    bd.at = {b["site"].getInt("x"), b["site"].getInt("y"), int(b["site"].getInt("angle"))};
+                    bd.at = {b["site"].getInt("x"), b["site"].getInt("y"), int(b["site"].getInt("angle")),
+                             b["site"].has("deg") ? int(b["site"].getInt("deg")) : -1};
                 }
                 if (b.has("roofLoadT")) bd.roofLoad = int(b.getInt("roofLoadT"));
             }
@@ -307,7 +369,7 @@ struct Site {
             for (auto &o : plan["items"].items()) {
                 if (o.getStr("kind") != "room") continue;
                 Box b(o);
-                if (b.building == id) bd.parts.push_back(bd.at.map(Rect{b.x, b.y, int64_t(b.x) + b.w, int64_t(b.y) + b.d}));
+                if (b.building == id) bd.parts.push_back(bd.at.quad(Rect{b.x, b.y, int64_t(b.x) + b.w, int64_t(b.y) + b.d}));
             }
         }
         if (!any) return;
@@ -335,7 +397,7 @@ struct Site {
                 // Both buildings carry the conflict, so each one points at it in the list.
                 for (auto other : placedList)
                     if (other->footprint.overlaps(bd.footprint) &&
-                        std::any_of(bd.parts.begin(), bd.parts.end(), [&](const Rect &q) { return other->hits(q); })) {
+                        std::any_of(bd.parts.begin(), bd.parts.end(), [&](const Quad &q) { return other->hits(q); })) {
                         const S text = "Корпуса пересекаются на территории: " + other->name + " и " + bd.name;
                         issue(other->id, text, "site");
                         issue(id, text, "site");
