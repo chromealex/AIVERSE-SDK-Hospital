@@ -1,0 +1,315 @@
+"""Export a saved Hospital campus as one native AIVERSE project.
+
+Every floor of every building placed on the site is exported by sync_scene.py
+(the same bpy pipeline and immutable cache), then composed into maps/site.json:
+floors are rotated and translated by the building placement and lifted by the
+level height, the site roads become the engine's own roadNetwork (drop-off bays
+as road stops), and helipads, parking lots and canopies become simple flat
+models. Nothing is invented: unplaced buildings and floors with fewer than two
+rooms are listed as skipped in hospital-site.json.
+
+    python3 tools/site_scene.py "$PROJECT" [--revision N | --published]
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+
+import sync_scene
+from scene_ids import entity_id
+
+SITE_EXPORTER_VERSION = 1
+
+
+def glb(quads, color, *, name='Site'):
+    """A minimal binary glTF from horizontal or vertical quads (metres, y up)."""
+    pos, nor, idx = [], [], []
+    for quad in quads:
+        a, b, c, d = quad
+        ux, uy, uz = (b[i] - a[i] for i in range(3))
+        vx, vy, vz = (d[i] - a[i] for i in range(3))
+        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+        length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
+        base = len(pos)
+        pos += [a, b, c, d]
+        nor += [(nx / length, ny / length, nz / length)] * 4
+        idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+    p = b''.join(struct.pack('<3f', *v) for v in pos)
+    n = b''.join(struct.pack('<3f', *v) for v in nor)
+    i = b''.join(struct.pack('<I', v) for v in idx)
+    lo = [min(v[k] for v in pos) for k in range(3)]
+    hi = [max(v[k] for v in pos) for k in range(3)]
+    doc = dict(asset=dict(version='2.0', generator='Hospital SDK site'), scene=0, scenes=[dict(nodes=[0])],
+               nodes=[dict(name=name, mesh=0)],
+               meshes=[dict(primitives=[dict(attributes=dict(POSITION=0, NORMAL=1), indices=2, material=0)])],
+               materials=[dict(name=name, doubleSided=True, pbrMetallicRoughness=dict(
+                   baseColorFactor=color, metallicFactor=0, roughnessFactor=.9))],
+               accessors=[dict(bufferView=0, componentType=5126, count=len(pos), type='VEC3', min=lo, max=hi),
+                          dict(bufferView=1, componentType=5126, count=len(nor), type='VEC3'),
+                          dict(bufferView=2, componentType=5125, count=len(idx), type='SCALAR')],
+               bufferViews=[dict(buffer=0, byteOffset=0, byteLength=len(p)),
+                            dict(buffer=0, byteOffset=len(p), byteLength=len(n)),
+                            dict(buffer=0, byteOffset=len(p) + len(n), byteLength=len(i))],
+               buffers=[dict(byteLength=len(p) + len(n) + len(i))])
+    blob = json.dumps(doc, separators=(',', ':')).encode()
+    blob += b' ' * (-len(blob) % 4)
+    data = p + n + i
+    data += b'\0' * (-len(data) % 4)
+    return (struct.pack('<5I', 0x46546c67, 2, 28 + len(blob) + len(data), len(blob), 0x4e4f534a) + blob +
+            struct.pack('<II', len(data), 0x004e4942) + data)
+
+
+def flat(x0, z0, x1, z1, y=0.02):
+    return [(x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0)]
+
+
+def turn(angle, x, y):
+    for _ in range(angle):
+        x, y = -y, x
+    return x, y
+
+
+def compose(plan, revision, floors, out, *, skipped=()):
+    """floors: {(building, level): exported folder containing Foundation/}. Writes out/ (must not exist)."""
+    profiles = plan.get('site', {}).get('profiles', {})
+    level_height = profiles.get('levelHeightCm', 360) / 100
+    placements = {b['id']: b['site'] for b in plan.get('buildings', []) if 'site' in b}
+    site = plan.get('site', {})
+    # Site bounds in metres, then shift everything to positive map cells with a margin.
+    pts = []
+    for (building, level), folder in floors.items():
+        at = placements[building]
+        rooms = [o for o in plan['items'] if o['kind'] == 'room' and o.get('building', 'main') == building]
+        for r in rooms:
+            for x, y in ((r['x'], r['y']), (r['x'] + r['w'], r['y'] + r['d'])):
+                tx, ty = turn(at.get('angle', 0), x, y)
+                pts.append(((tx + at['x']) / 100, (ty + at['y']) / 100))
+    for node in site.get('roads', {}).get('network', {}).get('nodes', []):
+        pts.append((node['x'], node['z']))
+    for lot in site.get('parking', []):
+        pts += [(lot['x'] / 100, lot['y'] / 100), ((lot['x'] + lot['w']) / 100, (lot['y'] + lot['d']) / 100)]
+    for h in site.get('helipads', []):
+        if h['placement'] == 'ground':
+            half = h['sizeCm'] / 200
+            pts += [(h['x'] / 100 - half, h['y'] / 100 - half), (h['x'] / 100 + half, h['y'] / 100 + half)]
+    if not pts:
+        raise ValueError('Place at least one building on the site before export')
+    margin = 24
+    ox = margin - math.floor(min(p[0] for p in pts))
+    oz = margin - math.floor(min(p[1] for p in pts))
+    width = int(math.ceil(max(p[0] for p in pts))) + ox + margin
+    height = int(math.ceil(max(p[1] for p in pts))) + oz + margin
+    if width > 2048 or height > 2048:
+        raise ValueError('Site larger than 2 km is not exported')
+
+    out.mkdir(parents=True)
+    (out / 'maps').mkdir()
+    (out / 'content').mkdir()
+    types, entities, lights, bindings = {}, [], [], []
+    ids = set()
+    game = None
+
+    def add(kind, ident, part, asset, pos, transform, extra=None):
+        native = entity_id(ident, part)
+        if native in ids:
+            raise ValueError('Duplicate stable native entity ID')
+        ids.add(native)
+        key = f'site{len(types):04}'
+        types[key] = dict(name=f'{kind}:{ident}', view=dict(model=asset, scale=1, forward='-z', center=False,
+                                                            fit=False, team='none'), sight=24)
+        entities.append(dict(id=native, type=key, owner=0, pos=[round(pos[0], 4), round(pos[1], 4)],
+                             components=dict(Transform=transform, StaticModel=dict(asset=asset))))
+        bindings.append(dict(kind=kind, planId=ident, part=part, entityId=native, entityIndex=len(entities) - 1,
+                             type=key, asset=asset, pos=entities[-1]['pos'], **(extra or {})))
+
+    for (building, level), folder in sorted(floors.items()):
+        project = folder / 'Foundation'
+        at = placements[building]
+        angle = at.get('angle', 0)
+        manifest = json.loads((project / 'hospital-scene-bindings.json').read_text())
+        rules = json.loads((project / 'rules.json').read_text())
+        floor_map = json.loads((project / 'maps/floor.json').read_text())
+        game = game or json.loads((project / 'game.json').read_text())
+        origin = manifest.get('origin', [0, 0])
+        prefix = 'b' + building.encode('utf-8').hex() + f'-f{level}'
+        copied = {}
+        rows = {r['entityIndex']: r for r in manifest['entities']}
+
+        def place(x, z):
+            lx, lz = turn(angle, (x - origin[0]) * 100, (z - origin[1]) * 100)
+            return (lx + at['x']) / 100 + ox, (lz + at['y']) / 100 + oz
+
+        for index, entity in enumerate(floor_map['entities']):
+            asset = entity['components']['StaticModel']['asset']
+            if asset not in copied:
+                target = f'content/{prefix}/{Path(asset).name}'
+                (out / target).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(project / asset, out / target)
+                copied[asset] = target
+            row = rows[index]
+            transform = dict(entity['components'].get('Transform', {}))
+            transform['y'] = round(transform.get('y', 0) + (level - 1) * level_height, 4)
+            # Transform yaw is counter-clockwise; a site quarter turn is clockwise on screen.
+            transform['yaw'] = (transform.get('yaw', 0) - 90 * angle) % 360
+            add('floor', row['planId'], row['part'], copied[asset], place(*entity['pos']), transform,
+                dict(building=building, level=level))
+        for light in floor_map.get('lights', []):
+            x, z = place(light['x'], light['z'])
+            moved = dict(light, x=round(x, 4), z=round(z, 4), name=f'{prefix}.{light.get("name", "light")}',
+                         height=round(light.get('height', 0) + (level - 1) * level_height, 4))
+            if 'yaw' in moved:
+                moved['yaw'] = (moved['yaw'] + 90 * angle) % 360
+            lights.append(moved)
+
+    # Flat site models: helipads, parking lots, drop-off canopies.
+    def model(name, quads, color):
+        path = f'content/site/{name}.glb'
+        (out / path).parent.mkdir(parents=True, exist_ok=True)
+        (out / path).write_bytes(glb(quads, color, name=name))
+        return path
+
+    helipads = []
+    for h in site.get('helipads', []):
+        half = h['sizeCm'] / 200
+        if h['placement'] == 'roof':
+            at = placements.get(h['building'])
+            if not at:
+                continue
+            top = max(o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == h['building'])
+            tx, ty = turn(at.get('angle', 0), h['x'], h['y'])
+            x, z, y = (tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz, top * level_height + .05
+        else:
+            x, z, y = h['x'] / 100 + ox, h['y'] / 100 + oz, 0
+        bar = half * .12
+        quads = [flat(-half, -half, half, half)] + [flat(*r, y=.03) for r in [
+            (-half * .5, -half * .55, -half * .5 + bar * 2, half * .55),
+            (half * .5 - bar * 2, -half * .55, half * .5, half * .55),
+            (-half * .5, -bar, half * .5, bar)]]
+        add('helipad', h['id'], 'pad', model(f'helipad-{h["id"]}', quads, [.16, .2, .22, 1]), (x, z), dict(y=round(y, 4)))
+        helipads.append(dict(id=h['id'], placement=h['placement'], pos=[round(x, 4), round(z, 4)], elevation=round(y, 3)))
+    for lot in site.get('parking', []):
+        w, d = lot['w'] / 100, lot['d'] / 100
+        stall = (profiles.get('parking', {}).get('stallWcm', 250) if lot['kind'] != 'ambulance'
+                 else profiles.get('vehicle', {}).get('widthCm', 240) + 100) / 100
+        along = d if lot.get('angle', 0) else w
+        quads = [flat(0, 0, w, d)]
+        for k in range(1, int(along / stall)):
+            s = k * stall
+            quads.append(flat(s - .05, 0, s + .05, d, .03) if not lot.get('angle', 0) else flat(0, s - .05, w, s + .05, .03))
+        add('parking', lot['id'], 'lot', model(f'parking-{lot["id"]}', quads, [.23, .24, .25, 1]),
+            (lot['x'] / 100 + ox, lot['y'] / 100 + oz), dict(y=0))
+
+    # Roads: the engine's own network, shifted into map cells (1 cell = 1 metre).
+    road_network = None
+    if site.get('roads'):
+        net = json.loads(json.dumps(site['roads']['network']))
+        for node in net['nodes']:
+            node['x'] += ox
+            node['z'] += oz
+        stops = {}
+        for d in site.get('dropoffs', []):
+            stops.setdefault(d['edge'], []).append(dict(at=d['at'] / 1000, side=d['side']))
+        for e in net['edges']:
+            for key in ('c1', 'c2'):
+                if key in e:
+                    e[key] = [e[key][0] + ox, e[key][1] + oz] + e[key][2:]
+            if e['id'] in stops:
+                e['stops'] = e.get('stops', []) + stops[e['id']]
+        road_network = net
+    canopies = []
+    for d in site.get('dropoffs', []):
+        if not d.get('canopy') or not road_network:
+            continue
+        canopies.append(d['id'])
+        quads = [[(-3, 4, -2), (-3, 4, 2), (3, 4, 2), (3, 4, -2)], [(-3, 3.8, -2), (3, 3.8, -2), (3, 3.8, 2), (-3, 3.8, 2)]]
+        edge = next(e for e in road_network['edges'] if e['id'] == d['edge'])
+        a = next(n for n in road_network['nodes'] if n['id'] == edge['a'])
+        b = next(n for n in road_network['nodes'] if n['id'] == edge['b'])
+        t = d['at'] / 1000
+        add('canopy', d['id'], 'canopy', model(f'canopy-{d["id"]}', quads, [.82, .84, .86, 1]),
+            (a['x'] + (b['x'] - a['x']) * t, a['z'] + (b['z'] - a['z']) * t), dict(y=0))
+
+    write = lambda path, value: (out / path).write_text(json.dumps(value, ensure_ascii=False, indent=1) + '\n')
+    road_types = dict(site.get('roads', {}).get('types', {}), cellMeters=1)
+    write('Foundation.aiverse', dict(format=1, name='Hospital campus', manifest='game.json'))
+    write('game.json', dict(name='Hospital campus', id='org.aiverse.hospital.campus', module='game', version='0.1.0',
+                            rules='rules.json', maps=[dict(file='maps/site.json', title='Campus')],
+                            **{k: game[k] for k in ('postfx', 'lighting') if game and k in game}))
+    write('rules.json', dict(victory='noEntities', types=types, roadTypes=road_types))
+    site_map = dict(name='Campus', size=[width, height], players=[dict(name='Demo', team=1), dict(name='Staff', team=2)],
+                    terrain=dict(rows=['.' * width] * height), entities=entities, lights=lights,
+                    lighting=dict(time=.5, sunDir=[.65, 1, -.22]))
+    if road_network:
+        site_map['roadNetwork'] = road_network
+    write('maps/site.json', site_map)
+    write('hospital-site.json', dict(
+        schema=1, exporterVersion=SITE_EXPORTER_VERSION, revision=revision, units='metres', origin=[ox, oz],
+        map='maps/site.json', levelHeight=level_height,
+        buildings=[dict(id=b, **placements[b]) for b in sorted({b for b, _ in floors})],
+        floors=[dict(building=b, level=l) for b, l in sorted(floors)], skipped=list(skipped),
+        helipads=helipads, canopies=canopies, roads=len(road_network['edges']) if road_network else 0,
+        entities=bindings))
+    return len(entities)
+
+
+def site_dir(project, revision):
+    return project / '.hospital-demo' / 'scene-cache' / f'v{sync_scene.EXPORTER_VERSION}' / f'r{revision}' / 'site'
+
+
+def export(project, revision=None, published=False, *, runner=subprocess.run):
+    project = project.resolve()
+    snapshot = sync_scene.read_snapshot(project, revision, published)
+    plan, rev = snapshot['plan'], snapshot['revision']
+    placed = [b['id'] for b in plan.get('buildings', []) if 'site' in b]
+    floors, skipped = {}, []
+    for b in plan.get('buildings', []):
+        if 'site' not in b:
+            skipped.append(dict(building=b['id'], reason='not placed on the site'))
+    for building in placed:
+        levels = sorted({o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == building})
+        for level in levels:
+            try:
+                sync_scene.floor_items(plan, building, level)
+            except ValueError as e:
+                skipped.append(dict(building=building, level=level, reason=str(e)))
+                continue
+            _, folder, _ = sync_scene.sync(project, building, level, rev, runner=runner)
+            floors[(building, level)] = folder
+    target = site_dir(project, rev)
+    sync_scene.check_path(project, target)
+    fingerprint = sync_scene.digest(dict(plan=plan, floors={f'{b}/{l}': json.loads(sync_scene.read_marker(project, f))
+                                                            for (b, l), f in floors.items()}))
+    if target.exists():
+        marker = json.loads((target / 'ready.json').read_text())
+        if marker.get('sha256') != fingerprint:
+            raise ValueError('Existing site export does not match the saved revision')
+        return marker, target, False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.site-stage-', dir=target.parent) as tmp:
+        stage = Path(tmp) / 'site'
+        count = compose(plan, rev, floors, stage / 'Foundation', skipped=skipped)
+        marker = dict(schema=1, exporterVersion=SITE_EXPORTER_VERSION, revision=rev, sha256=fingerprint, entities=count,
+                      projectFile='Foundation/Foundation.aiverse', files=sync_scene.export_hashes(stage))
+        (stage / 'ready.json').write_text(json.dumps(marker, ensure_ascii=False) + '\n')
+        stage.rename(target)
+    return marker, target, True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('project', type=Path)
+    select = parser.add_mutually_exclusive_group()
+    select.add_argument('--revision', type=int)
+    select.add_argument('--published', action='store_true')
+    args = parser.parse_args()
+    marker, target, built = export(args.project, args.revision, args.published)
+    print(json.dumps(dict(built=built, project=str(target.relative_to(args.project.resolve()) / marker['projectFile']),
+                          entities=marker['entities'], revision=marker['revision']), ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

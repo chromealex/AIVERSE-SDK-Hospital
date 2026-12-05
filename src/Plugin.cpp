@@ -356,6 +356,46 @@ J sceneStatus(const S &project, const J &args, const J &draft) {
     } catch(const std::exception &) {}
     return result;
 }
+// Parking counts are synthetic site state, stored apart from the layout and the shift journal.
+J parkingOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='parking'");
+    auto store=bytes.empty()?put(J::object(),"revision",n(0),"counts",J::object(),"commands",J::object()):J::parse(bytes);
+    const J &plan=draft["plan"];
+    site::Site s(plan);
+    std::map<S,int> capacity;
+    for(auto &p:s.summary["parking"].items()) capacity[p.getStr("id")]=int(p.getInt("capacity"));
+    if(op=="parking_set") {
+        const auto id=label(args,"id"), command=label(args,"commandId");
+        const int parked=integer(args,"parked",0,5000);
+        auto body=put(J::object(),"id",str(id),"parked",n(parked),"parkingRevision",args["parkingRevision"]);
+        if(store["commands"].has(command)) {
+            check(store["commands"][command]==body,"Command ID conflict");
+        } else {
+            check(integer(args,"parkingRevision",0,1000000000)==store.getInt("revision"),"Parking changed. Refresh.");
+            check(capacity.count(id),"Unknown parking lot in the saved layout");
+            check(parked<=capacity[id],"More cars than spaces");
+            store.member("counts").set(id,n(parked));
+            store.set("revision",n(store.getInt("revision")+1));
+            auto &commands=store.member("commands");
+            if(commands.size()>=1000) commands.membersMut().erase(commands.membersMut().begin());
+            commands.set(command,body);
+            db.query("INSERT OR REPLACE INTO documents VALUES('parking',?)",{store.dump(-1)});
+        }
+    }
+    auto lots=J::array();
+    std::map<S,std::pair<int,int>> kinds;
+    for(auto &p:plan["site"]["parking"].items()) {
+        const auto id=p.getStr("id");
+        const int cap=capacity[id], parked=std::min(cap,int(store["counts"].getInt(id)));
+        auto &k=kinds[p.getStr("kind")];
+        k.first+=parked,k.second+=cap;
+        lots.push(put(J::object(),"id",str(id),"code",p["code"],"kind",p["kind"],"capacity",n(cap),"parked",n(parked)));
+    }
+    auto totals=J::object();
+    for(auto &[kind,v]:kinds) totals.set(kind,put(J::object(),"parked",n(v.first),"capacity",n(v.second)));
+    return put(J::object(),"parkingRevision",store["revision"],"lots",lots,"byKind",totals,
+               "draftRevision",n(draft.getInt("revision")));
+}
 J execute(const S &project, const J &args) {
     check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
@@ -363,11 +403,18 @@ J execute(const S &project, const J &args) {
     check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
     const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read" ||
-                         op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status";
+                         op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status" ||
+                         op == "site_route" || op == "site_arrival" || op == "parking_read";
     check(reading || role != "observer", "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
-        return put(J::object(), "issues", floor.issues, "links", floor.links);
+        auto result = put(J::object(), "issues", floor.issues, "links", floor.links);
+        site::Site campus(args["plan"]);
+        if (campus.any) result.set("site", campus.summary);
+        return result;
+    }
+    if ((op == "site_route" || op == "site_arrival") && args.has("plan")) {
+        shape(args["plan"]);
     }
     Db db(project);
     db.open(reading);
@@ -379,6 +426,28 @@ J execute(const S &project, const J &args) {
     if (op=="occupancy_read" || op=="occupancy_set") {
         auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
         auto result=occupancyOperation(db,op,args,bytes.empty()?J::object():J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op=="site_route" || op=="site_arrival" || op=="parking_read" || op=="parking_set") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto draft=bytes.empty()?put(J::object(),"revision",n(0),"plan",put(J::object(),"schema",n(1),"seed",n(204),"items",J::array())):J::parse(bytes);
+        J result;
+        if (op=="parking_read" || op=="parking_set") result=parkingOperation(db,op,args,draft);
+        else {
+            const J &plan=args.has("plan")?args["plan"]:draft["plan"];
+            Floor floor(plan,{});
+            const auto mode=args.getStr("mode","trolley");
+            check(mode=="trolley" || mode=="walk","Invalid route mode");
+            if (op=="site_route") {
+                site::Site campus(plan);
+                site::Router router(plan,campus,floor.links,mode=="trolley");
+                result=router.route(label(args,"from"),label(args,"to"));
+                result.set("mode",str(mode));
+            } else
+                result=site::arrival(plan,floor.links,label(args,"source"),label(args,"code"),label(args,"to"),mode=="trolley");
+            result.set("draftRevision",draft["revision"]);
+        }
         db.query("COMMIT");
         return result;
     }
@@ -539,7 +608,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish, layout_scene_status, site_route, site_arrival, parking_read or parking_set. Site distances, speeds and clearances are configurable synthetic project parameters, not regulations.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"},"from":{"type":"string"},"to":{"type":"string"},"mode":{"type":"string","enum":["trolley","walk"]},"source":{"type":"string","enum":["helipad","ambulance"]},"code":{"type":"string"},"parked":{"type":"integer"},"parkingRevision":{"type":"integer"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

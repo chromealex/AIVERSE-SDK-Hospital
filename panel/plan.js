@@ -187,7 +187,9 @@ export function addBuilding(plan) {
 const validName = name => typeof name === 'string' && !!name.trim() && Array.from(name).reduce((n,c)=>n+(c.codePointAt(0)<128?1:c.codePointAt(0)<2048?2:c.codePointAt(0)<65536?3:4),0)<=96 && !/[\r\n\t\0]/.test(name)
 export function renameBuilding(plan,id,name) {
   if (!validName(name) || !buildings(plan).some(b=>b.id===id)) return null
-  return {...plan,buildings:[...(plan.buildings || []).filter(b=>b.id!==id),{id,name:name.trim()}]}
+  // Keep site placement and other building fields; only the name changes.
+  const current=(plan.buildings || []).find(b=>b.id===id)
+  return {...plan,buildings:[...(plan.buildings || []).filter(b=>b.id!==id),{...current,id,name:name.trim()}]}
 }
 export function removeBuilding(plan,id) {
   if (id === mainBuilding || !buildings(plan).some(b=>b.id===id) || plan.items.some(o=>buildingOf(o)===id) || departments(plan,id).length || (plan.underlays||[]).some(o=>buildingOf(o)===id)) return null

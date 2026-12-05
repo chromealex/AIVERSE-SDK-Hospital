@@ -25,6 +25,7 @@ if not opt.panel_only:
              *[f'-ffile-prefix-map={folder}=.' for folder in (root, engine, out, Path.home())]]
     subprocess.run([os.environ.get('CXX', 'c++'), *flags, root / 'src/Plugin.cpp',
                     engine / 'engine/data/Json.cpp', engine / 'engine/core/Fixed.cpp', engine / 'engine/pack/Sha256.cpp',
+                    engine / 'engine/core/FixedMath.cpp', engine / 'engine/roads/RoadNet.cpp', engine / 'engine/roads/RoadTypes.cpp',
                     '-lsqlite3', *(['-Wl,-install_name,@rpath/plugin.module'] if sys.platform == 'darwin' else []),
                     '-o', module], check=True)
     if sys.platform == 'darwin':

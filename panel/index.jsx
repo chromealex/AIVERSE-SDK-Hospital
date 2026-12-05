@@ -69,6 +69,7 @@ import {
 import { valley, ocean, hospital100 } from './hospitals'
 import { Revisions } from './Revisions.jsx'
 import { NativeScene } from './NativeScene.jsx'
+import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
 import { bedStatuses,bedRoom,searchObjects,occupiedConflict } from './occupancy.js'
 import { findUnderlay,setUnderlay,heightCm,calibrate,importRaster,storeRaster,readRaster } from './underlay.js'
 import { Defs, Scene, Thumb, xy, inverse } from './Scene'
@@ -523,7 +524,9 @@ function App({ api }) {
     [calibrationDistance, setCalibrationDistance] = useState('10'),
     [searchOpen,setSearchOpen]=useState(false),
     [occupancy,setOccupancy]=useState(null),
-    [historyOpen,setHistoryOpen]=useState(false)
+    [historyOpen,setHistoryOpen]=useState(false),
+    [siteMode,setSiteMode]=useState(false),
+    [siteSelected,selectSite]=useState('')
   const svg = useRef(),
     drag = useRef(),
     past = useRef([]),
@@ -561,6 +564,8 @@ function App({ api }) {
     obj = active.items.find((o) => o.id === selected),
     error = ghost ? position(ghost, plan.items) : ''
   context.current = {plan,building,level,shift}
+  const siteOpen = siteMode && !shift
+  const siteData = useSiteSummary(api, plan, siteOpen)
   async function refreshOccupancy() {
     if(busy.current||occupancyInFlight.current) return
     occupancyInFlight.current=true
@@ -1299,7 +1304,7 @@ function App({ api }) {
       </header>
       <div className={'hf-main ' + (inspect ? '' : 'hf-wide')}>
         <div className="hf-board" ref={board}>
-          <Scene
+          {siteOpen ? <SiteView plan={plan} summary={siteData.site} selected={siteSelected} issues={siteData.issues.filter(e=>e.site)} /> : <Scene
             plan={active}
             ghost={ghost}
             error={error}
@@ -1319,8 +1324,10 @@ function App({ api }) {
             underlay={underlay}
             raster={raster?.assetId===assetId ? raster?.data : null}
             calibrationPoints={calibration?.points || []}
-          />
+          />}
           <div className="hf-zoom">
+            {!shift && <B aria-pressed={siteOpen} onClick={() => { activate('select'); setSiteMode(!siteMode) }}>Территория</B>}
+            {!siteOpen && <>
             <B onClick={() => pan(null)} title="Уместить этаж">
               {multi ? 'Весь этаж' : 'Этаж 1'} <Focus size={15} />
             </B>
@@ -1370,6 +1377,7 @@ function App({ api }) {
                 <MousePointer2 />
               </B>
             )}
+            </>}
           </div>
           {(error || msg) && <PlanNote error={error} message={msg} />}
           {historyOpen && !shift && <Revisions api={api} role={role} local={plan} base={draftBase.current}
@@ -1379,6 +1387,9 @@ function App({ api }) {
         </div>
         {inspect && (
           <aside className="medical-fields">
+            {siteOpen ? <SiteInspector plan={plan} summary={siteData.site} issues={siteData.issues} selected={siteSelected}
+              select={selectSite} change={changeMetadata} api={api} role={role} pending={pending} flash={flash}
+              openBuilding={id=>{setSiteMode(false);changeBuilding(id)}} /> : <>
             {!shift&&<NativeScene api={api} role={role} building={building} level={level} plan={plan}
               saved={draftBase.current} revision={draftRevision.current} selected={selected}/>}
             <OccupancyPanel data={occupancy} selected={selected} plan={whole} disabled={pending||offline||role==='observer'} change={changeBedStatus} refresh={refreshOccupancy}/>
@@ -1449,6 +1460,7 @@ function App({ api }) {
                     <Field title="Название корпуса" val={buildingList.find(b=>b.id===building)?.name} change={name=>changeMetadata(renameBuilding(plan,building,name))} />
                     <B disabled={pending || buildingList.length>=16} onClick={createBuilding}>Добавить корпус</B>
                     {building!==mainBuilding && <B disabled={pending || !removeBuilding(plan,building)} onClick={deleteBuilding}>Удалить пустой корпус</B>}
+                    <B disabled={pending} onClick={()=>{activate('select');selectSite(building);setSiteMode(true)}}>Корпус на территории</B>
                     {departmentList.map(d=><React.Fragment key={d.id}>
                       <Field title={'Отделение '+d.id} val={d.name} change={name=>changeMetadata(renameDepartment(plan,d.id,name))} />
                       <B disabled={pending || !removeDepartment(plan,d.id)} onClick={()=>changeMetadata(removeDepartment(plan,d.id))}>Удалить {d.id}</B>
@@ -1479,6 +1491,7 @@ function App({ api }) {
                 )}
               </>
             )}
+            </>}
           </aside>
         )}
       </div>
@@ -1488,7 +1501,7 @@ function App({ api }) {
             {...{ state, task, speed, rate, run, role, reset: () => save('start'), repeat: !!last.current }}
           />
         </fieldset>
-      ) : (
+      ) : siteOpen ? null : (
         <Library repair={repair} tool={tool} activate={activate} openPresets={() => show(true)} />
       )}
     </section>
