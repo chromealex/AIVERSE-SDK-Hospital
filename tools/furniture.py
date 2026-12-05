@@ -7,6 +7,7 @@ import bpy
 from mathutils import Vector, Matrix
 from PIL import Image
 from functools import lru_cache
+import signs as signage
 
 output = Path(__file__).resolve().parents[1] / 'panel/art'
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -89,6 +90,28 @@ def shape(x,y,z,w,d,h,c,r=0,typ='box',rot=(0,0,0)):
 b=shape
 def cyl(x,y,z,w,h,c,r=0,rot=(0,0,0)):return b(x,y,z,w,w,h,c,r,'cyl',rot)
 # Curves and sewn soft goods use centimetres, positive Y towards the visitor.
+# Scene signage is a textured quad, never text geometry. The exporter maps the
+# quad into the shared sign atlas by its HospitalSign:<key> material.
+used_signs={}
+def sign_quad(spec,x,y,z,w,h):
+    used_signs[spec['key']]=spec
+    name=signage.MATERIAL_PREFIX+spec['key']
+    data=bpy.data.meshes.new(name)
+    # Kit y is towards the visitor (Blender -Y); the quad faces the visitor.
+    data.from_pydata([(x-w/2,-y,z-h/2),(x+w/2,-y,z-h/2),(x+w/2,-y,z+h/2),(x-w/2,-y,z+h/2)],[],[(0,1,2,3)])
+    uv=data.uv_layers.new(name='UVMap')
+    for loop,(u,v) in zip(data.loops,[(0,0),(1,0),(1,1),(0,1)]):uv.data[loop.index].uv=(u,v)
+    data.update()
+    obj=bpy.data.objects.new(name,data)
+    sc.collection.objects.link(obj)
+    material=bpy.data.materials.get(name)
+    if material is None:
+        material=bpy.data.materials.new(name)
+        material.use_nodes=True
+        bs=material.node_tree.nodes['Principled BSDF']
+        bs.inputs['Base Color'].default_value=(1,1,1,1);bs.inputs['Roughness'].default_value=.6
+    data.materials.append(material)
+    return obj
 def mesh(name,vertices,faces,c,smooth=False):
     data=bpy.data.meshes.new(name)
     data.from_pydata([(x,-y,z) for x,y,z in vertices],[],[tuple(reversed(f)) for f in faces])
@@ -269,6 +292,19 @@ def iv():
         b(x,0,167,13,6,30,'c3dfed',2)
         b(x,4,168,11,1,12,linen)
         cyl(x,0,125,1,58,steel)
+def car():
+    # Parked compact car for garage decks: rounded body, tinted cabin, roof, wheels and lamps. Length along Y.
+    paint='71808c'
+    panel(0,0,50,178,440,40,34,paint,3)
+    panel(0,-8,86,164,300,32,44,'26313a',2)
+    panel(0,-8,105,152,236,6,40,paint,2)
+    for x in (-82,82):
+        for y in (-140,146):
+            cyl(x,y,33,66,24,coal,2,(0,90,0))
+            cyl(x*1.04,y,33,40,4,steel,1,(0,90,0))
+    for x in (-58,58):
+        b(x,-219,62,34,4,9,'fff1c9',1)
+        b(x,219,62,34,4,9,'b23a33',1)
 def wheelchair():
     for x in [-31,31]:
         for radius,c in [(31,coal),(28,steel)]:
@@ -281,7 +317,7 @@ def wheelchair():
         b(x,0,61,7,55,6,coal,2);b(x/1.7,42,16,21,21,3,iron,1)
         cyl(x*.8,28,32,3,38,steel)
     b(0,0,46,55,49,9,coal,3);b(0,-29,75,56,7,53,coal,3)
-def desk(title='Пост медсестры'):
+def desk(sign='nurse-station'):
     # Curved reception millwork: recessed toe, illuminated reveal, fascia and cap.
     for z,w,d,h,r,c in [(6,496,64,12,29,'5c685d'),(50,506,70,83,33,'9aa58e'),
                          (94,508,72,7,34,'d4c6b0'),(99,511,75,6,35,'f6ead9')]:
@@ -294,12 +330,8 @@ def desk(title='Пост медсестры'):
     luminous=mat('fff5bd').node_tree.nodes['Principled BSDF']
     luminous.inputs['Emission Color'].default_value=(1,.84,.52,1)
     luminous.inputs['Emission Strength'].default_value=4.2
-    b(-109,94,57,30,3,30,'255544',1)
-    b(-109,96,57,21,1,6,linen);b(-109,96,57,6,1,21,linen)
-    bpy.ops.object.text_add(location=(-80,-95,46),rotation=(pi/2,0,0))
-    text=bpy.context.object
-    text.data.font=bpy.data.fonts.load(str(Path(os.environ['ENGINE'])/'engine/assets/fonts/ui.ttf'))
-    text.data.body=title;text.data.size=33;text.data.extrude=.5;text.data.materials.append(mat('23443b'))
+    # English sign texture on the fascia; no modelled letters or cross.
+    sign_quad(signage.sign(sign),13,93.6,55,270,67.5)
     for x in [-92,92]:
         cyl(x,-30,21,8,42,iron);b(x,-29,45,56,52,12,'859781',5)
         b(x,-56,71,56,12,57,'869c82',5.8,rot=(6,0,0))
@@ -451,7 +483,7 @@ def rail():
     for x in [-61,52]:tube([(x,10,0),(x,14,-22),(x+4,12,-34),(x+9,12,-34),(x+14,10,-4)],.85,iron)
     b(0,0,34,98,9,9,'d4c9b5',1.5);b(0,6,34,93,6,5,'fff5bd',1.5)
 def reception():
-    desk('Регистрация')
+    desk('reception')
 def stairs():
     for i in range(10):
         h=15*(i+1)

@@ -7,6 +7,7 @@ from pathlib import Path
 from math import radians
 import bpy
 import furniture as kit
+import signs as signage
 
 source=Path(sys.argv[1]).resolve()
 if source.suffix=='.sqlite':
@@ -29,6 +30,8 @@ items=[o for o in plan['items'] if o.get('level',1)==level and o.get('building',
 rooms=[r for r in items if r['kind']=='room']
 
 if not rooms: raise ValueError('A floor needs at least one room')
+# Massing floors (shell rooms) and large floors build in bulk: plain meshes, no per-piece graph updates.
+BULK=len(items)>40 or any(r.get('shell') for r in rooms)
 # Reuse evaluated kit geometry across beds and equipment on larger floors.
 templates={}
 bindings={}
@@ -38,7 +41,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
             raise ValueError('Duplicate assembly name')
         bindings[group.name]=dict(planId=source_id,part=part)
         return group
-    cached=len(items)>75 and build.__module__==kit.__name__
+    cached=BULK and build.__module__==kit.__name__
     if cached and build in templates:
         original=templates[build]
         group=original.copy()
@@ -54,7 +57,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
         return bind(group)
     before=set(sc.objects)
     build()
-    if cached or len(items)<=75:bpy.context.view_layer.update()
+    if cached or not BULK:bpy.context.view_layer.update()
     objects=sorted(set(sc.objects)-before,key=lambda o:o.name)
     if cached:
         # Collapse each rigid assembly once, retaining material slots and normals.
@@ -75,7 +78,7 @@ def place(name,x,y,z,build,angle=0,sx=1,sy=1,sz=1,*,source_id,part):
     return bind(group)
 
 def block(x,y,z,w,d,h,color,r=0):
-    if len(items)<=75:
+    if not BULK:
         return kit.b(x,y,z,w,d,h,color,r)
     # Bulk creation avoids rebuilding the full Blender dependency graph per wall.
     verts=[(x+i*w/2,y+j*d/2,z+k*h/2) for k in (-1,1) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]]
@@ -99,6 +102,11 @@ def wall(length,height,color='c8bcaf'):
 
 def edges(r):
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
+    if r.get('shell'):
+        # Massing floor of a campus building: full-height walls on every side (no cutaway).
+        for vertical,line,start,end in [(False,y,x,x+w),(True,x+w,y,y+d),(False,y+d,x,x+w),(True,x,y,y+d)]:
+            yield vertical,line,start,end,int(r['shell'])
+        return
     for vertical,line,start,end,h in [(False,y,x,x+w,196),(True,x+w,y,y+d,146),
             (False,y+d,x,x+w,130 if r['use']!='hall' else 32),(True,x,y,y+d,146)]:
         along,across,length=('y','x','d') if vertical else ('x','y','w')
@@ -116,13 +124,12 @@ def floor(r):
         for t in [96,d-60]:
             block(0,t-d/2,.15,w,23,.3,'909c89')
 def plaque(r):
+    # Room number as a texture on a thin plate; no modelled digits.
     kit.b(0,0,0,58,3,32,'e8ddcb',1.3)
-    bpy.ops.object.text_add(location=(0,-1.8,0),rotation=(radians(90),0,0))
-    text=bpy.context.object
-    text.data.body=r['code'].removeprefix('R')
-    text.data.align_x='CENTER';text.data.align_y='CENTER'
-    text.data.size=21;text.data.extrude=.4
-    text.data.materials.append(kit.mat('224038'))
+    kit.sign_quad(signage.room_number(r['code']),0,1.6,0,56,28)
+def entrance_sign():
+    # English wayfinding over the outside of an entrance, facing away from its room.
+    kit.sign_quad(signage.sign('entrance'),0,0,0,150,37.5)
 
 def furnish(q):
     k=q['kind']
@@ -131,8 +138,16 @@ def furnish(q):
     if k in ['wall','window','door','entrance']:
         size=q['w'] or q['d']
         build=(lambda:wall(size,132)) if k=='wall' else getattr(kit,k)
-        angle=(0 if q['w'] else -90) if k in ('door','wall') else -90*q['angle']
+        # Doors, walls and entrances follow their wall; an entrance's angle 2 or 3 only turns it to face the other side.
+        angle=(0 if q['w'] else -90) if k in ('door','wall') else (0 if q['w'] else -90)-(180 if q['angle']>=2 else 0) if k=='entrance' else -90*q['angle']
         place(q['code'],x,y,0,build,angle,size/({'window':180,'door':110,'entrance':220}.get(k,size)),source_id=q['id'],part=k)
+        if k=='entrance':
+            # Outward is away from the one room the entrance belongs to.
+            room=next((r for r in rooms if r['x']<=q['x'] and q['x']+q['w']<=r['x']+r['w'] and r['y']<=q['y'] and q['y']+q['d']<=r['y']+r['d']),None)
+            if room:
+                if q['w']:turn,dx,dy=(0,0,1) if room['y']<q['y'] else (180,0,-1)
+                else:turn,dx,dy=(90,1,0) if room['x']<q['x'] else (-90,-1,0)
+                place(q['code']+'.Sign',x+dx*14,y+dy*14,214,entrance_sign,turn,source_id=q['id'],part='sign')
     else:
         place(q['code'],x,y,0,getattr(kit,k),-q['angle']*90+(54 if k=='chair' else 0),source_id=q['id'],part=k)
 
@@ -147,12 +162,14 @@ if len(items)>75:
         if first.get(obj['kind']) is not obj:furnish(obj)
 
 # Split the perimeter at every shared corner and opening. One span owns each wall.
-accents={r['code']:{'teal':'54696a','ochre':'ba9e6e'}.get(r.get('accent'),'c8bcaf') for r in rooms}
+accents={r['code']:{'teal':'54696a','ochre':'ba9e6e'}.get(r.get('accent'),r.get('facade','c8bcaf')) for r in rooms}
 openings=[q for q in items if q['kind'] in ('door','window','entrance')]
 spans={}
 for r in rooms:
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
     place(r['code']+'.Floor',x+w/2,y+d/2,0,lambda:floor(r),source_id=r['id'],part='floor')
+    if r.get('roof') and r.get('shell'):
+        place(r['code']+'.Roof',x+w/2,y+d/2,int(r['shell']),lambda:block(0,0,6,w,d,12,r.get('roofColor','b8b4ac')),source_id=r['id'],part='roof')
     for vertical,constant,start,end,height in edges(r):
         spans.setdefault((vertical,constant),[]).append((start,end,height,r['code']))
     if r.get('connector')=='lift':
@@ -202,6 +219,7 @@ def corner_return(point,vertical):
     return WALL_WIDTH/2
 
 room_ids={r['code']:r['id'] for r in rooms}
+shells={r['code'] for r in rooms if r.get('shell')}
 for vertical,constant,a,b,owner,ends in runs:
     # Topology-derived wall identity is independent of the display room code.
     wall_part=f'wall:{int(vertical)}:{constant}:{a}:{b}'
@@ -209,11 +227,21 @@ for vertical,constant,a,b,owner,ends in runs:
     b+=corner_return(ends[1],vertical)
     middle=(a+b)/2
     x,y=(constant,middle) if vertical else (middle,constant)
-    color=accents[owner[3]] if vertical else 'c8bcaf'
+    color=accents[owner[3]] if vertical or owner[3] in shells else 'c8bcaf'
     place(owner[3]+'.Wall',x,y,0,lambda:wall(b-a,owner[2],color),-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part)
+    if owner[3] in shells and b-a>=200:
+        # Facade of a massing floor: a glazed band with mullions on both faces (the inner face stays hidden).
+        def glazing(length=b-a):
+            for side in (-1,1):
+                block(0,side*(WALL_WIDTH/2+.8),195,length-40,1.6,150,'4d6573')
+                for k in range(int((length-40)//600)+1):
+                    block(-(length-40)/2+k*600,side*(WALL_WIDTH/2+1.6),195,10,1.6,154,'e7e2d9')
+        place(owner[3]+'.Glazing',x,y,0,glazing,-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part+':glazing')
 if len(items)<=75:
     for obj in items:furnish(obj)
 
+# Signs used by this floor; the publisher renders them into one shared atlas.
+signage.write_manifest(out/'signs.json',kit.used_signs.values())
 # The model is an intermediate asset. Only Studio and the player render the project.
 bpy.ops.export_scene.gltf(filepath=str(out/'ward.glb'),export_format='GLB',export_apply=True,
                           export_yup=True,export_cameras=False,export_lights=False,export_extras=False)

@@ -1,0 +1,704 @@
+{
+ "schema": 1,
+ "seed": 204,
+ "buildings": [
+  {
+   "id": "main",
+   "name": "Приёмный корпус",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "B2",
+   "name": "Диагностический корпус",
+   "site": {
+    "x": 5000,
+    "y": 0,
+    "angle": 1
+   },
+   "roofLoadT": 8
+  }
+ ],
+ "levels": [
+  {
+   "level": 2
+  },
+  {
+   "building": "B2",
+   "level": 2
+  },
+  {
+   "building": "B2",
+   "level": 3
+  }
+ ],
+ "items": [
+  {
+   "angle": 0,
+   "id": "R204",
+   "code": "R204",
+   "kind": "room",
+   "x": 0,
+   "y": 0,
+   "w": 540,
+   "d": 450,
+   "name": "Палата 204",
+   "use": "ward",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "WINDOW-1",
+   "code": "WINDOW-1",
+   "kind": "window",
+   "x": 315,
+   "y": 0,
+   "w": 180,
+   "d": 0,
+   "name": "Окно",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-1",
+   "code": "DOOR-1",
+   "kind": "door",
+   "x": 315,
+   "y": 450,
+   "w": 110,
+   "d": 0,
+   "name": "Дверь",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "CABINET-1",
+   "code": "CABINET-1",
+   "kind": "cabinet",
+   "x": 15,
+   "y": 16,
+   "w": 74,
+   "d": 56,
+   "name": "Шкаф",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "IV-1",
+   "code": "IV-1",
+   "kind": "iv",
+   "x": 90,
+   "y": 135,
+   "w": 48,
+   "d": 48,
+   "name": "Капельница",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "BED-1",
+   "code": "BED-1",
+   "kind": "bed",
+   "x": 150,
+   "y": 26,
+   "w": 115,
+   "d": 220,
+   "name": "Кровать",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "TABLE-1",
+   "code": "TABLE-1",
+   "kind": "table",
+   "x": 277,
+   "y": 56,
+   "w": 58,
+   "d": 54,
+   "name": "Тумба",
+   "level": 1
+  },
+  {
+   "angle": 1,
+   "id": "CHAIR-1",
+   "code": "CHAIR-1",
+   "kind": "chair",
+   "x": 430,
+   "y": 110,
+   "w": 82,
+   "d": 84,
+   "name": "Кресло",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "HUB-1",
+   "code": "HUB-1",
+   "kind": "hub",
+   "x": 37,
+   "y": 315,
+   "w": 25,
+   "d": 25,
+   "name": "Шлюз",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "C1",
+   "code": "C1",
+   "kind": "room",
+   "x": 0,
+   "y": 450,
+   "w": 540,
+   "d": 340,
+   "name": "Приёмное",
+   "use": "hall",
+   "level": 1,
+   "passageId": "PATH"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-2",
+   "code": "HUB-2",
+   "kind": "hub",
+   "x": 45,
+   "y": 495,
+   "w": 25,
+   "d": 25,
+   "name": "Шлюз",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "WHEELCHAIR-1",
+   "code": "WHEELCHAIR-1",
+   "kind": "wheelchair",
+   "x": 355,
+   "y": 585,
+   "w": 75,
+   "d": 104,
+   "name": "Коляска",
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "ENTRANCE-1",
+   "code": "ENTRANCE-1",
+   "kind": "entrance",
+   "name": "Вход",
+   "x": 160,
+   "y": 790,
+   "w": 220,
+   "d": 0,
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "LA1",
+   "code": "LA1",
+   "kind": "room",
+   "name": "Лифт A",
+   "use": "other",
+   "x": 540,
+   "y": 450,
+   "w": 250,
+   "d": 340,
+   "level": 1,
+   "connector": "lift",
+   "connectorId": "LA"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-11",
+   "code": "HUB-11",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 570,
+   "y": 480,
+   "w": 25,
+   "d": 25,
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-LA1",
+   "code": "DOOR-LA1",
+   "kind": "door",
+   "name": "Дверь",
+   "x": 540,
+   "y": 560,
+   "w": 0,
+   "d": 110,
+   "level": 1
+  },
+  {
+   "angle": 0,
+   "id": "LA2",
+   "code": "LA2",
+   "kind": "room",
+   "name": "Лифт A",
+   "use": "other",
+   "x": 540,
+   "y": 450,
+   "w": 250,
+   "d": 340,
+   "level": 2,
+   "connector": "lift",
+   "connectorId": "LA"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-12",
+   "code": "HUB-12",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 570,
+   "y": 480,
+   "w": 25,
+   "d": 25,
+   "level": 2
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-LA2",
+   "code": "DOOR-LA2",
+   "kind": "door",
+   "name": "Дверь",
+   "x": 540,
+   "y": 560,
+   "w": 0,
+   "d": 110,
+   "level": 2
+  },
+  {
+   "angle": 0,
+   "id": "W301",
+   "code": "W301",
+   "kind": "room",
+   "name": "Палата 301",
+   "use": "ward",
+   "x": 0,
+   "y": 0,
+   "w": 540,
+   "d": 450,
+   "level": 2
+  },
+  {
+   "angle": 0,
+   "id": "C2",
+   "code": "C2",
+   "kind": "room",
+   "name": "Коридор 2",
+   "use": "hall",
+   "x": 0,
+   "y": 450,
+   "w": 540,
+   "d": 340,
+   "level": 2,
+   "passageId": "SKY"
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-W301",
+   "code": "DOOR-W301",
+   "kind": "door",
+   "name": "Дверь",
+   "x": 315,
+   "y": 450,
+   "w": 110,
+   "d": 0,
+   "level": 2
+  },
+  {
+   "angle": 0,
+   "id": "HUB-13",
+   "code": "HUB-13",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 30,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 2
+  },
+  {
+   "angle": 0,
+   "id": "HUB-14",
+   "code": "HUB-14",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 30,
+   "y": 480,
+   "w": 25,
+   "d": 25,
+   "level": 2
+  },
+  {
+   "angle": 0,
+   "id": "H1-B",
+   "code": "H1-B",
+   "kind": "room",
+   "name": "Холл 1",
+   "use": "hall",
+   "x": 0,
+   "y": 0,
+   "w": 2400,
+   "d": 2400,
+   "level": 1,
+   "building": "B2",
+   "passageId": "PATH"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-15",
+   "code": "HUB-15",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 30,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 1,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "LB1",
+   "code": "LB1",
+   "kind": "room",
+   "name": "Лифт B",
+   "use": "other",
+   "x": 2400,
+   "y": 0,
+   "w": 250,
+   "d": 300,
+   "level": 1,
+   "building": "B2",
+   "connector": "lift",
+   "connectorId": "LB"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-16",
+   "code": "HUB-16",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 2430,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 1,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-LB1",
+   "code": "DOOR-LB1",
+   "kind": "door",
+   "name": "Дверь",
+   "x": 2400,
+   "y": 80,
+   "w": 0,
+   "d": 110,
+   "level": 1,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "H2-B",
+   "code": "H2-B",
+   "kind": "room",
+   "name": "Холл 2",
+   "use": "hall",
+   "x": 0,
+   "y": 0,
+   "w": 2400,
+   "d": 2400,
+   "level": 2,
+   "building": "B2",
+   "passageId": "SKY"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-17",
+   "code": "HUB-17",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 30,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 2,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "LB2",
+   "code": "LB2",
+   "kind": "room",
+   "name": "Лифт B",
+   "use": "other",
+   "x": 2400,
+   "y": 0,
+   "w": 250,
+   "d": 300,
+   "level": 2,
+   "building": "B2",
+   "connector": "lift",
+   "connectorId": "LB"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-18",
+   "code": "HUB-18",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 2430,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 2,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-LB2",
+   "code": "DOOR-LB2",
+   "kind": "door",
+   "name": "Дверь",
+   "x": 2400,
+   "y": 80,
+   "w": 0,
+   "d": 110,
+   "level": 2,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "H3-B",
+   "code": "H3-B",
+   "kind": "room",
+   "name": "Холл 3",
+   "use": "hall",
+   "x": 0,
+   "y": 0,
+   "w": 2400,
+   "d": 2400,
+   "level": 3,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-19",
+   "code": "HUB-19",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 30,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 3,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "LB3",
+   "code": "LB3",
+   "kind": "room",
+   "name": "Лифт B",
+   "use": "other",
+   "x": 2400,
+   "y": 0,
+   "w": 250,
+   "d": 300,
+   "level": 3,
+   "building": "B2",
+   "connector": "lift",
+   "connectorId": "LB"
+  },
+  {
+   "angle": 0,
+   "id": "HUB-20",
+   "code": "HUB-20",
+   "kind": "hub",
+   "name": "Шлюз",
+   "x": 2430,
+   "y": 30,
+   "w": 25,
+   "d": 25,
+   "level": 3,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "DOOR-LB3",
+   "code": "DOOR-LB3",
+   "kind": "door",
+   "name": "Дверь",
+   "x": 2400,
+   "y": 80,
+   "w": 0,
+   "d": 110,
+   "level": 3,
+   "building": "B2"
+  },
+  {
+   "angle": 0,
+   "id": "ENTRANCE-B",
+   "code": "ENTRANCE-B",
+   "kind": "entrance",
+   "name": "Вход",
+   "x": 1000,
+   "y": 2400,
+   "w": 220,
+   "d": 0,
+   "level": 1,
+   "building": "B2"
+  }
+ ],
+ "site": {
+  "profiles": {
+   "walkCmS": 130,
+   "trolleyCmS": 90,
+   "liftWaitS": 30,
+   "liftSPerLevel": 8,
+   "levelHeightCm": 360,
+   "vehicle": {
+    "lengthCm": 700,
+    "widthCm": 240,
+    "turnRadiusCm": 600,
+    "speedCmS": 500,
+    "handoverS": 180
+   },
+   "helipad": {
+    "safetyMarginCm": 300,
+    "approachLengthCm": 4000,
+    "approachSlopePct": 12,
+    "handoverS": 120
+   }
+  },
+  "connections": [
+   {
+    "id": "PATH",
+    "kind": "path",
+    "widthCm": 300
+   },
+   {
+    "id": "SKY",
+    "kind": "skybridge",
+    "widthCm": 300
+   }
+  ],
+  "helipads": [
+   {
+    "id": "HP-G",
+    "code": "HP-G",
+    "name": "Наземная площадка",
+    "placement": "ground",
+    "x": 1500,
+    "y": 6000,
+    "sizeCm": 1500,
+    "loadT": 6,
+    "approachDeg": 180,
+    "room": "C1"
+   },
+   {
+    "id": "HP-R",
+    "code": "HP-R",
+    "name": "Площадка на кровле",
+    "placement": "roof",
+    "building": "B2",
+    "x": 1200,
+    "y": 1200,
+    "sizeCm": 1500,
+    "loadT": 6,
+    "approachDeg": 90,
+    "room": "LB3"
+   }
+  ],
+  "roads": {
+   "network": {
+    "nodes": [
+     {
+      "id": 1,
+      "x": -40,
+      "z": 4
+     },
+     {
+      "id": 2,
+      "x": -10,
+      "z": 4
+     },
+     {
+      "id": 3,
+      "x": -10,
+      "z": 40
+     }
+    ],
+    "edges": [
+     {
+      "id": 1,
+      "a": 1,
+      "b": 2,
+      "type": "street_2"
+     },
+     {
+      "id": 2,
+      "a": 2,
+      "b": 3,
+      "type": "street_2"
+     }
+    ]
+   }
+  },
+  "gates": [
+   {
+    "id": "GATE-W",
+    "name": "Въезд с улицы",
+    "node": 1
+   }
+  ],
+  "dropoffs": [
+   {
+    "id": "AMB-1",
+    "code": "AMB-1",
+    "kind": "ambulance",
+    "edge": 2,
+    "at": 100,
+    "side": -1,
+    "canopy": true,
+    "room": "C1"
+   }
+  ],
+  "parking": [
+   {
+    "id": "P-STAFF",
+    "code": "P-STAFF",
+    "name": "Персонал",
+    "kind": "staff",
+    "x": -3500,
+    "y": 1200,
+    "w": 1800,
+    "d": 1600,
+    "spaces": 12,
+    "accessible": 1,
+    "access": 2
+   },
+   {
+    "id": "P-AMB",
+    "code": "P-AMB",
+    "name": "Скорая",
+    "kind": "ambulance",
+    "x": -3000,
+    "y": 3200,
+    "w": 700,
+    "d": 1500,
+    "spaces": 2,
+    "access": 3
+   }
+  ]
+ }
+}

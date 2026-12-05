@@ -1,5 +1,15 @@
 #include "Shift.h"
 #include "Occupancy.h"
+#include "Registry.h"
+#include "Devices.h"
+#include "Work.h"
+#include "Flow.h"
+#include "History.h"
+#include "Stock.h"
+#include "Schedule.h"
+#include "Services.h"
+#include "Family.h"
+#include "Analysis.h"
 #include "engine/pack/Sha256.h"
 #include <filesystem>
 #include <fstream>
@@ -172,6 +182,19 @@ J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
     auto beds=bedRooms(plan);
     auto bed=beds.find(id);
     check(bed!=beds.end() && bed->second,"Bed must be inside one ward");
+    // H03: a bed that holds an episode changes only through placement transfer or release.
+    {
+        auto regBytes=db.query("SELECT data FROM documents WHERE id='registry'");
+        if(!regBytes.empty()) {
+            const auto who=registry::occupant(J::parse(regBytes),id);
+            check(who.empty(),"Bed holds episode "+who+". Transfer or release it.");
+        }
+        auto workBytes=db.query("SELECT data FROM documents WHERE id='work'");
+        if(!workBytes.empty()) {
+            const auto cleaning=work::cleaningOf(J::parse(workBytes),id);
+            check(cleaning.empty(),"Bed is being cleaned (task "+cleaning+"). Finish or cancel the cleaning.");
+        }
+    }
     // Discharge explicitly to free before closing or marking unknown.
     check(store["states"].getStr(id)!="occupied" || status=="occupied" || status=="free",
           "Discharge occupied bed first");
@@ -356,18 +379,397 @@ J sceneStatus(const S &project, const J &args, const J &draft) {
     } catch(const std::exception &) {}
     return result;
 }
+// Parking counts are synthetic site state, stored apart from the layout and the shift journal.
+J parkingOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='parking'");
+    auto store=bytes.empty()?put(J::object(),"revision",n(0),"counts",J::object(),"commands",J::object()):J::parse(bytes);
+    const J &plan=draft["plan"];
+    site::Site s(plan);
+    std::map<S,int> capacity;
+    for(auto &p:s.summary["parking"].items()) capacity[p.getStr("id")]=int(p.getInt("capacity"));
+    if(op=="parking_set") {
+        const auto id=label(args,"id"), command=label(args,"commandId");
+        const int parked=integer(args,"parked",0,5000);
+        auto body=put(J::object(),"id",str(id),"parked",n(parked),"parkingRevision",args["parkingRevision"]);
+        if(store["commands"].has(command)) {
+            check(store["commands"][command]==body,"Command ID conflict");
+        } else {
+            check(integer(args,"parkingRevision",0,1000000000)==store.getInt("revision"),"Parking changed. Refresh.");
+            check(capacity.count(id),"Unknown parking lot in the saved layout");
+            check(parked<=capacity[id],"More cars than spaces");
+            store.member("counts").set(id,n(parked));
+            store.set("revision",n(store.getInt("revision")+1));
+            auto &commands=store.member("commands");
+            if(commands.size()>=1000) commands.membersMut().erase(commands.membersMut().begin());
+            commands.set(command,body);
+            db.query("INSERT OR REPLACE INTO documents VALUES('parking',?)",{store.dump(-1)});
+        }
+    }
+    auto lots=J::array();
+    std::map<S,std::pair<int,int>> kinds;
+    for(auto &p:plan["site"]["parking"].items()) {
+        const auto id=p.getStr("id");
+        const int cap=capacity[id], parked=std::min(cap,int(store["counts"].getInt(id)));
+        auto &k=kinds[p.getStr("kind")];
+        k.first+=parked,k.second+=cap;
+        lots.push(put(J::object(),"id",str(id),"code",p["code"],"kind",p["kind"],"capacity",n(cap),"parked",n(parked)));
+    }
+    auto totals=J::object();
+    for(auto &[kind,v]:kinds) totals.set(kind,put(J::object(),"parked",n(v.first),"capacity",n(v.second)));
+    return put(J::object(),"parkingRevision",store["revision"],"lots",lots,"byKind",totals,
+               "draftRevision",n(draft.getInt("revision")));
+}
+// H03 registry, placement and role-filtered reads. Placement writes the registry and the occupancy store in one
+// transaction (the caller commits).
+J loadRegistry(Db &db) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='registry'");
+    return bytes.empty()?registry::empty():J::parse(bytes);
+}
+void saveRegistry(Db &db,const J &reg) {
+    db.query("INSERT OR REPLACE INTO documents VALUES('registry',?)",{reg.dump(-1)});
+}
+J registryOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    const J &plan=draft["plan"];
+    const int rev=int(draft.getInt("revision"));
+    if(op=="registry_read") {
+        if(args.has("sinceRegistryRevision") &&
+           integer(args,"sinceRegistryRevision",0,1000000000)==reg.getInt("revision"))
+            return put(J::object(),"unchanged",flag(true),"registryRevision",reg["revision"]);
+        return registry::view(reg,who);
+    }
+    if(op=="registry_history") {
+        const int before=args.has("beforeSeq")?integer(args,"beforeSeq",1,1000000000):0;
+        const int limit=args.has("limit")?integer(args,"limit",1,500):100;
+        return registry::history(reg,who,before,limit);
+    }
+    if(op=="registry_export") {
+        // The export is the same filtered view and journal; nothing else leaves the store.
+        return put(J::object(),"schema",n(1),"exportedAt",str(utc(std::time(nullptr))),"role",str(who.role),
+                   "registry",registry::view(reg,who),"journal",registry::history(reg,who,0,5000)["entries"]);
+    }
+    check(who.role!="observer","Read-only role");
+    if(op=="registry_import" || op=="registry_revoke") {
+        check(who.full(),"Coordinator required");
+        if(op=="registry_import") {
+            const bool changed=registry::importRecords(reg,args,registry::planDepartments(plan));
+            if(changed) saveRegistry(db,reg);
+            auto result=registry::view(reg,who);
+            if(!changed) result.set("duplicate",flag(true));
+            return result;
+        }
+        check(integer(args,"registryRevision",0,1000000000)==reg.getInt("revision"),"Registry changed. Refresh.");
+        registry::revoke(reg,label(args,"targetStaffId"));
+        saveRegistry(db,reg);
+        return registry::view(reg,who);
+    }
+    check(op=="placement_set","Unknown registry operation");
+    const auto command=label(args,"commandId");
+    J body=args;
+    for(auto k:{"role","staffId","source"}) body.erase(k);
+    body=canonical(body);
+    auto occupancy=loadOccupancy(db);
+    if(reg["commands"].has(command)) {
+        check(reg["commands"][command]==body,"Command ID conflict");
+        auto result=occupancyView(plan,rev,occupancy);
+        registry::decorateOccupancy(result,plan,reg,who);
+        result.set("duplicate",flag(true));
+        return result;
+    }
+    check(rev>0 && integer(args,"revision",0,10000000)==rev,"Draft changed. Reopen the saved project.");
+    check(integer(args,"registryRevision",0,1000000000)==reg.getInt("revision"),"Registry changed. Refresh.");
+    registry::place(reg,occupancy,plan,who,args);
+    auto &commands=reg.member("commands");
+    if(commands.size()>=2000) commands.membersMut().erase(commands.membersMut().begin());
+    commands.set(command,body);
+    saveRegistry(db,reg);
+    saveOccupancy(db,occupancy);
+    auto result=occupancyView(plan,rev,occupancy);
+    registry::decorateOccupancy(result,plan,reg,who);
+    return result;
+}
+// H06 history (anonymized snapshots), response metrics and forecasts. Forecasts only read.
+J historyOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto hb=db.query("SELECT data FROM documents WHERE id='history'");
+    auto h=hb.empty()?history::empty():J::parse(hb);
+    auto wb=db.query("SELECT data FROM documents WHERE id='work'");
+    const auto w=wb.empty()?work::empty():J::parse(wb);
+    const auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    if(op=="history_list") {
+        const int64_t from=args.getInt("fromMs",0), to=args.getInt("toMs",INT64_MAX);
+        auto list=J::array();
+        for(auto &s:h["snapshots"].items())
+            if(s.getInt("atMs")>=from && s.getInt("atMs")<=to) list.push(put(J::object(),"atMs",s["atMs"],"reason",s["reason"]));
+        return put(J::object(),"snapshots",list,"nowMs",w["nowMs"]);
+    }
+    if(op=="history_at") return history::at(h,args.getInt("atMs",-1));
+    if(op=="metrics_read") return history::metrics(w,args.getInt("fromMs",0),args.getInt("toMs",INT64_MAX));
+    if(op=="forecast_run") return history::forecast(w,args);
+    check(op=="history_mark","Unknown history operation");
+    check(who.full(),"Coordinator required");
+    auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
+    auto snap=history::capture(w,loadOccupancy(db),draft["plan"],devBytes.empty()?devices::empty():J::parse(devBytes),
+                               w.getInt("nowMs"),args.has("reason")?label(args,"reason"):S("window"));
+    history::add(h,snap);
+    db.query("INSERT OR REPLACE INTO documents VALUES('history',?)",{h.dump(-1)});
+    return snap;
+}
+// D01–D09, W3, W6–W8: schedule, services, relatives, analysis and device-derived reports.
+J moduleOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto load=[&](const char *id,J def){auto b=db.query("SELECT data FROM documents WHERE id=?",{id});return b.empty()?def:J::parse(b);};
+    auto save=[&](const char *id,const J &doc){db.query("INSERT OR REPLACE INTO documents VALUES(?,?)",{id,doc.dump(-1)});};
+    auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    const J &plan=draft["plan"];
+    const auto w=load("work",work::empty());
+    if(op.rfind("schedule_",0)==0 || op=="fatigue_read") {
+        auto d=load("schedule",schedule::empty());
+        if(op=="schedule_read") { check(who.full()||who.role=="nurse","Access denied"); return d; }
+        if(op=="fatigue_read") {
+            check(who.full(),"Coordinator required");
+            return schedule::fatigue(w,d,load("devices",devices::empty()),args.getInt("continuousLimitMs",6*3600000),int(args.getInt("taskLimit",5)));
+        }
+        auto r=schedule::command(d,op,args,who,reg,w);
+        save("schedule",d);
+        return r;
+    }
+    if(op.rfind("equipment_",0)==0 || op.rfind("kitchen_",0)==0 || op.rfind("laundry_",0)==0 || op.rfind("finance_",0)==0 || op=="services_read") {
+        auto d=load("services",services::empty());
+        if(op=="services_read") return services::view(d,label(args,"section"),who);
+        if(op=="finance_summary") {
+            check(who.full()||who.role=="finance","Access denied");
+            return services::financeSummary(d,w,args.getInt("fromMs",0),args.getInt("toMs",INT64_MAX));
+        }
+        auto r=services::command(d,op,args,who,reg,w.getInt("nowMs"));
+        save("services",d);
+        r.set("servicesRevision",d["revision"]);
+        return r;
+    }
+    if(op.rfind("relative_",0)==0) {
+        auto f=load("relatives",family::empty());
+        if(op=="relative_view") return family::view(f,args,reg,load("devices",devices::empty()));
+        if(op=="relative_notifications") return family::notifications(f,args,reg);
+        if(op=="relative_diagnostics") { check(who.full(),"Coordinator required"); return family::diagnostics(f); }
+        auto r=family::command(f,op,args,who,reg);
+        save("relatives",f);
+        return r;
+    }
+    if(op=="hygiene_read") return devices::hygiene(load("devices",devices::empty()),reg,plan,args.getInt("windowMs",60000));
+    if(op=="climate_read") return devices::climateView(load("devices",devices::empty()),args.getInt("nowMs",w.getInt("nowMs")),args.getInt("gapMs",10*60000));
+    if(op=="contacts_trace") {
+        check(who.full(),"Coordinator required");
+        return analysis::trace(load("devices",devices::empty()),label(args,"type"),label(args,"targetId"),args.getInt("fromMs",0),args.getInt("toMs",INT64_MAX));
+    }
+    auto a=load("analysis",analysis::empty());
+    if(op=="compare_routes") {
+        const J &variant=args.has("variantPlan")?args["variantPlan"]:a["variants"][label(args,"variant")]["plan"];
+        check(variant.isObject(),"Unknown variant");
+        const J &base=args.has("basePlan")?args["basePlan"]:plan;
+        if(args.has("variantPlan")) shape(args["variantPlan"]);
+        return analysis::compare(base,variant,args["trips"],load("flow",flow::empty()));
+    }
+    if(op=="training_read") return put(J::object(),"scenarios",a["scenarios"],"attempts",a["attempts"]);
+    check(who.full()||(who.role=="nurse"&&op=="training_attempt"),"Coordinator required");
+    J r=J::object();
+    if(op=="compare_variant_save") { shape(args["plan"]); a.member("variants").set(label(args,"variant"),put(J::object(),"plan",args["plan"])); }
+    else if(op=="compare_variant_close") { check(a["variants"].has(label(args,"variant")),"Unknown variant"); a.member("variants").erase(label(args,"variant")); }
+    else if(op=="training_scenario_save") r=analysis::saveScenario(a,args);
+    else if(op=="training_attempt") r=analysis::attempt(a,args);
+    else throw std::invalid_argument("Unknown operation");
+    a.set("revision",n(a.getInt("revision")+1));
+    save("analysis",a);
+    return r;
+}
+// H07 stock, queues and voice actions.
+J stockOperation(Db &db,const S &op,const J &args) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='stock'");
+    auto st=bytes.empty()?stock::empty():J::parse(bytes);
+    const auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    if(op=="stock_read") return stock::view(st);
+    if(op=="queue_board") return stock::board(st);
+    check(who.role!="observer","Read-only role");
+    auto result=stock::command(st,op,args,who);
+    db.query("INSERT OR REPLACE INTO documents VALUES('stock',?)",{st.dump(-1)});
+    result.set("stock",stock::view(st));
+    return result;
+}
+// H05 flow: closures, flow rules, routes and reservations of movable items.
+J flowOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='flow'");
+    auto f=bytes.empty()?flow::empty():J::parse(bytes);
+    const auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    const J &plan=args.has("plan")?args["plan"]:draft["plan"];
+    if(op=="flow_read") return flow::view(f,who);
+    if(op=="guest_route") {
+        Floor floor(plan,{});
+        auto r=flow::route(plan,floor.links,f,label(args,"from"),label(args,"to"),false,"visitor",flow::guestAvoid(plan,f));
+        r.set("flowRevision",f["revision"]);
+        return r;
+    }
+    if(op=="flow_route") {
+        Floor floor(plan,{});
+        const auto mode=args.getStr("mode","trolley");
+        check(mode=="trolley"||mode=="walk","Invalid route mode");
+        auto r=flow::route(plan,floor.links,f,label(args,"from"),label(args,"to"),mode=="trolley",args.getStr("flow"));
+        r.set("flowRevision",f["revision"]);
+        return r;
+    }
+    check(who.role!="observer","Read-only role");
+    {   // D02: equipment overdue for inspection cannot be reserved
+        auto sb=db.query("SELECT data FROM documents WHERE id='services'");
+        auto wb=db.query("SELECT data FROM documents WHERE id='work'");
+        const auto now=wb.empty()?int64_t(0):J::parse(wb).getInt("nowMs");
+        auto list=J::array();
+        if(!sb.empty()) for(auto &b:services::overdue(J::parse(sb),now)) list.push(str(b));
+        f.set("_blocked",list);
+    }
+    auto result=flow::command(f,op,args,who,reg,draft["plan"]);
+    f.erase("_blocked");
+    db.query("INSERT OR REPLACE INTO documents VALUES('flow',?)",{f.dump(-1)});
+    result.set("flowRevision",f["revision"]);
+    return result;
+}
+// H04 work: tasks, shifts, handover, transfers and cleaning in one transaction with the registry and occupancy.
+J workOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='work'");
+    auto w=bytes.empty()?work::empty():J::parse(bytes);
+    auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    const J &plan=draft["plan"];
+    if(op=="work_read") {
+        if(args.has("sinceWorkRevision") && integer(args,"sinceWorkRevision",0,1000000000)==w.getInt("revision"))
+            return put(J::object(),"unchanged",flag(true),"workRevision",w["revision"]);
+        return work::view(w,who,reg);
+    }
+    if(op=="work_board") {
+        auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
+        return work::board(w,who,reg,devBytes.empty()?devices::empty():J::parse(devBytes));
+    }
+    check(who.role!="observer","Read-only role");
+    auto occupancy=loadOccupancy(db);
+    const auto regBefore=reg.getInt("revision");
+    const auto clockBefore=w.getInt("nowMs");
+    work::command(w,op,args,who,reg,occupancy,plan);
+    if(w.getInt("nowMs")!=clockBefore) {
+        // H06: anonymized snapshot at every 5-minute boundary the clock crossed.
+        auto hb=db.query("SELECT data FROM documents WHERE id='history'");
+        auto h=hb.empty()?history::empty():J::parse(hb);
+        auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
+        history::onStep(h,w,occupancy,plan,devBytes.empty()?devices::empty():J::parse(devBytes),clockBefore,w.getInt("nowMs"));
+        db.query("INSERT OR REPLACE INTO documents VALUES('history',?)",{h.dump(-1)});
+    }
+    db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{w.dump(-1)});
+    if(reg.getInt("revision")!=regBefore) saveRegistry(db,reg);
+    saveOccupancy(db,occupancy);
+    return work::view(w,who,reg);
+}
+// Device registry over DeviceLink. Reads are role-filtered like the registry; changes need coordinator or tester.
+J deviceOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto bytes=db.query("SELECT data FROM documents WHERE id='devices'");
+    auto doc=bytes.empty()?devices::empty():J::parse(bytes);
+    const auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    const J &plan=draft["plan"];
+    if(op=="device_list") {
+        if(args.has("sinceDevicesRevision") && integer(args,"sinceDevicesRevision",0,1000000000)==doc.getInt("revision"))
+            return put(J::object(),"unchanged",flag(true),"devicesRevision",doc["revision"]);
+        return devices::view(doc,who,reg,plan);
+    }
+    check(who.full(),"Coordinator required");
+    if(op=="device_journal") {
+        auto list=J::array();
+        const auto &j=doc["journal"].items();
+        for(auto it=j.rbegin();it!=j.rend() && list.size()<200;++it) list.push(*it);
+        return put(J::object(),"devicesRevision",doc["revision"],"entries",list);
+    }
+    J result;
+    if(op=="device_ingest") {
+        result=devices::ingest(doc,args);
+        // W4: every SOS or fall alert becomes an SOS task offered to the nearest free on-duty staff.
+        if(result["alerts"].size()) {
+            auto wb=db.query("SELECT data FROM documents WHERE id='work'");
+            auto w=wb.empty()?work::empty():J::parse(wb);
+            auto fb=db.query("SELECT data FROM documents WHERE id='flow'");
+            const auto f=fb.empty()?flow::empty():J::parse(fb);
+            std::set<S> onDuty, busy;
+            for(auto &[sid,sh]:w["shifts"].members()) if(sh.getStr("status")!="closed") for(auto &m:sh["staff"].items()) onDuty.insert(m.str());
+            for(auto &[tid,t]:w["tasks"].members()) if(t.getStr("status")=="started") busy.insert(t.getStr("assignee"));
+            std::map<S,S> codeOf;
+            for(auto &o:plan["items"].items()) if(o.getStr("kind")=="room") codeOf[o.getStr("id")]=o.getStr("code");
+            Floor floor(plan,{});
+            auto sosTasks=J::array();
+            for(auto &al:result["alerts"].items()) {
+                if(al.getStr("kind")!="button" && al.getStr("kind")!="fall") continue;
+                const auto &dev=doc["devices"][al.getStr("deviceId")];
+                S room=dev["presence"].getStr("zone");
+                if(room.empty() && dev["assignedTo"].getStr("type")=="room") room=dev["assignedTo"].getStr("id");
+                S dept;
+                for(auto &o:plan["items"].items()) if(o.getStr("id")==room) dept=o.getStr("departmentId");
+                std::vector<std::pair<int,S>> nearest;
+                for(auto &[did,d]:doc["devices"].members()) {
+                    if(d["assignedTo"].getStr("type")!="staff" || !d.has("presence")) continue;
+                    const auto staff=d["assignedTo"].getStr("id");
+                    if(!onDuty.count(staff) || busy.count(staff) || room.empty()) continue;
+                    const auto from=codeOf[d["presence"].getStr("zone")], to=codeOf[room];
+                    if(from.empty()||to.empty()) continue;
+                    auto r=flow::route(plan,floor.links,f,from,to,false,"staff");
+                    if(r.getBool("reachable")) nearest.push_back({int(r.getInt("seconds")),staff});
+                }
+                std::sort(nearest.begin(),nearest.end());
+                sosTasks.push(str(work::dispatchSos(w,al.getStr("deviceId"),room,dept,nearest)));
+            }
+            if(sosTasks.size()) { db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{w.dump(-1)}); result.set("sosTasks",sosTasks); }
+        }
+    }
+    else {
+        devices::manage(doc,op,args,reg,plan);
+        result=devices::view(doc,who,reg,plan);
+    }
+    db.query("INSERT OR REPLACE INTO documents VALUES('devices',?)",{doc.dump(-1)});
+    return result;
+}
 J execute(const S &project, const J &args) {
-    check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
+    check(args.isObject() && args.dump(-1).size() < 4 * 1024 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
-    check(role == "tester" || role == "coordinator" || role == "observer", "Access denied");
-    check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
+    check(role == "tester" || role == "coordinator" || role == "observer" || role == "nurse" || role == "finance" || role == "relative",
+          "Access denied");
+    // D06: an invited relative reaches only the cabinet; D09: the finance role only rates and summaries.
+    check(role != "relative" || op == "relative_view" || op == "relative_notifications", "Access denied");
+    check(role != "finance" || op == "finance_rate_set" || op == "finance_summary" || op == "services_read", "Access denied");
+    // site_arrival uses "source" for the arrival kind (helipad | ambulance); every other action names the data source.
+    check(op == "site_arrival" || args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
     const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read" ||
-                         op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status";
+                         op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status" ||
+                         op == "site_route" || op == "site_arrival" || op == "parking_read" ||
+                         op == "registry_read" || op == "registry_history" || op == "registry_export" || op == "device_list" || op == "device_journal" ||
+                         op == "work_read" || op == "work_board" || op == "flow_read" || op == "flow_route" ||
+                         op == "history_list" || op == "history_at" || op == "metrics_read" || op == "forecast_run" ||
+                         op == "stock_read" || op == "queue_board" || op == "guest_route" ||
+                         op == "schedule_read" || op == "fatigue_read" || op == "services_read" || op == "finance_summary" ||
+                         op == "relative_view" || op == "relative_notifications" || op == "relative_diagnostics" ||
+                         op == "compare_routes" || op == "training_read" || op == "contacts_trace" || op == "hygiene_read" || op == "climate_read";
     check(reading || role != "observer", "Read-only role");
+    // A nurse writes only bed placement in her own department (checked in the registry).
+    static const std::set<S> nurseWrites{"placement_set","work_accept","work_start","work_done","work_transfer_request",
+        "work_transfer_confirm","work_handover_accept","work_sync","work_client","flow_reserve","flow_issue","flow_return","flow_cancel",
+        "stock_use","queue_join","queue_call","voice_propose","voice_confirm","voice_cancel","work_false_alarm",
+        "equipment_repair","kitchen_diet_set","kitchen_reconcile","laundry_receive","laundry_send","laundry_return","laundry_issue",
+        "training_attempt"};
+    check(reading || role != "nurse" || nurseWrites.count(op), "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
-        return put(J::object(), "issues", floor.issues, "links", floor.links);
+        auto result = put(J::object(), "issues", floor.issues, "links", floor.links);
+        site::Site campus(args["plan"]);
+        if (campus.any) result.set("site", campus.summary);
+        return result;
+    }
+    if ((op == "site_route" || op == "site_arrival") && args.has("plan")) {
+        shape(args["plan"]);
     }
     Db db(project);
     db.open(reading);
@@ -378,7 +780,77 @@ J execute(const S &project, const J &args) {
     }
     if (op=="occupancy_read" || op=="occupancy_set") {
         auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
-        auto result=occupancyOperation(db,op,args,bytes.empty()?J::object():J::parse(bytes));
+        auto draft=bytes.empty()?J::object():J::parse(bytes);
+        auto reg=loadRegistry(db);
+        const auto who=registry::access(args,reg);
+        auto result=occupancyOperation(db,op,args,draft);
+        if(!result.getBool("unchanged")) registry::decorateOccupancy(result,draft["plan"],reg,who);
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("schedule_",0)==0 || op=="fatigue_read" || op.rfind("equipment_",0)==0 || op.rfind("kitchen_",0)==0 ||
+        op.rfind("laundry_",0)==0 || op.rfind("finance_",0)==0 || op=="services_read" || op.rfind("relative_",0)==0 ||
+        op=="hygiene_read" || op=="climate_read" || op=="contacts_trace" || op.rfind("compare_",0)==0 || op.rfind("training_",0)==0) {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=moduleOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",put(J::object(),"schema",n(1),"seed",n(204),"items",J::array())):J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("stock_",0)==0 || op.rfind("queue_",0)==0 || op.rfind("voice_",0)==0) {
+        auto result=stockOperation(db,op,args);
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("history_",0)==0 || op=="metrics_read" || op=="forecast_run") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=historyOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",J::object()):J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("flow_",0)==0 || op=="guest_route") {
+        if (args.has("plan")) shape(args["plan"]);
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=flowOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",put(J::object(),"schema",n(1),"seed",n(204),"items",J::array())):J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("work_",0)==0) {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=workOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",J::object()):J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("device_",0)==0) {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=deviceOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",J::object()):J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("registry_",0)==0 || op=="placement_set") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=registryOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",J::object()):J::parse(bytes));
+        db.query("COMMIT");
+        return result;
+    }
+    if (op=="site_route" || op=="site_arrival" || op=="parking_read" || op=="parking_set") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto draft=bytes.empty()?put(J::object(),"revision",n(0),"plan",put(J::object(),"schema",n(1),"seed",n(204),"items",J::array())):J::parse(bytes);
+        J result;
+        if (op=="parking_read" || op=="parking_set") result=parkingOperation(db,op,args,draft);
+        else {
+            const J &plan=args.has("plan")?args["plan"]:draft["plan"];
+            Floor floor(plan,{});
+            const auto mode=args.getStr("mode","trolley");
+            check(mode=="trolley" || mode=="walk","Invalid route mode");
+            if (op=="site_route") {
+                site::Site campus(plan);
+                site::Router router(plan,campus,floor.links,mode=="trolley");
+                result=router.route(label(args,"from"),label(args,"to"));
+                result.set("mode",str(mode));
+            } else
+                result=site::arrival(plan,floor.links,label(args,"source"),label(args,"code"),label(args,"to"),mode=="trolley");
+            result.set("draftRevision",draft["revision"]);
+        }
         db.query("COMMIT");
         return result;
     }
@@ -539,7 +1011,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish or layout_scene_status.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester"]},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish, layout_scene_status, site_route, site_arrival, parking_read, parking_set, registry_import, registry_read, registry_history, registry_export, registry_revoke, placement_set, device_list, device_ingest, device_add, device_update, device_assign, device_unassign, device_retire, device_profiles_set, device_config_set, device_alert_ack, device_journal, work_read, work_board, work_step, work_config_set, work_shift_open, work_shift_close, work_handover_accept, work_task_create, work_offer, work_accept, work_start, work_done, work_cancel, work_transfer_request, work_transfer_confirm, work_client, work_sync, flow_read, flow_route, flow_close, flow_open, flow_rule_set, flow_reserve, flow_issue, flow_return, flow_cancel, history_mark, history_list, history_at, metrics_read, forecast_run, flow_guest_restrict, guest_route, stock_read, stock_set, stock_use, stock_receive, queue_join, queue_call, queue_board, voice_propose, voice_confirm, voice_cancel, work_false_alarm, device_climate_rule, device_climate_close, schedule_read, schedule_staff_set, schedule_demand_set, schedule_generate, schedule_approve, fatigue_read, equipment_import, equipment_repair, kitchen_diet_set, kitchen_generate, kitchen_reconcile, laundry_receive, laundry_send, laundry_return, laundry_issue, finance_rate_set, finance_summary, services_read, relative_grant, relative_revoke, relative_view, relative_notifications, relative_diagnostics, hygiene_read, climate_read, contacts_trace, compare_routes, compare_variant_save, compare_variant_close, training_scenario_save, training_attempt or training_read. Devices of any vendor connect through DeviceLink JSON profiles. Roles: coordinator and tester see everything, nurse (with staffId) only her department, observer every department with masked names. Site distances, speeds and clearances are configurable synthetic project parameters, not regulations.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester","nurse","finance","relative"]},"grantId":{"type":"string"},"accessCode":{"type":"string"},"sinceSeq":{"type":"integer"},"fields":{"type":"array","items":{"type":"string"}},"section":{"type":"string","enum":["equipment","kitchen","laundry","finance"]},"targetId":{"type":"string"},"variant":{"type":"string"},"variantPlan":{"type":"object"},"basePlan":{"type":"object"},"trips":{"type":"array"},"steps":{"type":"array"},"responses":{"type":"array"},"gatewayFail":{"type":"boolean"},"version":{"type":"integer"},"qualifications":{"type":"array"},"maxShifts":{"type":"integer"},"vacations":{"type":"array"},"vitalsConsent":{"type":"boolean"},"demand":{"type":"array"},"fromDay":{"type":"integer"},"days":{"type":"integer"},"draftRevision":{"type":"integer"},"items":{"type":"array"},"equipmentId":{"type":"string"},"costCents":{"type":"integer"},"nextCheckMs":{"type":"integer"},"diet":{"type":"string"},"day":{"type":"integer"},"slot":{"type":"string"},"expected":{"type":"integer"},"counted":{"type":"integer"},"batchId":{"type":"string"},"totalCents":{"type":"integer"},"tasks":{"type":"integer"},"windowMs":{"type":"integer"},"gapMs":{"type":"integer"},"nowMs":{"type":"integer"},"continuousLimitMs":{"type":"integer"},"taskLimit":{"type":"integer"},"maxTemperatureCenti":{"type":"integer"},"maxHumidityCenti":{"type":"integer"},"staffId":{"type":"string","description":"Internal staff ID of the nurse making the request"},"importId":{"type":"string"},"staff":{"type":"array"},"episodes":{"type":"array"},"registryRevision":{"type":"integer"},"sinceRegistryRevision":{"type":"integer"},"beforeSeq":{"type":"integer"},"limit":{"type":"integer"},"targetStaffId":{"type":"string"},"placement":{"type":"string","enum":["admit","transfer","release"]},"episodeId":{"type":"string"},"bed":{"type":"string"},"fromBed":{"type":"string"},"devicesRevision":{"type":"integer"},"sinceDevicesRevision":{"type":"integer"},"envelope":{"type":"string","description":"DeviceLink envelope profile ID for device_ingest"},"body":{"description":"Gateway or app upload for device_ingest"},"receiver":{"type":"string"},"timeMs":{"type":"integer"},"identity":{"type":"string"},"kind":{"type":"string","enum":["receiver","badge","band","tag","sensor","watch"]},"label":{"type":"string"},"vendor":{"type":"string"},"model":{"type":"string"},"receiverId":{"type":"string"},"room":{"type":"string"},"type":{"type":"string","enum":["staff","episode","asset","room"]},"target":{"type":"string"},"profiles":{"type":"array"},"profileMode":{"type":"string","enum":["replace","merge"]},"connector":{"type":"string"},"reason":{"type":"string"},"flows":{"type":"array","items":{"type":"string"}},"flow":{"type":"string","enum":["patient","staff","visitor","infectious","clean","dirty","supply"]},"itemId":{"type":"string"},"holderType":{"type":"string","enum":["episode","task"]},"holderId":{"type":"string"},"fromMs":{"type":"integer"},"toMs":{"type":"integer"},"acceptAlternative":{"type":"boolean"},"reservationId":{"type":"string"},"origin":{"type":"string","enum":["demo","bench"]},"rooms":{"type":"array","items":{"type":"string"}},"sku":{"type":"string"},"name":{"type":"string"},"unit":{"type":"string"},"qty":{"type":"integer"},"min":{"type":"integer"},"requestId":{"type":"string"},"point":{"type":"string"},"desk":{"type":"string"},"intent":{"type":"string","enum":["stock_use"]},"micAvailable":{"type":"boolean"},"voiceId":{"type":"string"},"atMs":{"type":"integer"},"seed":{"type":"integer"},"repeats":{"type":"integer"},"jitterMs":{"type":"integer"},"discharges":{"type":"array"},"arrivals":{"type":"array"},"acceptDemo":{"type":"boolean"},"candidates":{"type":"array","items":{"type":"string"}},"clientId":{"type":"string"},"online":{"type":"boolean"},"shiftId":{"type":"string"},"minutes":{"type":"integer"},"departmentId":{"type":"string"},"title":{"type":"string"},"sinceWorkRevision":{"type":"integer"},"escalateMs":{"type":"integer"},"handoverMs":{"type":"integer"},"cleaningMs":{"type":"integer"},"clientTimeoutMs":{"type":"integer"},"alertSeq":{"type":"integer"},"minRssi":{"type":"integer"},"hysteresisDb":{"type":"integer"},"dwellMs":{"type":"integer"},"staleMs":{"type":"integer"},"lowBatteryPercent":{"type":"integer"},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"},"from":{"type":"string"},"to":{"type":"string"},"mode":{"type":"string","enum":["trolley","walk"]},"source":{"type":"string","enum":["helipad","ambulance"]},"code":{"type":"string"},"parked":{"type":"integer"},"parkingRevision":{"type":"integer"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");

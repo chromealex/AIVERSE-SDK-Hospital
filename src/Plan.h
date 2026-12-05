@@ -104,10 +104,12 @@ inline S underlayId(const J &o) {
     check(id.size() == 32 && id.find_first_not_of("0123456789abcdef") == S::npos, "Invalid underlay ID");
     return id;
 }
+inline void siteShape(const J &plan, const std::set<S> &buildings);
+inline void siteIssues(const J &plan, J &issues);
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
-    check(plan["items"].isArray() && plan["items"].size() <= 768, "Invalid floor");
+    check(plan["items"].isArray() && plan["items"].size() <= 8192, "Invalid floor");
     std::set<S> buildings{"main"}, explicitBuildings;
     if (plan.has("buildings")) {
         check(plan["buildings"].isArray() && plan["buildings"].size() <= 16, "Invalid buildings");
@@ -162,7 +164,7 @@ inline void shape(const J &plan) {
                                        "mri", "xray", "couch", "labbench", "dispensary",
                                        "treadmill", "galley", "utility", "sofa", "visitor",
                                        "berry", "dining", "coffee", "stool", "swivel",
-                                       "workdesk", "meeting", "cafe"};
+                                       "workdesk", "meeting", "cafe", "car"};
         auto k = label(p, "kind");
         check(kinds.count(k), "Unknown item");
         Box b(p);
@@ -182,6 +184,7 @@ inline void shape(const J &plan) {
             check(p.getStr("use") == "ward" || p.getStr("use") == "hall" || p.getStr("use") == "other",
                   "Invalid room purpose");
     }
+    siteShape(plan, buildings);
 }
 struct Floor {
     J issues = J::array(), links = J::array(), zones = J::object(), hubs = J::object();
@@ -377,6 +380,8 @@ struct Floor {
         for (auto r : rooms)
             if (!seen.count(r->getStr("code")))
                 error(*r, "Нет прохода из коридора");
+        siteIssues(plan, issues);
     }
 };
 } // namespace ward
+#include "Site.h"
