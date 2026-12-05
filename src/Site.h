@@ -591,9 +591,12 @@ struct Site {
         while (k + 1 < r->pts.size() && r->pts[k + 1][3] < at) ++k;
         const auto &a = r->pts[k], &b = r->pts[std::min(k + 1, r->pts.size() - 1)];
         double tx = b[0] - a[0], ty = b[1] - a[1], len = std::max(1e-9, dist(0, 0, tx, ty));
+        // Interpolate inside the sampled segment: a straight edge has only its two end points.
+        const double span = b[3] - a[3], t = span > 1e-9 ? std::clamp((at - a[3]) / span, 0.0, 1.0) : 0.0;
+        const double px = a[0] + tx * t, py = a[1] + ty * t;
         // Right of the forward direction on screen axes (y down): (-ty, tx).
         const int side = int(d.getInt("side"));
-        return {a[0] - ty / len * r->half * side, a[1] + tx / len * r->half * side};
+        return {px - ty / len * r->half * side, py + tx / len * r->half * side};
     }
     void checkGatesAndDropoffs(const J &s) {
         for (auto &g : s["gates"].items())
