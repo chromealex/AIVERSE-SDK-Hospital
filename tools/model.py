@@ -138,7 +138,8 @@ def furnish(q):
     if k in ['wall','window','door','entrance']:
         size=q['w'] or q['d']
         build=(lambda:wall(size,132)) if k=='wall' else getattr(kit,k)
-        angle=(0 if q['w'] else -90) if k in ('door','wall') else -90*q['angle']
+        # Doors, walls and entrances follow their wall; an entrance's angle 2 or 3 only turns it to face the other side.
+        angle=(0 if q['w'] else -90) if k in ('door','wall') else (0 if q['w'] else -90)-(180 if q['angle']>=2 else 0) if k=='entrance' else -90*q['angle']
         place(q['code'],x,y,0,build,angle,size/({'window':180,'door':110,'entrance':220}.get(k,size)),source_id=q['id'],part=k)
         if k=='entrance':
             # Outward is away from the one room the entrance belongs to.

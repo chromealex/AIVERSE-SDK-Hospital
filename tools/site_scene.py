@@ -126,31 +126,8 @@ def strip_drafting_base(data):
     return struct.pack('<5I', 0x46546C67, 2, 20 + len(blob) + len(rest), len(blob), 0x4E4F534A) + blob + rest
 
 
-MUTED = [.62, .67, .73, .3]
-STRUCTURE = ('floor', 'door', 'window', 'entrance')
-
-
-def mute_glb(data):
-    """A floor below the cut: every material becomes a pale translucent grey without textures."""
-    if data[:4] != b'glTF':
-        return data
-    length = struct.unpack('<I', data[12:16])[0]
-    doc = json.loads(data[20:20 + length])
-    for m in doc.get('materials', []):
-        for key in ('extras', 'emissiveFactor', 'emissiveTexture', 'normalTexture', 'occlusionTexture'):
-            m.pop(key, None)
-        m['alphaMode'] = 'BLEND'
-        m['doubleSided'] = True
-        m['pbrMetallicRoughness'] = dict(baseColorFactor=MUTED, metallicFactor=0, roughnessFactor=1)
-    blob = json.dumps(doc, separators=(',', ':')).encode()
-    blob += b' ' * (-len(blob) % 4)
-    rest = data[20 + length:]
-    return struct.pack('<5I', 0x46546C67, 2, 20 + len(blob) + len(rest), len(blob), 0x4E4F534A) + blob + rest
-
-
-def structural(part):
-    """Floor slabs, walls and openings; furniture, roofs and facade glazing are left out of a muted floor."""
-    return part in STRUCTURE or (part.startswith('wall:') and not part.endswith(':glazing'))
+# Floors below a cutaway: one opaque pale massing per building level.
+MUTED = [.56, .61, .67, 1]
 
 
 def site_signs(site):
@@ -226,11 +203,40 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         bindings.append(dict(kind=kind, planId=ident, part=part, entityId=native, entityIndex=len(entities) - 1,
                              type=key, asset=asset, pos=entities[-1]['pos'], **(extra or {})))
 
+    def solid(name, prisms, color):
+        """Closed prisms (4 corners, bottom, top) as one opaque model, relative to the map origin."""
+        quads = []
+        for corners, y0, y1 in prisms:
+            quads.append([(x, y1, z) for x, z in corners])
+            for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
+                quads.append([(ax, y0, az), (ax, y1, az), (bx, y1, bz), (bx, y0, bz)])
+        path = f'content/site/{name}.glb'
+        (out / path).parent.mkdir(parents=True, exist_ok=True)
+        (out / path).write_bytes(glb(quads, color, name=name))
+        return path
+
     for (building, level), folder in sorted(floors.items()):
         if cutaway and level > cutaway:
             continue
-        # Cutaway: the chosen level is shown whole, every level below it muted (structure only).
-        muted = bool(cutaway) and level < cutaway
+        # Cutaway: the chosen level is shown whole; every level below it is a calm opaque massing of its rooms,
+        # topped just under the slab above, so nothing below shows through or floats.
+        if cutaway and level < cutaway:
+            at = placements[building]
+            prisms = []
+            for r in plan['items']:
+                if r['kind'] != 'room' or r.get('building', 'main') != building or r.get('level', 1) != level:
+                    continue
+                corners = []
+                for x, y in ((r['x'], r['y']), (r['x'] + r['w'], r['y']), (r['x'] + r['w'], r['y'] + r['d']), (r['x'], r['y'] + r['d'])):
+                    tx, ty = turn(degrees(at), x, y)
+                    corners.append(((tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz))
+                base = (level - 1) * level_height
+                prisms.append((corners, base, base + level_height - .12))
+            if prisms:
+                key = 'b' + building.encode('utf-8').hex() + f'-l{level}'
+                add('floor', f'{building}-{level}', 'massing', solid(f'massing-{key}', prisms, MUTED), (0, 0), dict(y=0),
+                    dict(building=building, level=level))
+            continue
         project = folder / 'Foundation'
         at = placements[building]
         angle = degrees(at)
@@ -239,7 +245,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         floor_map = json.loads((project / 'maps/floor.json').read_text())
         game = game or json.loads((project / 'game.json').read_text())
         origin = manifest.get('origin', [0, 0])
-        prefix = 'b' + building.encode('utf-8').hex() + f'-f{level}' + ('-muted' if muted else '')
+        prefix = 'b' + building.encode('utf-8').hex() + f'-f{level}'
         copied = {}
         rows = {r['entityIndex']: r for r in manifest['entities']}
 
@@ -250,14 +256,12 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         for index, entity in enumerate(floor_map['entities']):
             asset = entity['components']['StaticModel']['asset']
             row = rows[index]
-            if cutaway and (row['part'] == 'roof' or (muted and not structural(row['part']))):
+            if cutaway and row['part'] == 'roof':
                 continue
             if asset not in copied:
                 target = f'content/{prefix}/{Path(asset).name}'
                 (out / target).parent.mkdir(parents=True, exist_ok=True)
                 data = strip_drafting_base((project / asset).read_bytes())
-                if muted:
-                    data = mute_glb(data)
                 if floor_signs[(building, level)] and asset.endswith('.glb'):
                     data = signs.retarget_glb(data, signs.layout(floor_signs[(building, level)]), atlas,
                                               '../' + signs.ATLAS)
@@ -270,7 +274,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
             # Keep player ownership (badge and band markers): a map without owned entities ends the match at once.
             add('floor', row['planId'], row['part'], copied[asset], place(*entity['pos']), transform,
                 dict(building=building, level=level), owner=entity.get('owner', 0))
-        for light in ([] if muted else floor_map.get('lights', [])):
+        for light in floor_map.get('lights', []):
             x, z = place(light['x'], light['z'])
             moved = dict(light, x=round(x, 4), z=round(z, 4), name=f'{prefix}.{light.get("name", "light")}',
                          height=round(light.get('height', 0) + (level - 1) * level_height, 4))
@@ -300,8 +304,8 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         grid = []
         for k in range(int(-span / 5), int(span / 5) + 1):
             t = k * 5
-            grid += [flat(t - .04, -span, t + .04, span, .012), flat(-span, t - .04, span, t + .04, .012)]
-        add('base', 'drafting', 'surface', model('drafting-surface', [flat(-span, -span, span, span, .01)], [.012, .038, .064, 1]),
+            grid += [flat(t - .04, -span, t + .04, span, -.1), flat(-span, t - .04, span, t + .04, -.1)]
+        add('base', 'drafting', 'surface', model('drafting-surface', [flat(-span, -span, span, span, -.6)], [.012, .038, .064, 1]),
             (width / 2, height / 2), dict(y=0))
         add('base', 'drafting', 'grid', model('drafting-grid', grid, [.021, .061, .088, 1]), (width / 2, height / 2), dict(y=0))
     for h in ([] if cutaway else site.get('helipads', [])):
@@ -375,13 +379,17 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
     write('Foundation.aiverse', dict(format=1, name='Hospital campus', manifest='game.json'))
     write('game.json', dict(name='Hospital campus', id='org.aiverse.hospital.campus', module='game', version='0.1.0',
                             rules='rules.json', maps=[dict(file='maps/site.json', title='Campus')],
-                            **{k: game[k] for k in ('postfx', 'lighting') if game and k in game}))
+                            **{k: dict(game[k], fogDensity=.0004) if k == 'lighting' else game[k]
+                               for k in ('postfx', 'lighting') if game and k in game},
+                            # A cutaway has no ground: the engine's map surface is off, the drafting surface is the floor.
+                            **({'terrain': {'render': False}} if cutaway else {})))
     # The site has no player-owned markers, so 'noEntities' would end the match on the first frame; a long
     # survive timer keeps the campus open in the player.
     write('rules.json', dict(victory=dict(mode='survive', seconds=86400), types=types, roadTypes=road_types))
     site_map = dict(name='Campus', size=[width, height], players=[dict(name='Demo', team=1), dict(name='Staff', team=2)],
                     terrain=dict(rows=['.' * width] * height), entities=entities, lights=lights,
-                    lighting=dict(time=.5, sunDir=[.65, 1, -.22]))
+                    # Clear air over a campus several hundred metres across (the floor default fog greys it out).
+                    lighting=dict(time=.5, sunDir=[.35, 1, -.3], fogDensity=.0004))
     if road_network:
         site_map['roadNetwork'] = road_network
     write('maps/site.json', site_map)

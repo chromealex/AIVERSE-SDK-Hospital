@@ -351,7 +351,7 @@ def campus():
     tx, ty = site([110, 40])
     wall = min((r for r in mains if r['d'] >= 300), key=lambda r: abs(r['x'] - tx) + abs(r['y'] + r['d'] / 2 - ty))
     add(dict(id='ENTRANCE-ED', code='ENTRANCE-ED', kind='entrance', name='Emergency entrance', level=1,
-             x=wall['x'], y=wall['y'] + wall['d'] // 2 - 110, w=0, d=220))
+             x=wall['x'], y=wall['y'] + wall['d'] // 2 - 110, w=0, d=220, angle=1))
 
     # Streets (OSM): MLK Blvd, Haddon Ave, Broadway, Benson St, Stevens St, S 6th St and the Cooper Plaza drive.
     pts = {
