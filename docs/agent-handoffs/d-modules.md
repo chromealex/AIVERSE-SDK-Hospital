@@ -1,10 +1,17 @@
 # Hospital SDK · D01–D09 and W3–W8 · stage handoff
 
-Branch `feature/d-modules` (on `feature/h07-stock`). Paths are repository-relative. Status: **implemented, not yet
-tested.** The owner asked for every function first and the tests afterwards. Only one check has been run so far:
-the native plugin compiles against the engine pin. The pin is AIVERSE `integrate/hospital-dev-dec05` 1514932cd (Linux
-container, `build.py --native-only`, no warnings). No acceptance test from the plan table has run, and the Mac gate
-has not run either.
+Branch `feature/d-modules` (on `feature/h07-stock`). Paths are repository-relative. Status: **implemented; acceptance tests written and passing locally.**
+
+Local evidence comes from a Linux container, with the engine pin AIVERSE `integrate/hospital-dev-dec05` 1514932cd built
+by `build.py --native-only` and a local stand-in for the Medical SDK module.
+- `tests/modules.py` passes: D01–D09 per the plan table, plus W3, W4, W6, W7 and W8.
+- The Python regression passes: acceptance, multilevel, campus, site, hospitals, underlay, occupancy, revisions,
+  scene_status, freshness, crossing, follow, registry, devices, device_bridge, work, work100, load100, flow, history,
+  stock, project, sync_scene, test_preview_package and signs.
+- Not run here, because they need a Studio build: `tests/mcp.py`, `tests/site_scene.py`, panel smokes and the Mac gate.
+
+Fix found by the tests (W6): a staff entry into a room that has a dispenser now counts even when that dispenser was
+never pressed. Before, such entries were silently left out.
 
 ## What exists
 
@@ -28,14 +35,11 @@ Panel: «Модули больницы» (`panel/Modules.jsx`) with tabs for sch
 relatives, analysis and reports. The H07 voice actions now use InputFlow Stage 67 `createPanelVoice` (AIVERSE
 `feature/inputflow-voice-studio-dec05`).
 
-## Next: tests (in this order)
+## Next
 
-1. `tests/modules.py` — one case per row of the plan table «Проверки D01–D09» plus W4, W6, W7, W8.
-2. Full regression `tests/*.py`. `distanceCm` is a new field in the route output; check that `tests/site.py` and
-   `tests/flow.py` still pass.
-3. Panel smoke for «Модули больницы».
-4. Mac job for this branch (to be added to the batch after `61 h07`).
-5. Engine: Studio panel voice CTests (Stage 67). Re-record DeviceLink evidence after the MCP ops (075c25f9c).
+1. Panel smoke for «Модули больницы».
+2. Mac job for this branch (to be added to the batch after `61 h07`).
+3. Engine: Studio panel voice CTests (Stage 67). Re-record DeviceLink evidence after the MCP ops (075c25f9c).
 
 ## Not possible without outside input
 

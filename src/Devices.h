@@ -467,7 +467,11 @@ inline J hygiene(const J &doc, const J &reg, const J &plan, int64_t windowMs) {
     std::map<S, S> roomDept;
     for (auto &o : plan["items"].items())
         if (o.getStr("kind") == "room") roomDept[o.getStr("id")] = o.getStr("departmentId");
+    // Rooms with an active dispenser count every staff entry; an entry with no use nearby is non-compliant.
     std::map<S, std::vector<int64_t>> uses;
+    for (auto &[id, d] : doc["devices"].members())
+        if (d.getStr("kind") == "dispenser" && d.getStr("status") == "active" && d["assignedTo"].getStr("type") == "room")
+            uses[d["assignedTo"].getStr("id")];
     for (auto &u : doc["dispenserUses"].items()) uses[u.getStr("room")].push_back(u.getInt("atMs"));
     std::map<S, std::pair<int, int>> byDept; // entries, compliant
     for (auto &p : doc["presenceLog"].items()) {
