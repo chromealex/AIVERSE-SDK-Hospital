@@ -274,8 +274,33 @@ def main(profile):
         state = call('start', plan=CAMPUS, revision=3)['state']
         passages = {e['passageId'] for e in state['links'] if e.get('kind') == 'passage'}
         assert passages == {'PATH', 'SKY'}, state['links']
-        state = call('move', run=1, id='Badge', zone='H3-B', commandId='campus-roof')['state']
+        # A move only crosses one link, so walk the zone graph hop by hop from the badge to the B2 lift hall.
+        graph = {}
+        for e in state['links']:
+            graph.setdefault(e['from'], set()).add(e['to'])
+            graph.setdefault(e['to'], set()).add(e['from'])
+        start, prev, todo = state['devices']['Badge']['truth'], {}, []
+        todo.append(start)
+        prev[start] = None
+        while todo:
+            z = todo.pop(0)
+            for nxt in sorted(graph.get(z, ())):
+                if nxt not in prev:
+                    prev[nxt] = z
+                    todo.append(nxt)
+        assert 'H3-B' in prev, ('B2 unreachable from', start)
+        hops, z = [], 'H3-B'
+        while z != start:
+            hops.append(z)
+            z = prev[z]
+        crossed = set()
+        for i, z in enumerate(reversed(hops)):
+            before = state['devices']['Badge']['truth']
+            crossed |= {e.get('passageId') for e in state['links']
+                        if {e['from'], e['to']} == {before, z} and e.get('kind') == 'passage'}
+            state = call('move', run=1, id='Badge', zone=z, commandId=f'campus-hop-{i}')['state']
         assert state['devices']['Badge']['truth'] == 'H3-B'
+        assert crossed & {'PATH', 'SKY'}, 'The walk must cross a campus connection'
         print('Persistence: save, reopen, 3 revisions, restore, publish; parking 9/13 idempotent; shift across buildings')
 
 
