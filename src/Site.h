@@ -195,8 +195,21 @@ struct Building {
     bool placed = false;
     Placement at;
     Rect local, footprint, roof;
+    std::vector<Rect> parts; // site rectangles of every room on every level: the real outline, not the bounding box
     int top = 1, roofLoad = -1;
     int64_t height = 0;
+    bool hits(const Rect &r) const {
+        if (!r.overlaps(footprint)) return false;
+        for (auto &q : parts)
+            if (q.overlaps(r)) return true;
+        return false;
+    }
+    bool covers(int64_t x, int64_t y) const {
+        if (!footprint.inside(x, y)) return false;
+        for (auto &q : parts)
+            if (q.inside(x, y)) return true;
+        return false;
+    }
 };
 struct Road {
     int32_t id = 0;
@@ -291,6 +304,11 @@ struct Site {
             }
             bd.footprint = bd.at.map(bd.local);
             bd.height = int64_t(std::max(0, bd.top)) * prof.levelHeight;
+            for (auto &o : plan["items"].items()) {
+                if (o.getStr("kind") != "room") continue;
+                Box b(o);
+                if (b.building == id) bd.parts.push_back(bd.at.map(Rect{b.x, b.y, int64_t(b.x) + b.w, int64_t(b.y) + b.d}));
+            }
         }
         if (!any) return;
         checkBuildings();
@@ -316,7 +334,8 @@ struct Site {
             if (bd.placed && bd.footprint.x1 > bd.footprint.x0) {
                 // Both buildings carry the conflict, so each one points at it in the list.
                 for (auto other : placedList)
-                    if (other->footprint.overlaps(bd.footprint)) {
+                    if (other->footprint.overlaps(bd.footprint) &&
+                        std::any_of(bd.parts.begin(), bd.parts.end(), [&](const Rect &q) { return other->hits(q); })) {
                         const S text = "Корпуса пересекаются на территории: " + other->name + " и " + bd.name;
                         issue(other->id, text, "site");
                         issue(id, text, "site");
@@ -412,7 +431,7 @@ struct Site {
             } else {
                 Rect safety = padSquare(h, true);
                 obstacles({}, [&](const Building &bd) {
-                    if (bd.footprint.overlaps(safety)) issue(id, "Зона безопасности площадки задевает корпус " + bd.name);
+                    if (bd.hits(safety)) issue(id, "Зона безопасности площадки задевает корпус " + bd.name);
                 });
                 for (auto &[other, r] : pads)
                     if (r.overlaps(safety)) issue(id, "Зоны безопасности площадок пересекаются: " + other);
@@ -434,6 +453,7 @@ struct Site {
                     bool hit = false;
                     for (int64_t x = f.x0; x <= f.x1 && !hit; x += step)
                         for (int64_t y = f.y0; y <= f.y1 && !hit; y += step) {
+                            if (!bd.covers(x, y) && !bd.parts.empty()) continue;
                             const double dx = x - cx, dy = y - cy;
                             const double t = (dx * ex + dy * ey) / 10000.0, s = std::fabs(dx * ey - dy * ex) / 10000.0;
                             if (t < 0 || t > prof.approachLength || s > half) continue;
@@ -483,7 +503,7 @@ struct Site {
                 int64_t(accessible) * 100 < int64_t(spaces) * prof.minAccessiblePct)
                 issue(id, "Доступных мест меньше минимума проекта " + std::to_string(prof.minAccessiblePct) + " %");
             obstacles({}, [&](const Building &bd) {
-                if (bd.footprint.overlaps(r)) issue(id, "Парковка пересекает корпус " + bd.name);
+                if (bd.hits(r)) issue(id, "Парковка пересекает корпус " + bd.name);
             });
             for (auto &[other, q] : pads)
                 if (q.overlaps(r)) issue(id, "Парковка в зоне безопасности вертолётной площадки " + other);
@@ -516,9 +536,8 @@ struct Site {
             for (auto &q : road.pts) {
                 if (q[2] > 1.5 || q[2] < -2.5) continue; // bridge deck or tunnel
                 obstacles({}, [&](const Building &bd) {
-                    if (!building && Rect{bd.footprint.x0 - int64_t(road.half), bd.footprint.y0 - int64_t(road.half),
-                                          bd.footprint.x1 + int64_t(road.half), bd.footprint.y1 + int64_t(road.half)}
-                                         .inside(int64_t(q[0]), int64_t(q[1]))) {
+                    const int64_t h = int64_t(road.half), qx = int64_t(q[0]), qy = int64_t(q[1]);
+                    if (!building && bd.hits(Rect{qx - h, qy - h, qx + h, qy + h})) {
                         building = true;
                         issue(id, "Дорога пересекает корпус " + bd.name, "road");
                     }
@@ -690,7 +709,7 @@ struct Site {
                     const double x = x0 + (x1 - x0) * t / std::max(l, 1e-9), y = y0 + (y1 - y0) * t / std::max(l, 1e-9);
                     obstacles({}, [&](const Building &bd) {
                         if (blocked || bd.id == buildingOf(a) || bd.id == buildingOf(b)) return;
-                        if (bd.footprint.inside(int64_t(x), int64_t(y))) {
+                        if (bd.covers(int64_t(x), int64_t(y))) {
                             blocked = true;
                             issue(id, "Переход проходит через корпус " + bd.name);
                         }

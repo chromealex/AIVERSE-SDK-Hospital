@@ -1,0 +1,2708 @@
+{
+ "schema": 1,
+ "seed": 663,
+ "buildings": [
+  {
+   "id": "main",
+   "name": "Cooper University Hospital",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   },
+   "roofLoadT": 8
+  },
+  {
+   "id": "MDA",
+   "name": "MD Anderson",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "SHP",
+   "name": "Sheridan Pavilion",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "ERB",
+   "name": "Education & Research",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "CMS",
+   "name": "Medical School",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "G1",
+   "name": "Garage 1",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "G3",
+   "name": "Garage 3",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "RMH",
+   "name": "RMH",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  },
+  {
+   "id": "TWA",
+   "name": "Tower A · 2028",
+   "site": {
+    "x": 0,
+    "y": 0,
+    "angle": 0
+   }
+  }
+ ],
+ "levels": [
+  {
+   "level": 2
+  },
+  {
+   "level": 3
+  },
+  {
+   "level": 4
+  },
+  {
+   "level": 5
+  },
+  {
+   "level": 6
+  },
+  {
+   "level": 7
+  },
+  {
+   "level": 8
+  },
+  {
+   "level": 9
+  },
+  {
+   "level": 10
+  },
+  {
+   "level": 11
+  },
+  {
+   "level": 2,
+   "building": "MDA"
+  },
+  {
+   "level": 3,
+   "building": "MDA"
+  },
+  {
+   "level": 4,
+   "building": "MDA"
+  },
+  {
+   "level": 2,
+   "building": "SHP"
+  },
+  {
+   "level": 3,
+   "building": "SHP"
+  },
+  {
+   "level": 4,
+   "building": "SHP"
+  },
+  {
+   "level": 5,
+   "building": "SHP"
+  },
+  {
+   "level": 6,
+   "building": "SHP"
+  },
+  {
+   "level": 7,
+   "building": "SHP"
+  },
+  {
+   "level": 8,
+   "building": "SHP"
+  },
+  {
+   "level": 2,
+   "building": "ERB"
+  },
+  {
+   "level": 3,
+   "building": "ERB"
+  },
+  {
+   "level": 4,
+   "building": "ERB"
+  },
+  {
+   "level": 5,
+   "building": "ERB"
+  },
+  {
+   "level": 2,
+   "building": "CMS"
+  },
+  {
+   "level": 3,
+   "building": "CMS"
+  },
+  {
+   "level": 4,
+   "building": "CMS"
+  },
+  {
+   "level": 5,
+   "building": "CMS"
+  },
+  {
+   "level": 6,
+   "building": "CMS"
+  },
+  {
+   "level": 2,
+   "building": "G1"
+  },
+  {
+   "level": 3,
+   "building": "G1"
+  },
+  {
+   "level": 4,
+   "building": "G1"
+  },
+  {
+   "level": 5,
+   "building": "G1"
+  },
+  {
+   "level": 6,
+   "building": "G1"
+  },
+  {
+   "level": 7,
+   "building": "G1"
+  },
+  {
+   "level": 2,
+   "building": "G3"
+  },
+  {
+   "level": 3,
+   "building": "G3"
+  },
+  {
+   "level": 4,
+   "building": "G3"
+  },
+  {
+   "level": 5,
+   "building": "G3"
+  },
+  {
+   "level": 6,
+   "building": "G3"
+  },
+  {
+   "level": 7,
+   "building": "G3"
+  },
+  {
+   "level": 8,
+   "building": "G3"
+  },
+  {
+   "level": 2,
+   "building": "RMH"
+  },
+  {
+   "level": 2,
+   "building": "TWA"
+  },
+  {
+   "level": 3,
+   "building": "TWA"
+  },
+  {
+   "level": 4,
+   "building": "TWA"
+  },
+  {
+   "level": 5,
+   "building": "TWA"
+  },
+  {
+   "level": 6,
+   "building": "TWA"
+  },
+  {
+   "level": 7,
+   "building": "TWA"
+  },
+  {
+   "level": 8,
+   "building": "TWA"
+  },
+  {
+   "level": 9,
+   "building": "TWA"
+  },
+  {
+   "level": 10,
+   "building": "TWA"
+  }
+ ],
+ "items": [
+  {
+   "angle": 0,
+   "id": "main-G01",
+   "code": "main-G01",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": -5600,
+   "y": -9200,
+   "w": 4800,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G02",
+   "code": "main-G02",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": -800,
+   "y": -9200,
+   "w": 1200,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G03",
+   "code": "main-G03",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": -2800,
+   "y": -10400,
+   "w": 3600,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G04",
+   "code": "main-G04",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": -3600,
+   "y": -10000,
+   "w": 4400,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G05",
+   "code": "main-G05",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": -4800,
+   "y": -9600,
+   "w": 4800,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G06",
+   "code": "main-G06",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": 0,
+   "y": -9600,
+   "w": 800,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G07",
+   "code": "main-G07",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 7",
+   "use": "hall",
+   "level": 1,
+   "x": -5600,
+   "y": -8000,
+   "w": 4800,
+   "d": 1600
+  },
+  {
+   "angle": 0,
+   "id": "main-G08",
+   "code": "main-G08",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 8",
+   "use": "hall",
+   "level": 1,
+   "x": -800,
+   "y": -8000,
+   "w": 1200,
+   "d": 1600
+  },
+  {
+   "angle": 0,
+   "id": "main-G09",
+   "code": "main-G09",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 9",
+   "use": "hall",
+   "level": 1,
+   "x": -6000,
+   "y": -8800,
+   "w": 4800,
+   "d": 800
+  },
+  {
+   "angle": 0,
+   "id": "main-G10",
+   "code": "main-G10",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 10",
+   "use": "hall",
+   "level": 1,
+   "x": -1200,
+   "y": -8800,
+   "w": 1600,
+   "d": 800
+  },
+  {
+   "angle": 0,
+   "id": "main-G11",
+   "code": "main-G11",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 11",
+   "use": "hall",
+   "level": 1,
+   "x": -5200,
+   "y": -6400,
+   "w": 4800,
+   "d": 4800
+  },
+  {
+   "angle": 0,
+   "id": "main-G12",
+   "code": "main-G12",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 12",
+   "use": "hall",
+   "level": 1,
+   "x": -400,
+   "y": -6400,
+   "w": 4800,
+   "d": 4800
+  },
+  {
+   "angle": 0,
+   "id": "main-G13",
+   "code": "main-G13",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 13",
+   "use": "hall",
+   "level": 1,
+   "x": 4400,
+   "y": -6400,
+   "w": 400,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G14",
+   "code": "main-G14",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 14",
+   "use": "hall",
+   "level": 1,
+   "x": 4400,
+   "y": -6000,
+   "w": 2800,
+   "d": 4000
+  },
+  {
+   "angle": 0,
+   "id": "main-G15",
+   "code": "main-G15",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 15",
+   "use": "hall",
+   "level": 1,
+   "x": 4400,
+   "y": -2000,
+   "w": 4000,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G16",
+   "code": "main-G16",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 16",
+   "use": "hall",
+   "level": 1,
+   "x": -5600,
+   "y": -1600,
+   "w": 1600,
+   "d": 1200
+  },
+  {
+   "angle": 0,
+   "id": "main-G17",
+   "code": "main-G17",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 17",
+   "use": "hall",
+   "level": 1,
+   "x": 1600,
+   "y": -1600,
+   "w": 4800,
+   "d": 4800
+  },
+  {
+   "angle": 0,
+   "id": "main-G18",
+   "code": "main-G18",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 18",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -1600,
+   "w": 2000,
+   "d": 1200
+  },
+  {
+   "angle": 0,
+   "id": "main-G19",
+   "code": "main-G19",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 19",
+   "use": "hall",
+   "level": 1,
+   "x": -6000,
+   "y": -400,
+   "w": 1600,
+   "d": 1200,
+   "passageId": "HALL-G1"
+  },
+  {
+   "angle": 0,
+   "id": "main-G20",
+   "code": "main-G20",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 20",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -400,
+   "w": 400,
+   "d": 3600
+  },
+  {
+   "angle": 0,
+   "id": "main-G21",
+   "code": "main-G21",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 21",
+   "use": "hall",
+   "level": 1,
+   "x": -6400,
+   "y": 800,
+   "w": 1600,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G22",
+   "code": "main-G22",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 22",
+   "use": "hall",
+   "level": 1,
+   "x": -6000,
+   "y": 1200,
+   "w": 1200,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G23",
+   "code": "main-G23",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 23",
+   "use": "hall",
+   "level": 1,
+   "x": -5200,
+   "y": 1600,
+   "w": 3600,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-G24",
+   "code": "main-G24",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 24",
+   "use": "hall",
+   "level": 1,
+   "x": -5600,
+   "y": 2000,
+   "w": 4000,
+   "d": 1200
+  },
+  {
+   "angle": 0,
+   "id": "main-G25",
+   "code": "main-G25",
+   "kind": "room",
+   "name": "Cooper University Hospital · ground 25",
+   "use": "hall",
+   "level": 1,
+   "x": 5600,
+   "y": 3200,
+   "w": 1200,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "main-ROOF",
+   "code": "main-ROOF",
+   "kind": "room",
+   "name": "Helipad lobby",
+   "use": "hall",
+   "level": 11,
+   "x": 3785,
+   "y": 779,
+   "w": 3000,
+   "d": 3000
+  },
+  {
+   "angle": 0,
+   "id": "main-LIFT-11",
+   "code": "main-LIFT-11",
+   "kind": "room",
+   "name": "Cooper University Hospital · lift",
+   "use": "other",
+   "level": 11,
+   "connector": "lift",
+   "connectorId": "main-LIFT",
+   "x": 6785,
+   "y": 2079,
+   "w": 400,
+   "d": 400
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G01",
+   "code": "MDA-G01",
+   "kind": "room",
+   "name": "MD Anderson · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": 9200,
+   "y": -11200,
+   "w": 4800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G02",
+   "code": "MDA-G02",
+   "kind": "room",
+   "name": "MD Anderson · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": -11600,
+   "w": 4800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G03",
+   "code": "MDA-G03",
+   "kind": "room",
+   "name": "MD Anderson · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": 14000,
+   "y": -12400,
+   "w": 1200,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G04",
+   "code": "MDA-G04",
+   "kind": "room",
+   "name": "MD Anderson · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": 12000,
+   "y": -12000,
+   "w": 3600,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G05",
+   "code": "MDA-G05",
+   "kind": "room",
+   "name": "MD Anderson · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": -9600,
+   "w": 4800,
+   "d": 800,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G06",
+   "code": "MDA-G06",
+   "kind": "room",
+   "name": "MD Anderson · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": 14800,
+   "y": -11600,
+   "w": 1200,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G07",
+   "code": "MDA-G07",
+   "kind": "room",
+   "name": "MD Anderson · ground 7",
+   "use": "hall",
+   "level": 1,
+   "x": 9200,
+   "y": -10400,
+   "w": 4800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G08",
+   "code": "MDA-G08",
+   "kind": "room",
+   "name": "MD Anderson · ground 8",
+   "use": "hall",
+   "level": 1,
+   "x": 14000,
+   "y": -11200,
+   "w": 2400,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G09",
+   "code": "MDA-G09",
+   "kind": "room",
+   "name": "MD Anderson · ground 9",
+   "use": "hall",
+   "level": 1,
+   "x": 8800,
+   "y": -10800,
+   "w": 4800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G10",
+   "code": "MDA-G10",
+   "kind": "room",
+   "name": "MD Anderson · ground 10",
+   "use": "hall",
+   "level": 1,
+   "x": 13600,
+   "y": -10800,
+   "w": 2800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G11",
+   "code": "MDA-G11",
+   "kind": "room",
+   "name": "MD Anderson · ground 11",
+   "use": "hall",
+   "level": 1,
+   "x": 14000,
+   "y": -10400,
+   "w": 2800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G12",
+   "code": "MDA-G12",
+   "kind": "room",
+   "name": "MD Anderson · ground 12",
+   "use": "hall",
+   "level": 1,
+   "x": 9600,
+   "y": -10000,
+   "w": 4800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G13",
+   "code": "MDA-G13",
+   "kind": "room",
+   "name": "MD Anderson · ground 13",
+   "use": "hall",
+   "level": 1,
+   "x": 14400,
+   "y": -10000,
+   "w": 2000,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G14",
+   "code": "MDA-G14",
+   "kind": "room",
+   "name": "MD Anderson · ground 14",
+   "use": "hall",
+   "level": 1,
+   "x": 14800,
+   "y": -9600,
+   "w": 800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G15",
+   "code": "MDA-G15",
+   "kind": "room",
+   "name": "MD Anderson · ground 15",
+   "use": "hall",
+   "level": 1,
+   "x": 10400,
+   "y": -8800,
+   "w": 4400,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G16",
+   "code": "MDA-G16",
+   "kind": "room",
+   "name": "MD Anderson · ground 16",
+   "use": "hall",
+   "level": 1,
+   "x": 10800,
+   "y": -8400,
+   "w": 4400,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G17",
+   "code": "MDA-G17",
+   "kind": "room",
+   "name": "MD Anderson · ground 17",
+   "use": "hall",
+   "level": 1,
+   "x": 11200,
+   "y": -8000,
+   "w": 4000,
+   "d": 800,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G18",
+   "code": "MDA-G18",
+   "kind": "room",
+   "name": "MD Anderson · ground 18",
+   "use": "hall",
+   "level": 1,
+   "x": 11600,
+   "y": -7200,
+   "w": 2800,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G19",
+   "code": "MDA-G19",
+   "kind": "room",
+   "name": "MD Anderson · ground 19",
+   "use": "hall",
+   "level": 1,
+   "x": 12000,
+   "y": -6800,
+   "w": 2000,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-G20",
+   "code": "MDA-G20",
+   "kind": "room",
+   "name": "MD Anderson · ground 20",
+   "use": "hall",
+   "level": 1,
+   "x": 12800,
+   "y": -6400,
+   "w": 400,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "MDA-LIFT-4",
+   "code": "MDA-LIFT-4",
+   "kind": "room",
+   "name": "MD Anderson · lift",
+   "use": "other",
+   "level": 4,
+   "connector": "lift",
+   "connectorId": "MDA-LIFT",
+   "x": 10000,
+   "y": -9600,
+   "w": 400,
+   "d": 400,
+   "building": "MDA"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G01",
+   "code": "SHP-G01",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": 18800,
+   "y": -1200,
+   "w": 2400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G02",
+   "code": "SHP-G02",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": 20000,
+   "y": -2400,
+   "w": 400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G03",
+   "code": "SHP-G03",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": 19600,
+   "y": -2000,
+   "w": 800,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G04",
+   "code": "SHP-G04",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": 19200,
+   "y": -1600,
+   "w": 1600,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G05",
+   "code": "SHP-G05",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": 18800,
+   "y": 1200,
+   "w": 2400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G06",
+   "code": "SHP-G06",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": 18000,
+   "y": -800,
+   "w": 3200,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G07",
+   "code": "SHP-G07",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 7",
+   "use": "hall",
+   "level": 1,
+   "x": 17600,
+   "y": -400,
+   "w": 4000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G08",
+   "code": "SHP-G08",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 8",
+   "use": "hall",
+   "level": 1,
+   "x": 18000,
+   "y": 0,
+   "w": 3600,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G09",
+   "code": "SHP-G09",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 9",
+   "use": "hall",
+   "level": 1,
+   "x": 18400,
+   "y": 400,
+   "w": 2800,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G10",
+   "code": "SHP-G10",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 10",
+   "use": "hall",
+   "level": 1,
+   "x": 18400,
+   "y": 800,
+   "w": 2400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G11",
+   "code": "SHP-G11",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 11",
+   "use": "hall",
+   "level": 1,
+   "x": 19200,
+   "y": 1600,
+   "w": 2000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G12",
+   "code": "SHP-G12",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 12",
+   "use": "hall",
+   "level": 1,
+   "x": 19600,
+   "y": 2000,
+   "w": 2000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G13",
+   "code": "SHP-G13",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 13",
+   "use": "hall",
+   "level": 1,
+   "x": 19600,
+   "y": 2400,
+   "w": 2400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G14",
+   "code": "SHP-G14",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 14",
+   "use": "hall",
+   "level": 1,
+   "x": 22400,
+   "y": 2400,
+   "w": 800,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G15",
+   "code": "SHP-G15",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 15",
+   "use": "hall",
+   "level": 1,
+   "x": 20000,
+   "y": 2800,
+   "w": 3200,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G16",
+   "code": "SHP-G16",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 16",
+   "use": "hall",
+   "level": 1,
+   "x": 20400,
+   "y": 3200,
+   "w": 3200,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G17",
+   "code": "SHP-G17",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 17",
+   "use": "hall",
+   "level": 1,
+   "x": 22000,
+   "y": 3600,
+   "w": 2000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G18",
+   "code": "SHP-G18",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 18",
+   "use": "hall",
+   "level": 1,
+   "x": 22400,
+   "y": 4000,
+   "w": 2000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G19",
+   "code": "SHP-G19",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 19",
+   "use": "hall",
+   "level": 1,
+   "x": 22800,
+   "y": 4400,
+   "w": 1200,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G20",
+   "code": "SHP-G20",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 20",
+   "use": "hall",
+   "level": 1,
+   "x": 23200,
+   "y": 4800,
+   "w": 800,
+   "d": 800,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G21",
+   "code": "SHP-G21",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 21",
+   "use": "hall",
+   "level": 1,
+   "x": 22800,
+   "y": 5600,
+   "w": 1600,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G22",
+   "code": "SHP-G22",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 22",
+   "use": "hall",
+   "level": 1,
+   "x": 22400,
+   "y": 6000,
+   "w": 2400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G23",
+   "code": "SHP-G23",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 23",
+   "use": "hall",
+   "level": 1,
+   "x": 26000,
+   "y": 6000,
+   "w": 400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G24",
+   "code": "SHP-G24",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 24",
+   "use": "hall",
+   "level": 1,
+   "x": 22800,
+   "y": 6400,
+   "w": 4000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G25",
+   "code": "SHP-G25",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 25",
+   "use": "hall",
+   "level": 1,
+   "x": 22800,
+   "y": 6800,
+   "w": 4400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G26",
+   "code": "SHP-G26",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 26",
+   "use": "hall",
+   "level": 1,
+   "x": 23200,
+   "y": 7200,
+   "w": 4400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G27",
+   "code": "SHP-G27",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 27",
+   "use": "hall",
+   "level": 1,
+   "x": 23600,
+   "y": 7600,
+   "w": 4000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G28",
+   "code": "SHP-G28",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 28",
+   "use": "hall",
+   "level": 1,
+   "x": 24000,
+   "y": 8000,
+   "w": 4000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G29",
+   "code": "SHP-G29",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 29",
+   "use": "hall",
+   "level": 1,
+   "x": 24000,
+   "y": 8400,
+   "w": 3600,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G30",
+   "code": "SHP-G30",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 30",
+   "use": "hall",
+   "level": 1,
+   "x": 24400,
+   "y": 8800,
+   "w": 2800,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G31",
+   "code": "SHP-G31",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 31",
+   "use": "hall",
+   "level": 1,
+   "x": 24800,
+   "y": 9200,
+   "w": 2000,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G32",
+   "code": "SHP-G32",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 32",
+   "use": "hall",
+   "level": 1,
+   "x": 25200,
+   "y": 9600,
+   "w": 1200,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-G33",
+   "code": "SHP-G33",
+   "kind": "room",
+   "name": "Sheridan Pavilion · ground 33",
+   "use": "hall",
+   "level": 1,
+   "x": 25200,
+   "y": 10000,
+   "w": 400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "SHP-LIFT-8",
+   "code": "SHP-LIFT-8",
+   "kind": "room",
+   "name": "Sheridan Pavilion · lift",
+   "use": "other",
+   "level": 8,
+   "connector": "lift",
+   "connectorId": "SHP-LIFT",
+   "x": 22800,
+   "y": 6800,
+   "w": 400,
+   "d": 400,
+   "building": "SHP"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G01",
+   "code": "ERB-G01",
+   "kind": "room",
+   "name": "Education & Research · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": 12800,
+   "y": 3600,
+   "w": 800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G02",
+   "code": "ERB-G02",
+   "kind": "room",
+   "name": "Education & Research · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": 12400,
+   "y": 4000,
+   "w": 1600,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G03",
+   "code": "ERB-G03",
+   "kind": "room",
+   "name": "Education & Research · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": 11600,
+   "y": 4400,
+   "w": 2800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G04",
+   "code": "ERB-G04",
+   "kind": "room",
+   "name": "Education & Research · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": 11200,
+   "y": 4800,
+   "w": 3200,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G05",
+   "code": "ERB-G05",
+   "kind": "room",
+   "name": "Education & Research · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": 10800,
+   "y": 5200,
+   "w": 3200,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G06",
+   "code": "ERB-G06",
+   "kind": "room",
+   "name": "Education & Research · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": 5600,
+   "w": 3600,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G07",
+   "code": "ERB-G07",
+   "kind": "room",
+   "name": "Education & Research · ground 7",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": 6000,
+   "w": 2800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G08",
+   "code": "ERB-G08",
+   "kind": "room",
+   "name": "Education & Research · ground 8",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": 6400,
+   "w": 2400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G09",
+   "code": "ERB-G09",
+   "kind": "room",
+   "name": "Education & Research · ground 9",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": 6800,
+   "w": 1600,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G10",
+   "code": "ERB-G10",
+   "kind": "room",
+   "name": "Education & Research · ground 10",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": 7200,
+   "w": 1200,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G11",
+   "code": "ERB-G11",
+   "kind": "room",
+   "name": "Education & Research · ground 11",
+   "use": "hall",
+   "level": 1,
+   "x": 10000,
+   "y": 7600,
+   "w": 800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G12",
+   "code": "ERB-G12",
+   "kind": "room",
+   "name": "Education & Research · ground 12",
+   "use": "hall",
+   "level": 1,
+   "x": 15600,
+   "y": 4400,
+   "w": 800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G13",
+   "code": "ERB-G13",
+   "kind": "room",
+   "name": "Education & Research · ground 13",
+   "use": "hall",
+   "level": 1,
+   "x": 15200,
+   "y": 4800,
+   "w": 1600,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G14",
+   "code": "ERB-G14",
+   "kind": "room",
+   "name": "Education & Research · ground 14",
+   "use": "hall",
+   "level": 1,
+   "x": 14800,
+   "y": 5200,
+   "w": 2400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G15",
+   "code": "ERB-G15",
+   "kind": "room",
+   "name": "Education & Research · ground 15",
+   "use": "hall",
+   "level": 1,
+   "x": 14000,
+   "y": 5600,
+   "w": 4000,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G16",
+   "code": "ERB-G16",
+   "kind": "room",
+   "name": "Education & Research · ground 16",
+   "use": "hall",
+   "level": 1,
+   "x": 13600,
+   "y": 6000,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G17",
+   "code": "ERB-G17",
+   "kind": "room",
+   "name": "Education & Research · ground 17",
+   "use": "hall",
+   "level": 1,
+   "x": 13200,
+   "y": 6400,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G18",
+   "code": "ERB-G18",
+   "kind": "room",
+   "name": "Education & Research · ground 18",
+   "use": "hall",
+   "level": 1,
+   "x": 12400,
+   "y": 6800,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G19",
+   "code": "ERB-G19",
+   "kind": "room",
+   "name": "Education & Research · ground 19",
+   "use": "hall",
+   "level": 1,
+   "x": 17200,
+   "y": 6800,
+   "w": 400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G20",
+   "code": "ERB-G20",
+   "kind": "room",
+   "name": "Education & Research · ground 20",
+   "use": "hall",
+   "level": 1,
+   "x": 12000,
+   "y": 7200,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G21",
+   "code": "ERB-G21",
+   "kind": "room",
+   "name": "Education & Research · ground 21",
+   "use": "hall",
+   "level": 1,
+   "x": 16800,
+   "y": 7200,
+   "w": 400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G22",
+   "code": "ERB-G22",
+   "kind": "room",
+   "name": "Education & Research · ground 22",
+   "use": "hall",
+   "level": 1,
+   "x": 11600,
+   "y": 7600,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G23",
+   "code": "ERB-G23",
+   "kind": "room",
+   "name": "Education & Research · ground 23",
+   "use": "hall",
+   "level": 1,
+   "x": 11200,
+   "y": 8000,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G24",
+   "code": "ERB-G24",
+   "kind": "room",
+   "name": "Education & Research · ground 24",
+   "use": "hall",
+   "level": 1,
+   "x": 10800,
+   "y": 8400,
+   "w": 4800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G25",
+   "code": "ERB-G25",
+   "kind": "room",
+   "name": "Education & Research · ground 25",
+   "use": "hall",
+   "level": 1,
+   "x": 11200,
+   "y": 8800,
+   "w": 3600,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G26",
+   "code": "ERB-G26",
+   "kind": "room",
+   "name": "Education & Research · ground 26",
+   "use": "hall",
+   "level": 1,
+   "x": 11600,
+   "y": 9200,
+   "w": 2800,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G27",
+   "code": "ERB-G27",
+   "kind": "room",
+   "name": "Education & Research · ground 27",
+   "use": "hall",
+   "level": 1,
+   "x": 12800,
+   "y": 9600,
+   "w": 400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-G28",
+   "code": "ERB-G28",
+   "kind": "room",
+   "name": "Education & Research · ground 28",
+   "use": "hall",
+   "level": 1,
+   "x": 13600,
+   "y": 9600,
+   "w": 400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "ERB-LIFT-5",
+   "code": "ERB-LIFT-5",
+   "kind": "room",
+   "name": "Education & Research · lift",
+   "use": "other",
+   "level": 5,
+   "connector": "lift",
+   "connectorId": "ERB-LIFT",
+   "x": 13600,
+   "y": 6000,
+   "w": 400,
+   "d": 400,
+   "building": "ERB"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-G01",
+   "code": "CMS-G01",
+   "kind": "room",
+   "name": "Medical School · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": -26800,
+   "y": 6800,
+   "w": 4000,
+   "d": 1200,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-G02",
+   "code": "CMS-G02",
+   "kind": "room",
+   "name": "Medical School · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": -27200,
+   "y": 5200,
+   "w": 3600,
+   "d": 400,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-G03",
+   "code": "CMS-G03",
+   "kind": "room",
+   "name": "Medical School · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": -27200,
+   "y": 5600,
+   "w": 4400,
+   "d": 1200,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-G04",
+   "code": "CMS-G04",
+   "kind": "room",
+   "name": "Medical School · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": -26800,
+   "y": 11600,
+   "w": 4000,
+   "d": 1200,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-G05",
+   "code": "CMS-G05",
+   "kind": "room",
+   "name": "Medical School · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": -27600,
+   "y": 8000,
+   "w": 4800,
+   "d": 3600,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-G06",
+   "code": "CMS-G06",
+   "kind": "room",
+   "name": "Medical School · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": -26800,
+   "y": 12800,
+   "w": 3600,
+   "d": 800,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "CMS-LIFT-6",
+   "code": "CMS-LIFT-6",
+   "kind": "room",
+   "name": "Medical School · lift",
+   "use": "other",
+   "level": 6,
+   "connector": "lift",
+   "connectorId": "CMS-LIFT",
+   "x": -27600,
+   "y": 8000,
+   "w": 400,
+   "d": 400,
+   "building": "CMS"
+  },
+  {
+   "angle": 0,
+   "id": "G1-G01",
+   "code": "G1-G01",
+   "kind": "room",
+   "name": "Garage 1 · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": -20000,
+   "y": -2800,
+   "w": 4800,
+   "d": 4800,
+   "building": "G1"
+  },
+  {
+   "angle": 0,
+   "id": "G1-G02",
+   "code": "G1-G02",
+   "kind": "room",
+   "name": "Garage 1 · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": -20000,
+   "y": 2000,
+   "w": 4800,
+   "d": 400,
+   "building": "G1"
+  },
+  {
+   "angle": 0,
+   "id": "G1-G03",
+   "code": "G1-G03",
+   "kind": "room",
+   "name": "Garage 1 · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": -15200,
+   "y": -2800,
+   "w": 4400,
+   "d": 400,
+   "building": "G1"
+  },
+  {
+   "angle": 0,
+   "id": "G1-G04",
+   "code": "G1-G04",
+   "kind": "room",
+   "name": "Garage 1 · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": -15200,
+   "y": -2400,
+   "w": 4800,
+   "d": 4800,
+   "building": "G1",
+   "passageId": "HALL-G1"
+  },
+  {
+   "angle": 0,
+   "id": "G1-LIFT-7",
+   "code": "G1-LIFT-7",
+   "kind": "room",
+   "name": "Garage 1 · lift",
+   "use": "other",
+   "level": 7,
+   "connector": "lift",
+   "connectorId": "G1-LIFT",
+   "x": -20000,
+   "y": -2800,
+   "w": 400,
+   "d": 400,
+   "building": "G1"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G01",
+   "code": "G3-G01",
+   "kind": "room",
+   "name": "Garage 3 · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": 24000,
+   "y": -6000,
+   "w": 1200,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G02",
+   "code": "G3-G02",
+   "kind": "room",
+   "name": "Garage 3 · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": 22400,
+   "y": -5600,
+   "w": 2800,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G03",
+   "code": "G3-G03",
+   "kind": "room",
+   "name": "Garage 3 · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": 22000,
+   "y": -5200,
+   "w": 3600,
+   "d": 1200,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G04",
+   "code": "G3-G04",
+   "kind": "room",
+   "name": "Garage 3 · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": 22400,
+   "y": -4000,
+   "w": 3600,
+   "d": 1200,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G05",
+   "code": "G3-G05",
+   "kind": "room",
+   "name": "Garage 3 · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": 22800,
+   "y": -2800,
+   "w": 3200,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G06",
+   "code": "G3-G06",
+   "kind": "room",
+   "name": "Garage 3 · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": 22800,
+   "y": -2400,
+   "w": 3600,
+   "d": 1200,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G07",
+   "code": "G3-G07",
+   "kind": "room",
+   "name": "Garage 3 · ground 7",
+   "use": "hall",
+   "level": 1,
+   "x": 23200,
+   "y": -1200,
+   "w": 3200,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G08",
+   "code": "G3-G08",
+   "kind": "room",
+   "name": "Garage 3 · ground 8",
+   "use": "hall",
+   "level": 1,
+   "x": 23200,
+   "y": -800,
+   "w": 3600,
+   "d": 1200,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G09",
+   "code": "G3-G09",
+   "kind": "room",
+   "name": "Garage 3 · ground 9",
+   "use": "hall",
+   "level": 1,
+   "x": 23600,
+   "y": 400,
+   "w": 3600,
+   "d": 1200,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G10",
+   "code": "G3-G10",
+   "kind": "room",
+   "name": "Garage 3 · ground 10",
+   "use": "hall",
+   "level": 1,
+   "x": 24000,
+   "y": 1600,
+   "w": 3200,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G11",
+   "code": "G3-G11",
+   "kind": "room",
+   "name": "Garage 3 · ground 11",
+   "use": "hall",
+   "level": 1,
+   "x": 24000,
+   "y": 2000,
+   "w": 3600,
+   "d": 800,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G12",
+   "code": "G3-G12",
+   "kind": "room",
+   "name": "Garage 3 · ground 12",
+   "use": "hall",
+   "level": 1,
+   "x": 24000,
+   "y": 2800,
+   "w": 2400,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-G13",
+   "code": "G3-G13",
+   "kind": "room",
+   "name": "Garage 3 · ground 13",
+   "use": "hall",
+   "level": 1,
+   "x": 24400,
+   "y": 3200,
+   "w": 400,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "G3-LIFT-8",
+   "code": "G3-LIFT-8",
+   "kind": "room",
+   "name": "Garage 3 · lift",
+   "use": "other",
+   "level": 8,
+   "connector": "lift",
+   "connectorId": "G3-LIFT",
+   "x": 22000,
+   "y": -5200,
+   "w": 400,
+   "d": 400,
+   "building": "G3"
+  },
+  {
+   "angle": 0,
+   "id": "RMH-G01",
+   "code": "RMH-G01",
+   "kind": "room",
+   "name": "RMH · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": -14400,
+   "y": -12400,
+   "w": 2400,
+   "d": 1600,
+   "building": "RMH"
+  },
+  {
+   "angle": 0,
+   "id": "RMH-G02",
+   "code": "RMH-G02",
+   "kind": "room",
+   "name": "RMH · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": -15600,
+   "y": -10800,
+   "w": 3600,
+   "d": 1200,
+   "building": "RMH"
+  },
+  {
+   "angle": 0,
+   "id": "RMH-G03",
+   "code": "RMH-G03",
+   "kind": "room",
+   "name": "RMH · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": -15600,
+   "y": -9600,
+   "w": 1600,
+   "d": 1600,
+   "building": "RMH"
+  },
+  {
+   "angle": 0,
+   "id": "RMH-G04",
+   "code": "RMH-G04",
+   "kind": "room",
+   "name": "RMH · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": -13200,
+   "y": -9600,
+   "w": 1200,
+   "d": 400,
+   "building": "RMH"
+  },
+  {
+   "angle": 0,
+   "id": "RMH-LIFT-2",
+   "code": "RMH-LIFT-2",
+   "kind": "room",
+   "name": "RMH · lift",
+   "use": "other",
+   "level": 2,
+   "connector": "lift",
+   "connectorId": "RMH-LIFT",
+   "x": -15600,
+   "y": -10800,
+   "w": 400,
+   "d": 400,
+   "building": "RMH"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G01",
+   "code": "TWA-G01",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 1",
+   "use": "hall",
+   "level": 1,
+   "x": 1600,
+   "y": -12800,
+   "w": 4800,
+   "d": 4800,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G02",
+   "code": "TWA-G02",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 2",
+   "use": "hall",
+   "level": 1,
+   "x": 1600,
+   "y": -8000,
+   "w": 4800,
+   "d": 800,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G03",
+   "code": "TWA-G03",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 3",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -12400,
+   "w": 400,
+   "d": 1200,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G04",
+   "code": "TWA-G04",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 4",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -11200,
+   "w": 800,
+   "d": 1200,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G05",
+   "code": "TWA-G05",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 5",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -10000,
+   "w": 1200,
+   "d": 1200,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G06",
+   "code": "TWA-G06",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 6",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -8800,
+   "w": 1600,
+   "d": 1200,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-G07",
+   "code": "TWA-G07",
+   "kind": "room",
+   "name": "Tower A · 2028 · ground 7",
+   "use": "hall",
+   "level": 1,
+   "x": 6400,
+   "y": -7600,
+   "w": 2000,
+   "d": 400,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "TWA-LIFT-10",
+   "code": "TWA-LIFT-10",
+   "kind": "room",
+   "name": "Tower A · 2028 · lift",
+   "use": "other",
+   "level": 10,
+   "connector": "lift",
+   "connectorId": "TWA-LIFT",
+   "x": 1600,
+   "y": -12800,
+   "w": 400,
+   "d": 400,
+   "building": "TWA"
+  },
+  {
+   "angle": 0,
+   "id": "ENTRANCE-MAIN",
+   "code": "ENTRANCE-MAIN",
+   "kind": "entrance",
+   "name": "Main entrance",
+   "level": 1,
+   "x": -3310,
+   "y": -9200,
+   "w": 220,
+   "d": 0
+  },
+  {
+   "angle": 0,
+   "id": "ENTRANCE-ED",
+   "code": "ENTRANCE-ED",
+   "kind": "entrance",
+   "name": "Emergency entrance",
+   "level": 1,
+   "x": 1600,
+   "y": 1002,
+   "w": 0,
+   "d": 220
+  }
+ ],
+ "site": {
+  "profiles": {
+   "walkCmS": 130,
+   "trolleyCmS": 90,
+   "liftWaitS": 30,
+   "liftSPerLevel": 6,
+   "levelHeightCm": 420,
+   "vehicle": {
+    "lengthCm": 700,
+    "widthCm": 240,
+    "turnRadiusCm": 600,
+    "speedCmS": 500,
+    "handoverS": 180
+   },
+   "helipad": {
+    "safetyMarginCm": 300,
+    "approachLengthCm": 6000,
+    "approachSlopePct": 12,
+    "handoverS": 120
+   }
+  },
+  "connections": [
+   {
+    "id": "HALL-G1",
+    "kind": "corridor",
+    "widthCm": 300
+   }
+  ],
+  "helipads": [
+   {
+    "id": "HP-K",
+    "code": "HP-K",
+    "name": "Rooftop helipad",
+    "placement": "roof",
+    "building": "main",
+    "x": 5285,
+    "y": 2279,
+    "sizeCm": 1500,
+    "loadT": 6,
+    "approachDeg": 135,
+    "room": "main-LIFT-11"
+   }
+  ],
+  "roads": {
+   "network": {
+    "nodes": [
+     {
+      "id": 1,
+      "x": -208.9,
+      "z": -135.7
+     },
+     {
+      "id": 2,
+      "x": -106.6,
+      "z": -133.4
+     },
+     {
+      "id": 3,
+      "x": -58.0,
+      "z": -132.3
+     },
+     {
+      "id": 4,
+      "x": 35.0,
+      "z": -149.0
+     },
+     {
+      "id": 5,
+      "x": 253.2,
+      "z": -167.9
+     },
+     {
+      "id": 6,
+      "x": -3.4,
+      "z": -258.0
+     },
+     {
+      "id": 7,
+      "x": 164.5,
+      "z": 20.0
+     },
+     {
+      "id": 8,
+      "x": 247.2,
+      "z": 127.9
+     },
+     {
+      "id": 9,
+      "x": -209.7,
+      "z": -41.1
+     },
+     {
+      "id": 10,
+      "x": -210.6,
+      "z": 41.1
+     },
+     {
+      "id": 11,
+      "x": -214.0,
+      "z": 219.1
+     },
+     {
+      "id": 12,
+      "x": -106.6,
+      "z": 42.3
+     },
+     {
+      "id": 13,
+      "x": 85.3,
+      "z": 43.4
+     },
+     {
+      "id": 14,
+      "x": 148.3,
+      "z": 0.0
+     },
+     {
+      "id": 15,
+      "x": 180.7,
+      "z": -25.6
+     },
+     {
+      "id": 16,
+      "x": -106.6,
+      "z": -42.3
+     },
+     {
+      "id": 17,
+      "x": -1.7,
+      "z": 42.3
+     },
+     {
+      "id": 18,
+      "x": -1.7,
+      "z": -8.9
+     }
+    ],
+    "edges": [
+     {
+      "id": 1,
+      "a": 1,
+      "b": 2,
+      "type": "avenue_4"
+     },
+     {
+      "id": 2,
+      "a": 2,
+      "b": 3,
+      "type": "avenue_4"
+     },
+     {
+      "id": 3,
+      "a": 3,
+      "b": 4,
+      "type": "avenue_4"
+     },
+     {
+      "id": 4,
+      "a": 4,
+      "b": 5,
+      "type": "avenue_4"
+     },
+     {
+      "id": 5,
+      "a": 6,
+      "b": 4,
+      "type": "avenue_4"
+     },
+     {
+      "id": 6,
+      "a": 4,
+      "b": 7,
+      "type": "avenue_4"
+     },
+     {
+      "id": 7,
+      "a": 7,
+      "b": 8,
+      "type": "avenue_4"
+     },
+     {
+      "id": 8,
+      "a": 1,
+      "b": 9,
+      "type": "avenue_4"
+     },
+     {
+      "id": 9,
+      "a": 9,
+      "b": 10,
+      "type": "avenue_4"
+     },
+     {
+      "id": 10,
+      "a": 10,
+      "b": 11,
+      "type": "avenue_4"
+     },
+     {
+      "id": 11,
+      "a": 10,
+      "b": 12,
+      "type": "street_2"
+     },
+     {
+      "id": 12,
+      "a": 12,
+      "b": 17,
+      "type": "street_2"
+     },
+     {
+      "id": 13,
+      "a": 17,
+      "b": 13,
+      "type": "street_2"
+     },
+     {
+      "id": 14,
+      "a": 13,
+      "b": 14,
+      "type": "street_2"
+     },
+     {
+      "id": 15,
+      "a": 9,
+      "b": 16,
+      "type": "street_2"
+     },
+     {
+      "id": 16,
+      "a": 16,
+      "b": 2,
+      "type": "street_2"
+     },
+     {
+      "id": 17,
+      "a": 16,
+      "b": 12,
+      "type": "street_2"
+     },
+     {
+      "id": 18,
+      "a": 14,
+      "b": 7,
+      "type": "street_2"
+     },
+     {
+      "id": 19,
+      "a": 14,
+      "b": 15,
+      "type": "alley"
+     },
+     {
+      "id": 20,
+      "a": 17,
+      "b": 18,
+      "type": "alley"
+     }
+    ]
+   }
+  },
+  "gates": [
+   {
+    "id": "GATE-MLK",
+    "name": "MLK Blvd",
+    "node": 2
+   },
+   {
+    "id": "GATE-BEN",
+    "name": "Benson St",
+    "node": 10
+   }
+  ],
+  "dropoffs": [
+   {
+    "id": "ED-BAY",
+    "code": "ED-BAY",
+    "kind": "ambulance",
+    "edge": 20,
+    "at": 700,
+    "side": 1,
+    "canopy": true,
+    "room": "main-G17"
+   }
+  ],
+  "parking": [
+   {
+    "id": "P-ED",
+    "code": "P-ED",
+    "name": "Short-term ED parking",
+    "kind": "visitor",
+    "x": 255,
+    "y": 222,
+    "w": 1278,
+    "d": 2780,
+    "spaces": 8,
+    "accessible": 1,
+    "access": 18
+   }
+  ]
+ }
+}

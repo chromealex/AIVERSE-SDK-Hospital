@@ -46,6 +46,20 @@ export function footprint(plan, id) {
     [bx, by] = toSite(at, b.x1, b.y1)
   return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), d: Math.abs(by - ay), top: b.top }
 }
+// The real outline: one site rectangle per room on the building's ground level (lowest level), so an
+// L-shaped or diagonal building is drawn as it is, not as its bounding box.
+export function outline(plan, id) {
+  const at = placementOf(plan, id)
+  if (!at) return []
+  const rooms = plan.items.filter((o) => o.kind === 'room' && buildingOf(o) === id)
+  if (!rooms.length) return []
+  const ground = Math.min(...rooms.map((r) => r.level ?? 1))
+  return rooms.filter((r) => (r.level ?? 1) === ground).map((r) => {
+    const [ax, ay] = toSite(at, r.x, r.y),
+      [bx, by] = toSite(at, r.x + r.w, r.y + r.d)
+    return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), d: Math.abs(by - ay) }
+  })
+}
 export const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d
 
 // Place a building east of everything already on the site, 10 m apart.

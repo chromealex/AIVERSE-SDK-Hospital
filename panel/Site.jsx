@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { StudioButton as B, StudioInput as Input, StudioSelect as Select } from 'studio-ui'
 import { buildings, buildingOf, mainBuilding } from './plan'
 import {
-  footprint, placementOf, placeBuilding, unplaceBuilding, moveBuilding, rotateBuilding, setRoofLoad,
+  footprint, outline, placementOf, placeBuilding, unplaceBuilding, moveBuilding, rotateBuilding, setRoofLoad,
   duplicateBuilding, removeBuildingAll, addHelipad, addParking, updateSiteItem, removeSiteItem, setConnection,
   passages, addRoad, updateRoad, bendRoad, removeRoad, addGate, addDropoff, setProfile, roadLine, heading,
   siteBounds, toSite, connectionKinds, parkingKinds, roadTypes,
@@ -102,6 +102,28 @@ export function SiteView({ plan, summary, selected, issues, svgRef, view, draggi
           </g>
         )
       })}
+      {buildings(plan).map((b) => {
+        const f = footprint(plan, b.id)
+        if (!f) return null
+        const parts = outline(plan, b.id)
+        // Label at the outline's centre of area when it falls inside the building, else on the largest ground
+        // room, so it stays inside an L-shaped or diagonal outline.
+        const area = parts.reduce((a, r) => a + r.w * r.d, 0) || 1
+        const cx = parts.reduce((a, r) => a + (r.x + r.w / 2) * r.w * r.d, 0) / area,
+          cy = parts.reduce((a, r) => a + (r.y + r.d / 2) * r.w * r.d, 0) / area
+        const hit = parts.find((r) => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.d && r.w * 2.5 >= f.w)
+        const big = hit ? { x: cx, y: cy, w: 0, d: 0 } : parts.reduce((m, r) => (r.w * r.d > m.w * m.d ? r : m), parts[0] || f)
+        const edge = tone(b.id, '#b0bec5')
+        return (
+          <g key={b.id} data-site-id={b.id} transform={shift(b.id)}>
+            {parts.map((r, i) => <rect key={'o' + i} x={r.x} y={r.y} width={r.w} height={r.d} fill="none" stroke={edge} strokeWidth={stroke * 4} />)}
+            {parts.map((r, i) => <rect key={'f' + i} x={r.x} y={r.y} width={r.w} height={r.d} fill="#e8eef0" />)}
+            <text x={big.x + big.w / 2} y={big.y + big.d / 2} fontSize={stroke * 10} fill="#102027" textAnchor="middle">{b.name}</text>
+            <text x={big.x + big.w / 2} y={big.y + big.d / 2 + stroke * 12} fontSize={stroke * 8} fill="#455a64" textAnchor="middle">этажей до {f.top}</text>
+          </g>
+        )
+      })}
+      {/* Helipads after buildings: a roof pad sits on top of its building. */}
       {(summary?.helipads || []).map((h) => {
         const pad = (s.helipads || []).find((x) => x.id === h.id)
         if (!pad) return null
@@ -117,17 +139,6 @@ export function SiteView({ plan, summary, selected, issues, svgRef, view, draggi
             <rect x={h.x - half} y={h.y - half} width={half * 2} height={half * 2} fill="none" stroke="#ffc107" strokeWidth={stroke} />
             <rect x={h.x - size} y={h.y - size} width={size * 2} height={size * 2} fill="#1f2a30" stroke={tone(h.id, '#ffe082')} strokeWidth={stroke * 1.5} />
             <text x={h.x} y={h.y + size * 0.35} fontSize={size} fill="#ffe082" textAnchor="middle">H</text>
-          </g>
-        )
-      })}
-      {buildings(plan).map((b) => {
-        const f = footprint(plan, b.id)
-        if (!f) return null
-        return (
-          <g key={b.id} data-site-id={b.id} transform={shift(b.id)}>
-            <rect x={f.x} y={f.y} width={f.w} height={f.d} fill="#e8eef0" fillOpacity=".9" stroke={tone(b.id, '#b0bec5')} strokeWidth={stroke * 2} />
-            <text x={f.x + f.w / 2} y={f.y + f.d / 2} fontSize={stroke * 10} fill="#102027" textAnchor="middle">{b.name}</text>
-            <text x={f.x + f.w / 2} y={f.y + f.d / 2 + stroke * 12} fontSize={stroke * 8} fill="#455a64" textAnchor="middle">этажей до {f.top}</text>
           </g>
         )
       })}

@@ -46,3 +46,29 @@ relatives, analysis and reports. The H07 voice actions now use InputFlow Stage 6
 - H08 bench (2–3 wristbands, a gateway, beacons): needed for the Minew profile capture, BLE positioning on real
   hardware and the watch app on a device.
 - H09 institution admission: needed before any real person data. Until then, synthetic data only.
+
+## Site outlines and the Cooper pitch campus (same branch)
+
+- **Site outlines.** A building's site outline is now the set of its room rectangles, not their bounding box. The
+  checks in `src/Site.h` use it for:
+  - building–building overlap;
+  - pad safety;
+  - parking;
+  - roads;
+  - passages;
+  - the approach-slope sampling.
+
+  `panel/site.js` `outline()` and `panel/Site.jsx` draw the outline itself. Each label sits inside the outline, and
+  helipads are drawn after buildings, so a roof pad is visible. Diagonal and L-shaped buildings no longer show as
+  boxes or clash with their neighbours.
+- **Cooper pitch campus.** `tools/pitch/cooper_campus.py` writes `examples/pitch/cooper-camden.json`, the Cooper
+  University Hospital campus in Camden, NJ, for the sales deck. It contains:
+  - 9 buildings;
+  - a rooftop helipad;
+  - an ambulance bay and an emergency entrance;
+  - garage hallway, streets and gates.
+
+  Outlines and streets come from OpenStreetMap (© OpenStreetMap contributors, ODbL), rasterised into 4 m rooms.
+  Floor counts, the ED entrance and the Tower A outline are assumptions.
+- **Tests.** `tests/site_outline.py` passes locally. site, campus, multilevel, hospitals, acceptance, flow, modules,
+  `site.mjs` and the site panel smoke still pass.
