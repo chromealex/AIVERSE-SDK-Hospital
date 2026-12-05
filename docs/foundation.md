@@ -68,7 +68,7 @@ python3 tools/model.py "$DEMO_PROJECT/.hospital-demo/foundation.sqlite" "$OUT"
 
 ## Запуск H01
 
-Для macOS arm64 используйте совместимую Studio из ветки `feature/studio-plugin-dependencies` и отдельный профиль с установленным Medical SDK 1.5.3. Для сборки нужны C++20, SQLite, Python 3.12 и установленные зависимости Studio Web. Запускайте команды из корня Hospital SDK. Значения ENGINE, OUT и STUDIO задайте в окружении.
+Для macOS arm64 используйте совместимую Studio из ветки `main` AIVERSE не старше [зафиксированной ревизии](../engine.lock.json) (хост зависимых плагинов и сеансы нативного превью) и отдельный профиль с установленным Medical SDK 1.5.3. Для сборки нужны C++20, SQLite, Python 3.12 и установленные зависимости Studio Web. Запускайте команды из корня Hospital SDK. Значения ENGINE, OUT и STUDIO задайте в окружении.
 
 ```sh
 export AIVERSE_STUDIO_PLUGIN_HOME="$OUT/profile"

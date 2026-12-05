@@ -4,7 +4,7 @@ This is a read-only H01 Foundation integration slice. It is not a Hospital SDK r
 
 - The two panels use the real AIVERSE private renderer through the installed-preview contract. Floor overview is orthographic; detail is an independent perspective camera. Both use the same explicitly approved saved map. Map changes close both sessions and open new ones. Mouse pan/orbit, wheel zoom, frame-bound picking, focus and read-only inspector are presentation only.
 - The native host owns project data and authorization. The panel cannot create or edit authored objects, run a shift, change map history, or use Medical native operations. No fictional data is automatically fabricated and no real patient/facility data should be used.
-- Candidate host implementation: AIVERSE feature/studio-preview-sessions at ac9c8c72832f5f6cf1fadd6e10e91f03cedd1372. This is a development reference, NOT an engine compatibility pin. Medical dependency remains 1.5.3 baseline in dependencies.json. Actual Medical runtime/dependency resolution is not connected to this preview-only artifact.
+- Host implementation: AIVERSE main (Studio preview sessions squashed as f0a6254e9, dependent plugin host as 578227190); the compatible revision is pinned in engine.lock.json. Medical dependency remains 1.5.3 baseline in dependencies.json. Actual Medical runtime/dependency resolution is not connected to this preview-only artifact.
 
 ## Stage a development artifact
 
