@@ -71,6 +71,7 @@ import { Revisions } from './Revisions.jsx'
 import { Registry } from './Registry.jsx'
 import { Devices } from './Devices.jsx'
 import { Work } from './Work.jsx'
+import { Flow } from './Flow.jsx'
 import { displayName } from './registry.js'
 import { NativeScene } from './NativeScene.jsx'
 import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
@@ -535,6 +536,7 @@ function App({ api, invoke }) {
     [registryOpen,setRegistryOpen]=useState(false),
     [devicesOpen,setDevicesOpen]=useState(false),
     [workOpen,setWorkOpen]=useState(false),
+    [flowOpen,setFlowOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
     [siteSelected,selectSite]=useState(''),
     [siteView,setSiteView]=useState(null),
@@ -1469,6 +1471,7 @@ function App({ api, invoke }) {
             baseRevision={draftRevision.current} close={()=>setHistoryOpen(false)} adopt={adoptRevision}/>}
           {registryOpen && !shift && <Registry api={api} role={role} plan={whole} close={()=>setRegistryOpen(false)}
             changed={refreshOccupancy}/>}
+          {flowOpen && !shift && <Flow api={api} role={role} plan={whole} close={()=>setFlowOpen(false)}/>}
           {workOpen && !shift && <Work api={api} role={role} plan={whole} close={()=>{setWorkOpen(false);refreshOccupancy()}}/>}
           {devicesOpen && !shift && <Devices api={api} role={role} plan={whole} close={()=>setDevicesOpen(false)}/>}
           {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
@@ -1568,6 +1571,7 @@ function App({ api, invoke }) {
                     <B disabled={pending} onClick={()=>{activate('select');setRegistryOpen(true)}}>Персонал и пациенты</B>
                     <B disabled={pending} onClick={()=>{activate('select');setDevicesOpen(true)}}>Устройства</B>
                     <B disabled={pending} onClick={()=>{activate('select');setWorkOpen(true)}}>Задачи и смены</B>
+                    <B disabled={pending} onClick={()=>{activate('select');setFlowOpen(true)}}>Маршруты и резервы</B>
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>

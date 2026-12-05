@@ -718,7 +718,9 @@ struct Router {
         int seconds;
     };
     std::map<S, std::vector<Edge>> graph;
-    Router(const J &p, const Site &s, const J &links, bool trolley) : plan(p), site(s) {
+    // H05: an optional filter drops closed connectors and connectors reserved for another flow.
+    using Allow = std::function<bool(const S &kind, const S &via)>;
+    Router(const J &p, const Site &s, const J &links, bool trolley, Allow allow = {}) : plan(p), site(s) {
         const int speed = trolley ? s.prof.trolley : s.prof.walk;
         std::map<S, const J *> byCode;
         for (auto &o : plan["items"].items()) byCode.emplace(o.getStr("code"), &o);
@@ -753,6 +755,7 @@ struct Router {
                 t = lengths.count(via) ? seconds(double(lengths[via]), speed) : 0;
             } else
                 continue;
+            if (allow && !allow(kind, via)) continue;
             graph[a].push_back({b, kind, via, t});
             graph[b].push_back({a, kind, via, t});
         }

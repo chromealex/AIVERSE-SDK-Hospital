@@ -31,7 +31,7 @@ inline J empty() {
                "profiles", J::array(), "devices", J::object(), "discovered", J::object(), "zones", J::array(),
                "alerts", J::array(), "journal", J::array(),
                "config", put(J::object(), "minRssi", n(-95), "hysteresisDb", n(6), "dwellMs", n(3000), "staleMs", n(15000),
-                             "lowBatteryPercent", n(15)));
+                             "lowBatteryPercent", n(15), "acceptDemo", flag(true)));
 }
 
 inline dl::ProfileSet profileSet(const J &doc) {
@@ -172,6 +172,10 @@ inline J ingest(J &doc, const J &args) {
     const auto receiver = args.getStr("receiver", "bridge");
     check(receiver.size() <= 96, "Invalid receiver");
     const int64_t now = args.has("timeMs") ? args.getInt("timeMs") : int64_t(std::time(nullptr)) * 1000;
+    // H05/C6: a pilot project refuses demo events; bench hardware declares origin "bench".
+    const auto origin = args.getStr("origin", "demo");
+    check(origin == "demo" || origin == "bench", "Invalid origin");
+    check(origin != "demo" || doc["config"].getBool("acceptDemo", true), "Demo events are not accepted in pilot mode");
     const auto set = profileSet(doc);
     int rejected = 0;
     std::vector<dl::Reading> readings;
@@ -182,7 +186,7 @@ inline J ingest(J &doc, const J &args) {
     }
     auto z = tracker(doc);
     auto changes = J::array(), alerts = J::array();
-    int matched = 0, discovered = 0;
+    int matched = 0, discovered = 0, blocked = 0;
     const auto low = doc["config"].getInt("lowBatteryPercent", 15);
     for (auto &r : readings) {
         const auto id = activeByIdentity(doc, r.device);
@@ -195,8 +199,11 @@ inline J ingest(J &doc, const J &args) {
             ++discovered;
             continue;
         }
-        ++matched;
         auto &d = doc.member("devices").member(id);
+        // H05/C6: packets measured before the current assignment belong to the previous owner and are not applied.
+        if (d.has("assignedTo") && r.timeMs < d["assignedTo"].getInt("sinceMs")) { ++blocked; continue; }
+        ++matched;
+        if (r.timeMs > doc.getInt("lastIngestMs")) doc.set("lastIngestMs", n(r.timeMs));
         d.set("last", put(J::object(), "timeMs", n(r.timeMs), "receiver", str(r.receiver), "rssi", n(r.rssi), "format", str(r.format)));
         for (auto &v : r.values) {
             switch (v.kind) {
@@ -241,7 +248,7 @@ inline J ingest(J &doc, const J &args) {
     storeTracker(doc, z);
     bump(doc);
     return put(J::object(), "readings", n(int64_t(readings.size())), "matched", n(matched), "discovered", n(discovered),
-               "rejected", n(rejected), "zoneChanges", changes, "alerts", alerts, "devicesRevision", doc["revision"]);
+               "rejected", n(rejected), "blockedOldOwner", n(blocked), "zoneChanges", changes, "alerts", alerts, "devicesRevision", doc["revision"]);
 }
 
 // Management commands (coordinator or tester), optimistic on devicesRevision.
@@ -284,6 +291,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         c.set("dwellMs", n(integer(args, "dwellMs", 0, 600000)));
         c.set("staleMs", n(integer(args, "staleMs", 1000, 3600000)));
         c.set("lowBatteryPercent", n(integer(args, "lowBatteryPercent", 0, 100)));
+        if (args.has("acceptDemo")) c.set("acceptDemo", flag(args.getBool("acceptDemo")));
         bump(doc);
         journal(doc, put(J::object(), "kind", str("config")));
         return;
@@ -348,7 +356,9 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         if (type == "staff") check(reg["staff"].has(target) && !reg["staff"][target].getBool("revoked"), "Unknown staff");
         if (type == "episode") check(reg["episodes"].has(target) && reg["episodes"][target].getStr("status") == "active", "Unknown or discharged episode");
         if (type == "room") check(roomExists(target), "Unknown room");
-        d.set("assignedTo", put(J::object(), "type", str(type), "id", str(target)));
+        // Readings older than the assignment stay with the previous owner (see ingest).
+        const int64_t since = args.has("timeMs") ? args.getInt("timeMs") : doc.getInt("lastIngestMs");
+        d.set("assignedTo", put(J::object(), "type", str(type), "id", str(target), "sinceMs", n(since)));
         d.erase("vitals");
         bump(doc);
         journal(doc, put(J::object(), "kind", str("assign"), "deviceId", str(id), "type", str(type), "target", str(target)));
