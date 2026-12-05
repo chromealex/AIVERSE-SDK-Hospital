@@ -63,7 +63,7 @@ def main(profile):
         call('device_profiles_set', profiles=shipped + [SOS_PROFILE], devicesRevision=0)
         assert len(call('device_list')['profiles']) == 5
         # Merge mode adds or replaces by ID without dropping the rest.
-        call('device_profiles_set', profiles=[dict(SOS_PROFILE, model='SOS band v2')], mode='merge', devicesRevision=rev())
+        call('device_profiles_set', profiles=[dict(SOS_PROFILE, model='SOS band v2')], profileMode='merge', devicesRevision=rev())
         merged = call('device_list')['profiles']
         assert len(merged) == 5 and next(p for p in merged if p['id'] == 'demo-sos-band')['model'] == 'SOS band v2'
 

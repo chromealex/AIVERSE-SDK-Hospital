@@ -115,7 +115,7 @@ export function Devices({api, role, plan, close, initial}) {
           act(async () => {
             const profiles = mergeProfiles([], texts)
             const current = (await api({action: 'device_list', role})).devicesRevision
-            await api({action: 'device_profiles_set', role, devicesRevision: current, profiles, mode: 'merge'})
+            await api({action: 'device_profiles_set', role, devicesRevision: current, profiles, profileMode: 'merge'})
           }, 'Профили установлены')
         }}/>
         <B disabled={pending} onClick={() => files.current?.click()}>Загрузить профили (JSON)</B>

@@ -255,7 +255,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
     if (op == "device_profiles_set") {
         check(args["profiles"].isArray(), "Invalid profiles");
         // merge (default for Studio uploads): add or replace by ID; replace: the list becomes the whole set.
-        const auto mode = args.getStr("mode", "replace");
+        const auto mode = args.getStr("profileMode", "replace");
         check(mode == "replace" || mode == "merge", "Invalid profile mode");
         J list = mode == "replace" ? args["profiles"] : doc["profiles"];
         if (mode == "merge")
