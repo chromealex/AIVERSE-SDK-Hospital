@@ -1,0 +1,25 @@
+# XcodeGen spec (https://github.com/yonaskolb/XcodeGen): `xcodegen generate` creates HospitalWatch.xcodeproj.
+# watchOS-only app; posts ready readings to tools/device_bridge.py with the DeviceLink "app" profile.
+name: HospitalWatch
+options:
+  bundleIdPrefix: org.example.hospital
+  deploymentTarget:
+    watchOS: "10.0"
+targets:
+  HospitalWatch:
+    type: application
+    platform: watchOS
+    sources: [WatchApp]
+    info:
+      path: WatchApp/Info.plist
+      properties:
+        CFBundleDisplayName: Hospital
+        WKApplication: true
+        WKWatchOnly: true
+        NSHealthShareUsageDescription: Heart rate is sent to the hospital bench only while a shift session runs.
+        NSHealthUpdateUsageDescription: A workout session keeps heart-rate measurement running during the shift.
+        NSMotionUsageDescription: Fall detection raises an SOS for the care team.
+    entitlements:
+      path: WatchApp/HospitalWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
