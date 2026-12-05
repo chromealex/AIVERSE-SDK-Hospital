@@ -36,7 +36,7 @@ subprocess.run([web / 'node_modules/.bin/esbuild', 'panel/index.jsx', '--bundle'
                 '--minify', '--target=es2022', '--jsx=automatic', '--loader:.webp=dataurl',
                 '--alias:studio-ui=' + str(web / 'src/ui'), '--outfile=' + str(js)],
                cwd=root, env={**os.environ, 'NODE_PATH': str(web / 'node_modules')}, check=True)
-info = {'id':'hospital-sdk', 'version':'0.1.0', 'abi':'aiverse-studio-1',
+info = {'id':'hospital-sdk', 'version':(root / 'VERSION').read_text().strip(), 'abi':'aiverse-studio-1',
         'requires':json.loads((root / 'dependencies.json').read_text())['requires'],
         'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (module, js, js.with_suffix('.css'))}}
 (out / 'plugin.json').write_text(json.dumps(info,indent=2)+'\n')
