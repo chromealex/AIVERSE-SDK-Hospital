@@ -162,7 +162,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
     ids = set()
     game = None
 
-    def add(kind, ident, part, asset, pos, transform, extra=None):
+    def add(kind, ident, part, asset, pos, transform, extra=None, owner=0):
         native = entity_id(ident, part)
         if native in ids:
             raise ValueError('Duplicate stable native entity ID')
@@ -170,7 +170,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         key = f'site{len(types):04}'
         types[key] = dict(name=f'{kind}:{ident}', view=dict(model=asset, scale=1, forward='-z', center=False,
                                                             fit=False, team='none'), sight=24)
-        entities.append(dict(id=native, type=key, owner=0, pos=[round(pos[0], 4), round(pos[1], 4)],
+        entities.append(dict(id=native, type=key, owner=owner, pos=[round(pos[0], 4), round(pos[1], 4)],
                              components=dict(Transform=transform, StaticModel=dict(asset=asset))))
         bindings.append(dict(kind=kind, planId=ident, part=part, entityId=native, entityIndex=len(entities) - 1,
                              type=key, asset=asset, pos=entities[-1]['pos'], **(extra or {})))
@@ -208,8 +208,9 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
             transform['y'] = round(transform.get('y', 0) + (level - 1) * level_height, 4)
             # Transform yaw is counter-clockwise; a site quarter turn is clockwise on screen.
             transform['yaw'] = round((transform.get('yaw', 0) - angle) % 360, 4)
+            # Keep player ownership (badge and band markers): a map without owned entities ends the match at once.
             add('floor', row['planId'], row['part'], copied[asset], place(*entity['pos']), transform,
-                dict(building=building, level=level))
+                dict(building=building, level=level), owner=entity.get('owner', 0))
         for light in floor_map.get('lights', []):
             x, z = place(light['x'], light['z'])
             moved = dict(light, x=round(x, 4), z=round(z, 4), name=f'{prefix}.{light.get("name", "light")}',
@@ -306,7 +307,9 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
     write('game.json', dict(name='Hospital campus', id='org.aiverse.hospital.campus', module='game', version='0.1.0',
                             rules='rules.json', maps=[dict(file='maps/site.json', title='Campus')],
                             **{k: game[k] for k in ('postfx', 'lighting') if game and k in game}))
-    write('rules.json', dict(victory='noEntities', types=types, roadTypes=road_types))
+    # The site has no player-owned markers, so 'noEntities' would end the match on the first frame; a long
+    # survive timer keeps the campus open in the player.
+    write('rules.json', dict(victory=dict(mode='survive', seconds=86400), types=types, roadTypes=road_types))
     site_map = dict(name='Campus', size=[width, height], players=[dict(name='Demo', team=1), dict(name='Staff', team=2)],
                     terrain=dict(rows=['.' * width] * height), entities=entities, lights=lights,
                     lighting=dict(time=.5, sunDir=[.65, 1, -.22]))

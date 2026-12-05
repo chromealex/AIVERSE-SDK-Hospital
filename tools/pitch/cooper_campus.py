@@ -41,6 +41,8 @@ OSM = {
     'RMH': ('RMH', [[231, -122], [232, -148], [216, -149], [216, -161], [193, -162], [192, -146], [205, -145], [204, -123], [231, -122]]),
 }
 # Assumed floors above ground (discussion values, to be replaced by Cooper's drawings).
+# Facade tones per building (neutral, for the model only).
+FACADE = {'main': 'e4ddd2', 'MDA': 'd7dde0', 'SHP': 'dcd6cc', 'ERB': 'd2c8b8', 'CMS': 'c9b9a6', 'G1': 'bdbab4', 'G3': 'bdbab4', 'RMH': 'd8c7b2', 'TWA': 'cfe0e2'}
 LEVELS = {'main': 11, 'MDA': 4, 'SHP': 8, 'ERB': 5, 'CMS': 6, 'G1': 7, 'G3': 8, 'RMH': 2, 'TWA': 10}
 # Tower A (planned, 2028): "corner of MLK and Haddon Avenue, across from MD Anderson" (press release, Jan 2025).
 # Its outline here is a placeholder on the free corner west of Haddon Avenue, south of MLK Blvd.
@@ -180,20 +182,25 @@ def campus():
                     parts = [dict(r, d=half), dict(r, y=r['y'] + half, d=r['d'] - half)]
             for i, r in enumerate(parts, 1):
                 code = f'{bid}-{level}-{i:02d}'
+                # Massing floors: full-height facade walls; the top floor carries a roof, except where the main
+                # building's example unit is left open to look into.
                 add(dict(id=code, code=code, kind='room', name=f'{name} · level {level}', use='hall', level=level,
+                         shell=405, facade=FACADE.get(bid, 'd9d2c6'), **({'roof': True} if level == top else {}),
                          **r, **building))
             if level > 1:
                 levels.append(dict(level=level, **building))
         if bid == 'main':
             for o in block:
                 items.append(o)
-            add(dict(id='main-ROOF', code='main-ROOF', kind='room', name='Helipad lobby', use='hall', level=top, **roof))
+            add(dict(id='main-ROOF', code='main-ROOF', kind='room', name='Helipad lobby', use='hall', level=top, shell=405,
+                     facade=FACADE['main'], roof=True, **roof))
         else:
             lift = None
         # The top-floor lift: on the main building it serves the roof pad (it sits beside the lobby).
         if lift:
             add(dict(id=f'{bid}-LIFT-{top}', code=f'{bid}-LIFT-{top}', kind='room', name=f'{name} · lift', use='other',
-                     level=top, connector='lift', connectorId=f'{bid}-LIFT', **lift, **building))
+                     level=top, connector='lift', connectorId=f'{bid}-LIFT', shell=405, facade=FACADE[bid], roof=True,
+                     **lift, **building))
         entry = dict(id=bid, name=name, site=dict(x=cx, y=cy, angle=0, **({'deg': deg} if deg else {})))
         if bid == 'main':
             entry['roofLoadT'] = 8
