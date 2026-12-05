@@ -5,11 +5,11 @@
 
 [English](README.md) · [Русский](README.ru.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · **日本語** · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
 
-**開発中** · [カタログ](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [開発計画 · RU](docs/hospital-sdk-plan.md)
+**プレビュー** · [カタログ](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [開発計画 · RU](docs/hospital-sdk-plan.md)
 
 病棟での呼び出し、機器の移動、勤務の引き継ぎをシミュレーションする病院のデジタルツインです。
 
-インストール可能な版はまだありません。最初のデモは架空のデータを使い、オフラインで動作する予定です。
+macOS · Apple Silicon 向け **プレビュー 0.1.0** — [ダウンロード](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0)。架空のデータ専用で、医療機器ではありません。先に [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) をインストールし、Studio と MCP を終了してからアーカイブを展開し、`install.command`（または `python3 package.py install`）を実行して再起動してください。依存プラグインに対応した Studio ビルドが必要です（[engine.lock.json](engine.lock.json) 参照）。削除は Hospital を先に行ってください。
 
 **[依存関係](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 

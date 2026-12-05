@@ -5,13 +5,13 @@
 
 [English](README.md) · **Русский** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [Português](README.pt-BR.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md)
 
-**В разработке** · [Каталог](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [План разработки · RU](docs/hospital-sdk-plan.md)
+**Предварительная версия** · [Каталог](https://github.com/chromealex/AIVERSE-PACKAGES/tree/main/plugins) · [План разработки · RU](docs/hospital-sdk-plan.md)
 
 [Valley · вся больница](docs/valley.md) · [Скачать 3D-проекты для Studio](examples/Valley-Studio.zip) · [Ocean · блок B](docs/ocean-b.md)
 
 Цифровой двойник больницы для моделирования вызовов, перемещения оборудования и передачи смены.
 
-Установочного архива пока нет. Первая демонстрация рассчитана на автономную работу с вымышленными данными.
+**Предварительная версия 0.1.0** для macOS · Apple Silicon — [скачать](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0). Только вымышленные данные, не медицинское изделие. Сначала установите [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3), закройте Studio и MCP, распакуйте архив и запустите `install.command` (или `python3 package.py install`), затем перезапустите Studio. Нужна сборка Studio с поддержкой зависимых плагинов, см. [engine.lock.json](engine.lock.json). Удаляйте Hospital раньше Medical.
 
 **[Зависимость](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
