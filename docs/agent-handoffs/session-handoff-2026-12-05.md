@@ -148,11 +148,11 @@ force), verify the download URL and checksum.
 - Push the branch first. Resolve the SHA with `git -C <source repo> fetch origin <branch>` and
   `rev-parse FETCH_HEAD` in that same repository, then check out the SHA in the worktree (`FETCH_HEAD` of another
   worktree is wrong) and `|| exit 2` on checkout.
-- Worktrees and build trees only on the external KINGSTON volume (`aiverse-worktrees/<name>`,
+- Worktrees and build trees only on the external build volume (`$BUILD_VOLUME`) (`aiverse-worktrees/<name>`,
   `AIVERSE-builds/<name>`); never print those absolute paths in public files.
 - Default CMake generator (Ninja is not installed); focused targets; `-j 4` per the latest MAIN instruction (older
   jobs used `-j 8`); jobs under about 40 minutes; no installs, no network except git fetch.
 - The Mac's python has no Pillow: tests needing it skip or use stubs (`tests/site_scene.py` falls back to a blank
   atlas; `tests/signs.py` reports the raster as NOT RUN; `tests/plan_shadows.py` cannot run there).
-- Medical SDK 1.5.3 ZIP (SHA-256 83bee788…e59a) is found on KINGSTON by hash and installed into a disposable profile;
+- Medical SDK 1.5.3 ZIP (SHA-256 83bee788…e59a) is found on `$BUILD_VOLUME` by hash and installed into a disposable profile;
   Studio Web `node_modules` are linked from an existing build.
