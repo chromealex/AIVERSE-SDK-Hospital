@@ -400,7 +400,8 @@ J execute(const S &project, const J &args) {
     check(args.isObject() && args.dump(-1).size() < 512 * 1024, "Invalid request");
     auto op = label(args, "action"), role = args.getStr("role", "coordinator");
     check(role == "tester" || role == "coordinator" || role == "observer", "Access denied");
-    check(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
+    // site_arrival uses "source" for the arrival kind (helipad | ambulance); every other action names the data source.
+    check(op == "site_arrival" || args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const bool tester = role == "tester";
     const bool reading = op == "read" || op == "validate" || op == "history" || op == "replay" || op == "underlay_get" || op == "occupancy_read" ||
                          op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status" ||
