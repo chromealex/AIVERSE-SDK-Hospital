@@ -300,8 +300,8 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         grid = []
         for k in range(int(-span / 5), int(span / 5) + 1):
             t = k * 5
-            grid += [flat(t - .04, -span, t + .04, span, -.085), flat(-span, t - .04, span, t + .04, -.085)]
-        add('base', 'drafting', 'surface', model('drafting-surface', [flat(-span, -span, span, span, -.09)], [.012, .038, .064, 1]),
+            grid += [flat(t - .04, -span, t + .04, span, .012), flat(-span, t - .04, span, t + .04, .012)]
+        add('base', 'drafting', 'surface', model('drafting-surface', [flat(-span, -span, span, span, .01)], [.012, .038, .064, 1]),
             (width / 2, height / 2), dict(y=0))
         add('base', 'drafting', 'grid', model('drafting-grid', grid, [.021, .061, .088, 1]), (width / 2, height / 2), dict(y=0))
     for h in ([] if cutaway else site.get('helipads', [])):

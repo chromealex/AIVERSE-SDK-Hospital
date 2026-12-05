@@ -31,7 +31,7 @@ rooms=[r for r in items if r['kind']=='room']
 
 if not rooms: raise ValueError('A floor needs at least one room')
 # Massing floors (shell rooms) and large floors build in bulk: plain meshes, no per-piece graph updates.
-BULK=len(items)>75 or any(r.get('shell') for r in rooms)
+BULK=len(items)>40 or any(r.get('shell') for r in rooms)
 # Reuse evaluated kit geometry across beds and equipment on larger floors.
 templates={}
 bindings={}

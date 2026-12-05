@@ -208,8 +208,17 @@ def layout(poly, level, building, bid, programme, exclude=()):
                         level=level, **extra, **building))
         return out[-1]
     if programme == 'garage':
-        for r in raster(poly, 1000, exclude):
+        cells = raster(poly, 1000, exclude)
+        for r in cells:
             item('room', r['x'], r['y'], r['w'], r['d'], use='hall', name='Parking deck')
+        # Double-loaded parking bays: 2.5 x 5 m stalls either side of a 6 m aisle, about four in five taken.
+        for r in cells:
+            for band in range(int(r['d'] // 1000)):
+                for row, (dy, angle) in enumerate(((20, 0), (520, 2))):
+                    y = r['y'] + band * 1000 + dy
+                    for k in range(int((r['w'] - 20) // 250)):
+                        if (r['x'] // 250 + k * 7 + y // 500 * 3 + level) % 5:
+                            item('car', r['x'] + 30 + k * 250, y, 190, 460, angle, name='Parked car')
         return out
     rooms = 0
     by = y0

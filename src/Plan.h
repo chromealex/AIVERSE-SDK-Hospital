@@ -164,7 +164,7 @@ inline void shape(const J &plan) {
                                        "mri", "xray", "couch", "labbench", "dispensary",
                                        "treadmill", "galley", "utility", "sofa", "visitor",
                                        "berry", "dining", "coffee", "stool", "swivel",
-                                       "workdesk", "meeting", "cafe"};
+                                       "workdesk", "meeting", "cafe", "car"};
         auto k = label(p, "kind");
         check(kinds.count(k), "Unknown item");
         Box b(p);

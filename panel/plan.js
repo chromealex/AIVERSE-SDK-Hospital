@@ -34,6 +34,7 @@ export const names = {
   workdesk: 'Рабочий стол',
   meeting: 'Переговорный',
   cafe: 'Стойка кафе',
+  car: 'Автомобиль',
 
   therapy: 'Брусья',
   reception: 'Регистрация',
@@ -51,6 +52,7 @@ export const categories = {
     'workdesk',
     'meeting',
     'cafe',
+    'car',
     'bed',
     'table',
     'chair',
@@ -112,6 +114,7 @@ export const sizes = {
   workdesk: [154, 78],
   meeting: [312, 126],
   cafe: [352, 98],
+  car: [190, 460],
 
   therapy: [110, 210],
   reception: [508, 224],

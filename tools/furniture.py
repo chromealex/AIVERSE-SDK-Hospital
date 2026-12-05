@@ -292,6 +292,19 @@ def iv():
         b(x,0,167,13,6,30,'c3dfed',2)
         b(x,4,168,11,1,12,linen)
         cyl(x,0,125,1,58,steel)
+def car():
+    # Parked compact car for garage decks: rounded body, tinted cabin, roof, wheels and lamps. Length along Y.
+    paint='71808c'
+    panel(0,0,50,178,440,40,34,paint,3)
+    panel(0,-8,86,164,300,32,44,'26313a',2)
+    panel(0,-8,105,152,236,6,40,paint,2)
+    for x in (-82,82):
+        for y in (-140,146):
+            cyl(x,y,33,66,24,coal,2,(0,90,0))
+            cyl(x*1.04,y,33,40,4,steel,1,(0,90,0))
+    for x in (-58,58):
+        b(x,-219,62,34,4,9,'fff1c9',1)
+        b(x,219,62,34,4,9,'b23a33',1)
 def wheelchair():
     for x in [-31,31]:
         for radius,c in [(31,coal),(28,steel)]:
