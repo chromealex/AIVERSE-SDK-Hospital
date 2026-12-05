@@ -148,9 +148,15 @@ def main(profile):
             ('road:2', 'Полоса уже профиля машины', lambda p: p['site']['profiles']['vehicle'].update(widthCm=400)),
             ('GATE-W', 'Ворота должны стоять на узле', lambda p: p['site']['gates'][0].update(node=99)),
         ]
+        missed = []
         for ident, text, change in cases:
             found = messages(broken(change), ident)
-            assert any(text in m for m in found), (ident, text, found)
+            if not any(text in m for m in found):
+                missed.append((ident, text, found))
+        # Report every unexplained case at once, not only the first.
+        for m in missed:
+            print('MISSED', json.dumps(m, ensure_ascii=False))
+        assert not missed, len(missed)
         # A road through a building and a hairpin tighter than the vehicle profile.
         through = broken(lambda p: (p['site']['roads']['network']['nodes'].append(dict(id=4, x=5, z=3)),
                                     p['site']['roads']['network']['edges'].append(dict(id=3, a=3, b=4, type='street_2'))))
