@@ -716,6 +716,7 @@ struct Router {
     struct Edge {
         S to, kind, via;
         int seconds;
+        int64_t cm = 0; // walked distance on the floor plan (lifts and stairs count 0)
     };
     std::map<S, std::vector<Edge>> graph;
     // H05: an optional filter drops closed connectors and connectors reserved for another flow.
@@ -736,13 +737,16 @@ struct Router {
             const S a = e.getStr("from"), b = e.getStr("to");
             if (!byCode.count(a) || !byCode.count(b)) continue;
             int t = 0;
+            int64_t cm = 0;
             S kind, via;
             if (e.has("door")) {
                 kind = "door", via = e.getStr("door");
                 auto [ax, ay] = centre(a);
                 auto [bx, by] = centre(b);
                 auto [dx, dy] = centre(via);
-                t = seconds(dist(ax, ay, dx, dy) + dist(dx, dy, bx, by), speed);
+                const double walked = dist(ax, ay, dx, dy) + dist(dx, dy, bx, by);
+                cm = std::llround(walked);
+                t = seconds(walked, speed);
             } else if (e.getStr("kind") == "lift" || e.getStr("kind") == "stairs") {
                 kind = e.getStr("kind"), via = e.getStr("connectorId");
                 const int levels = std::abs(Box(*byCode.at(a)).level - Box(*byCode.at(b)).level);
@@ -753,11 +757,12 @@ struct Router {
                 auto c = typed.find(via);
                 kind = c == typed.end() ? "passage" : c->second.second;
                 t = lengths.count(via) ? seconds(double(lengths[via]), speed) : 0;
+                cm = lengths.count(via) ? lengths[via] : 0;
             } else
                 continue;
             if (allow && !allow(kind, via, a, b)) continue;
-            graph[a].push_back({b, kind, via, t});
-            graph[b].push_back({a, kind, via, t});
+            graph[a].push_back({b, kind, via, t, cm});
+            graph[b].push_back({a, kind, via, t, cm});
         }
     }
     J route(const S &from, const S &to) const {
@@ -783,14 +788,16 @@ struct Router {
         }
         if (!best.count(to)) return put(J::object(), "reachable", flag(false));
         auto steps = J::array();
+        int64_t distance = 0;
         std::vector<J> rev;
         for (S at = to; at != from; at = prev[at].first) {
             const Edge *e = prev[at].second;
+            distance += e->cm;
             rev.push_back(put(J::object(), "from", str(prev[at].first), "to", str(at), "kind", str(e->kind), "via",
                               str(e->via), "seconds", n(e->seconds)));
         }
         for (auto i = rev.rbegin(); i != rev.rend(); ++i) steps.push(*i);
-        return put(J::object(), "reachable", flag(true), "seconds", n(best[to]), "steps", steps);
+        return put(J::object(), "reachable", flag(true), "seconds", n(best[to]), "distanceCm", n(distance), "steps", steps);
     }
 };
 inline const J *findCode(const J &list, const S &code) {

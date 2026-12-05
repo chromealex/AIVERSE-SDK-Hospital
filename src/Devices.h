@@ -13,7 +13,7 @@ namespace ward::devices {
 namespace dl = aiverse::lib::devices;
 
 inline const std::set<S> &kinds() {
-    static const std::set<S> k{"receiver", "badge", "band", "tag", "sensor", "watch"};
+    static const std::set<S> k{"receiver", "badge", "band", "tag", "sensor", "watch", "dispenser"};
     return k;
 }
 // Which assignee types each device kind accepts.
@@ -22,7 +22,7 @@ inline bool assignable(const S &kind, const S &type) {
     if (kind == "band") return type == "episode";
     if (kind == "watch") return type == "staff" || type == "episode";
     if (kind == "tag") return type == "asset";
-    if (kind == "sensor") return type == "room";
+    if (kind == "sensor" || kind == "dispenser") return type == "room";
     return false; // receivers are placed with `room`, not assigned
 }
 
@@ -156,13 +156,61 @@ inline void alert(J &doc, const S &deviceId, const char *kind, int64_t value, in
     out.push(a);
 }
 
+// W7/W6: room stays per person (assignee), closed when the person leaves; bounded.
+inline void logPresence(J &doc, const J &d, const dl::ZoneChange &c) {
+    if (!d.has("assignedTo")) return;
+    const auto type = d["assignedTo"].getStr("type"), who = d["assignedTo"].getStr("id");
+    if (type != "staff" && type != "episode") return;
+    auto &log = doc.member("presenceLog");
+    if (!log.isArray()) doc.set("presenceLog", J::array());
+    for (auto &p : doc.member("presenceLog").itemsMut())
+        if (p.getStr("type") == type && p.getStr("id") == who && !p.has("toMs")) p.set("toMs", n(c.timeMs));
+    if (!c.to.empty())
+        doc.member("presenceLog").push(put(J::object(), "type", str(type), "id", str(who), "room", str(c.to), "fromMs", n(c.timeMs)));
+    while (doc["presenceLog"].size() > 20000) doc.member("presenceLog").eraseAt(0);
+}
 inline void applyZone(J &doc, const dl::ZoneChange &c, J &changes) {
     for (auto &[id, d] : doc.member("devices").membersMut())
         if (d.getStr("identity") == c.device && d.getStr("status") == "active") {
             if (c.to.empty()) d.erase("presence");
             else d.set("presence", put(J::object(), "zone", str(c.to), "sinceMs", n(c.timeMs)));
             changes.push(put(J::object(), "deviceId", str(id), "from", str(c.from), "to", str(c.to), "timeMs", n(c.timeMs)));
+            logPresence(doc, d, c);
         }
+}
+
+// D04: room climate from sensors assigned to a room. Humidity above 100 % is an invalid reading (counted, not stored);
+// a value beyond the room rule for 2 minutes raises nothing, from the 3rd minute exactly one request per episode of
+// exceedance. History keeps the room the sensor served at measurement time.
+inline void climate(J &doc, const S &deviceId, const S &room, dl::Kind kind, int64_t value, int64_t at, J &requests) {
+    auto &c = doc.member("climate");
+    if (kind == dl::Kind::HumidityCenti && (value > 10000 || value < 0)) {
+        c.set("invalid", n(c.getInt("invalid") + 1));
+        return;
+    }
+    c.member("history").push(put(J::object(), "room", str(room), "deviceId", str(deviceId), "kind", str(dl::kindName(kind)),
+                                 "value", n(value), "atMs", n(at)));
+    while (c["history"].size() > 20000) c.member("history").eraseAt(0);
+    c.member("last").set(room, n(at));
+    const auto &rule = c["rules"][room];
+    if (!rule.isObject()) return;
+    const S key = room + ":" + dl::kindName(kind);
+    const char *maxKey = kind == dl::Kind::TemperatureCenti ? "maxTemperatureCenti" : "maxHumidityCenti";
+    if (!rule.has(maxKey)) return;
+    auto &ex = c.member("exceed");
+    if (value <= rule.getInt(maxKey)) { ex.erase(key); return; }
+    if (!ex.has(key)) ex.set(key, put(J::object(), "sinceMs", n(at), "requested", flag(false)));
+    auto &e = ex.member(key);
+    // Nothing while the excess lasts up to (minutes − 1) whole minutes; the first reading after that raises one request.
+    if (!e.getBool("requested") && at - e.getInt("sinceMs") > (rule.getInt("minutes", 3) - 1) * 60000) {
+        e.set("requested", flag(true));
+        const auto id = "CR" + std::to_string(c.getInt("nextRequest", 1));
+        c.set("nextRequest", n(c.getInt("nextRequest", 1) + 1));
+        auto r = put(J::object(), "id", str(id), "room", str(room), "kind", str(dl::kindName(kind)), "value", n(value),
+                     "sinceMs", e["sinceMs"], "atMs", n(at), "status", str("open"));
+        c.member("requests").push(r);
+        requests.push(r);
+    }
 }
 
 // One upload. Registered devices update their last signal, battery, environment, vitals and room; button and fall
@@ -185,7 +233,7 @@ inline J ingest(J &doc, const J &args) {
         throw std::invalid_argument(e.what());
     }
     auto z = tracker(doc);
-    auto changes = J::array(), alerts = J::array();
+    auto changes = J::array(), alerts = J::array(), climateRequests = J::array();
     int matched = 0, discovered = 0, blocked = 0;
     const auto low = doc["config"].getInt("lowBatteryPercent", 15);
     for (auto &r : readings) {
@@ -222,15 +270,28 @@ inline J ingest(J &doc, const J &args) {
                 break;
             case dl::Kind::TemperatureCenti:
             case dl::Kind::HumidityCenti:
+                if (v.kind == dl::Kind::HumidityCenti && (v.value > 10000 || v.value < 0)) {
+                    if (d["assignedTo"].getStr("type") == "room") climate(doc, id, d["assignedTo"].getStr("id"), v.kind, v.value, r.timeMs, climateRequests);
+                    break; // impossible humidity is never shown as the room value
+                }
                 d.member("environment").set(dl::kindName(v.kind), n(v.value));
                 d.member("environment").set("timeMs", n(r.timeMs));
+                if (d["assignedTo"].getStr("type") == "room") climate(doc, id, d["assignedTo"].getStr("id"), v.kind, v.value, r.timeMs, climateRequests);
                 break;
             case dl::Kind::HeartRate:
                 d.member("vitals").set("heartRate", n(v.value));
                 d.member("vitals").set("timeMs", n(r.timeMs));
                 break;
             case dl::Kind::Button:
-                if (v.value) alert(doc, id, "button", v.value, r.timeMs, alerts);
+                if (!v.value) break;
+                if (d.getStr("kind") == "dispenser") { // W6: a press is a hand-hygiene use in the dispenser's room
+                    if (d["assignedTo"].getStr("type") == "room") {
+                        doc.member("dispenserUses").push(put(J::object(), "room", d["assignedTo"]["id"], "atMs", n(r.timeMs)));
+                        while (doc["dispenserUses"].size() > 20000) doc.member("dispenserUses").eraseAt(0);
+                    }
+                    break;
+                }
+                alert(doc, id, "button", v.value, r.timeMs, alerts);
                 break;
             case dl::Kind::Fall:
                 if (v.value) alert(doc, id, "fall", v.value, r.timeMs, alerts);
@@ -248,7 +309,7 @@ inline J ingest(J &doc, const J &args) {
     storeTracker(doc, z);
     bump(doc);
     return put(J::object(), "readings", n(int64_t(readings.size())), "matched", n(matched), "discovered", n(discovered),
-               "rejected", n(rejected), "blockedOldOwner", n(blocked), "zoneChanges", changes, "alerts", alerts, "devicesRevision", doc["revision"]);
+               "rejected", n(rejected), "blockedOldOwner", n(blocked), "climateRequests", climateRequests, "zoneChanges", changes, "alerts", alerts, "devicesRevision", doc["revision"]);
 }
 
 // Management commands (coordinator or tester), optimistic on devicesRevision.
@@ -294,6 +355,27 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         if (args.has("acceptDemo")) c.set("acceptDemo", flag(args.getBool("acceptDemo")));
         bump(doc);
         journal(doc, put(J::object(), "kind", str("config")));
+        return;
+    }
+    if (op == "device_climate_rule") {
+        const auto room = label(args, "room");
+        check(roomExists(room), "Unknown room");
+        auto r = put(J::object(), "minutes", n(integer(args, "minutes", 1, 1440)));
+        if (args.has("maxTemperatureCenti")) r.set("maxTemperatureCenti", n(integer(args, "maxTemperatureCenti", -5000, 10000)));
+        if (args.has("maxHumidityCenti")) r.set("maxHumidityCenti", n(integer(args, "maxHumidityCenti", 0, 10000)));
+        doc.member("climate").member("rules").set(room, r);
+        bump(doc);
+        journal(doc, put(J::object(), "kind", str("climate-rule"), "room", str(room)));
+        return;
+    }
+    if (op == "device_climate_close") {
+        const auto id = label(args, "requestId");
+        bool found = false;
+        for (auto &r : doc.member("climate").member("requests").itemsMut())
+            if (r.getStr("id") == id && r.getStr("status") == "open") { r.set("status", str("closed")); found = true; }
+        check(found, "Unknown or closed climate request");
+        bump(doc);
+        journal(doc, put(J::object(), "kind", str("climate-close"), "requestId", str(id)));
         return;
     }
     if (op == "device_alert_ack") {
@@ -377,6 +459,38 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         return;
     }
     throw std::invalid_argument("Unknown device operation");
+}
+
+// W6: hand hygiene per department, anonymous: a staff entry into a room counts as compliant when the room's dispenser
+// was used within `windowMs` before or after the entry.
+inline J hygiene(const J &doc, const J &reg, const J &plan, int64_t windowMs) {
+    std::map<S, S> roomDept;
+    for (auto &o : plan["items"].items())
+        if (o.getStr("kind") == "room") roomDept[o.getStr("id")] = o.getStr("departmentId");
+    std::map<S, std::vector<int64_t>> uses;
+    for (auto &u : doc["dispenserUses"].items()) uses[u.getStr("room")].push_back(u.getInt("atMs"));
+    std::map<S, std::pair<int, int>> byDept; // entries, compliant
+    for (auto &p : doc["presenceLog"].items()) {
+        if (p.getStr("type") != "staff" || !uses.count(p.getStr("room"))) continue;
+        auto &acc = byDept[roomDept[p.getStr("room")]];
+        ++acc.first;
+        for (auto t : uses[p.getStr("room")])
+            if (std::llabs(t - p.getInt("fromMs")) <= windowMs) { ++acc.second; break; }
+    }
+    auto out = J::array();
+    for (auto &[dept, v] : byDept)
+        out.push(put(J::object(), "departmentId", str(dept), "entries", n(v.first), "compliant", n(v.second),
+                     "percentTenths", n(v.first ? (v.second * 1000 + v.first / 2) / v.first : 0)));
+    return put(J::object(), "departments", out, "windowMs", n(windowMs));
+}
+inline J climateView(const J &doc, int64_t nowMs, int64_t gapMs) {
+    auto out = doc["climate"].isObject() ? doc["climate"] : J::object();
+    auto gaps = J::array();
+    for (auto &[room, at] : doc["climate"]["last"].members())
+        if (nowMs - at.integer(0) > gapMs) gaps.push(put(J::object(), "room", str(room), "lastMs", at));
+    out.set("gaps", gaps);
+    out.erase("history");
+    return out;
 }
 
 } // namespace ward::devices

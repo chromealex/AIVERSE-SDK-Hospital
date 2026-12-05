@@ -74,7 +74,13 @@ inline const J *planItem(const J &plan, const S &id) {
         if (o.getStr("id") == id) return &o;
     return nullptr;
 }
+// D02: items overdue for inspection are listed in the transient "_blocked" key by the caller and never offered.
+inline bool blocked(const J &f, const S &item) {
+    for (auto &b : f["_blocked"].items()) if (b.str() == item) return true;
+    return false;
+}
 inline bool freeFor(const J &f, const S &item, int64_t from, int64_t to) {
+    if (blocked(f, item)) return false;
     for (auto &[id, r] : f["reservations"].members())
         if (r.getStr("item") == item && overlaps(r, from, to)) return false;
     return true;

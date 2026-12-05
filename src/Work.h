@@ -350,6 +350,14 @@ inline void command(J &w, const S &op, const J &args, const registry::Access &a,
             }
         }
         journal(w, put(J::object(), "kind", str(op == "work_start" ? "start" : "done"), "taskId", str(taskId)));
+    } else if (op == "work_false_alarm") {
+        // W4: a false SOS is withdrawn without an entry in the working journal.
+        check(a.full() || t.getStr("assignee") == actor(a, args), "Access denied");
+        check(t.getStr("kind") == "sos" && openStatus(status), "Not an open SOS task");
+        t.set("status", str("cancelled"));
+        t.set("falseAlarm", flag(true));
+        bump(w);
+        return;
     } else if (op == "work_cancel") {
         check(a.full(), "Coordinator required");
         check(openStatus(status) || status == "requested", "Task is closed");
@@ -377,6 +385,21 @@ inline void command(J &w, const S &op, const J &args, const registry::Access &a,
         throw std::invalid_argument("Unknown work operation");
     }
     bump(w);
+}
+
+// W4: an SOS from a device in `room` is offered to the nearest free on-duty staff (by walking time from the room their
+// badge is in); unanswered offers escalate like any task (B6).
+inline S dispatchSos(J &w, const S &deviceId, const S &room, const S &dept, const std::vector<std::pair<int, S>> &nearest) {
+    auto candidates = J::array();
+    for (size_t i = 0; i < nearest.size() && i < 2; ++i) candidates.push(str(nearest[i].second));
+    auto t = put(J::object(), "kind", str("sos"), "title", str("SOS"), "departmentId", str(dept), "room", str(room),
+                 "deviceId", str(deviceId));
+    if (candidates.size()) put(t, "candidates", candidates, "status", str("offered"), "offeredMs", n(w.getInt("nowMs")));
+    const auto id = newTask(w, t);
+    if (!candidates.size()) notice(w, "unaccepted", id, dept); // nobody free: straight to the coordinator
+    journal(w, put(J::object(), "kind", str("sos"), "taskId", str(id), "deviceId", str(deviceId)));
+    bump(w);
+    return id;
 }
 
 // The open cleaning task holding a bed, if any (occupancy_set must not reopen a bed that is being cleaned).

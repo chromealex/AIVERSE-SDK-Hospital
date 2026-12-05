@@ -1,10 +1,15 @@
 import React, {useEffect, useState} from 'react'
-import {StudioButton as B, StudioInput as Input} from 'studio-ui'
+import {StudioButton as B, StudioInput as Input, createPanelVoice} from 'studio-ui'
 import {parseVoice, low} from './stock.js'
 
 const uid = () => (globalThis.crypto?.randomUUID?.() || String(Date.now()) + Math.random()).slice(0, 64)
 // H07: stock with replenishment, anonymized queue board and confirmed voice write-offs.
-export function Stock({api, role, close, initial}) {
+// Spoken write-offs go through the engine's InputFlow voice (studio.panelInput.voice): the panel registers phrases,
+// push-to-talk runs the OS recognizer in the native host, and only a matched InputFlow voice event proposes an action,
+// which still needs confirmation. Without a recognizer the text field (device dictation) remains.
+export const VOICE_COMMANDS = [{id: 1, name: 'stock_use', patterns: ['списать {qty:number} {item:text}', 'спиши {qty:number} {item:text}',
+  'use {qty:number} {item:text}', 'write off {qty:number} {item:text}']}]
+export function Stock({api, invoke, role, close, initial}) {
   const [data, setData] = useState(initial?.data ?? null), [board, setBoard] = useState(initial?.board ?? null)
   const [form, setForm] = useState({}), [proposal, setProposal] = useState(initial?.proposal ?? null)
   const [pending, busy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('')
@@ -17,6 +22,25 @@ export function Stock({api, role, close, initial}) {
     catch (e) { setError(e.message) } finally { busy(false) }
   }
   useEffect(() => { if (!initial) refresh().catch(e => setError(e.message)) }, [role])
+  const [talk, setTalk] = useState(initial?.talk ?? null), voiceRef = React.useRef(null)
+  const dataRef = React.useRef(data)
+  dataRef.current = data
+  useEffect(() => {
+    if (!invoke || initial) return
+    const v = createPanelVoice(invoke, {panel: 'hospital-sdk', viewport: 'stock',
+      onEvents: events => {
+        for (const e of events) if (e.kind === 'voice' && e.name === 'stock_use') {
+          const parsed = parseVoice(`use ${e.amount} ${e.slots?.item || ''}`, dataRef.current?.items || [])
+          if (parsed) act({action: 'voice_propose', ...parsed}, 'Подтвердите действие', r => setProposal(r.proposal))
+          else setError('Позиция «' + (e.slots?.item || '') + '» не найдена')
+        }
+      },
+      onPhase: r => { setTalk(r); if (r.phase === 'done' && r.error) setError('Микрофон: ' + r.error) },
+      onError: e => setError(e.message || String(e))})
+    voiceRef.current = v
+    v.grammar(VOICE_COMMANDS).catch(() => setTalk({supported: false, phase: 'idle', events: []}))
+    return () => { v.cancel() }
+  }, [invoke])
   const voice = data ? parseVoice(form.voice, data.items) : null
   return <div className="hf-backdrop" onClick={() => !pending && close()}>
     <section role="dialog" aria-label="Склад и очередь" onClick={e => e.stopPropagation()} className="hf-revisions hf-registry hf-stock">
@@ -44,7 +68,13 @@ export function Stock({api, role, close, initial}) {
         </div>}
         {write && <>
           <h3>Голосовое действие</h3>
-          <small>Продиктуйте фразу диктовкой устройства в поле, например «списать 2 GLV-M». Действие выполняется только после подтверждения.</small>
+          <small>Нажмите «Говорить» и скажите, например, «списать 2 GLV-M», или продиктуйте фразу в поле. Действие выполняется только после подтверждения.</small>
+          {invoke && talk?.supported !== false && <div className="hf-row">
+            {['starting', 'listening', 'finishing'].includes(talk?.phase)
+              ? <><span role="status">{talk.phase === 'finishing' ? 'Распознаю…' : 'Слушаю…'} {talk.text || ''}</span>
+                  <B onClick={() => voiceRef.current?.stop()}>Готово</B><B onClick={() => voiceRef.current?.cancel()}>Отменить</B></>
+              : <B disabled={pending} onClick={() => voiceRef.current?.start(navigator.language?.startsWith('ru') ? 'ru' : 'en')}>Говорить</B>}
+          </div>}
           <div className="hf-row">
             <Input aria-label="Фраза" value={form.voice || ''} onChange={e => setForm({...form, voice: e.target.value})}/>
             <B disabled={pending || !voice} onClick={() => act({action: 'voice_propose', ...voice}, 'Подтвердите действие', r => setProposal(r.proposal))}>Распознать</B>

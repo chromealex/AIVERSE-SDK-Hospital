@@ -1,9 +1,9 @@
 // Device registry helpers (pure). The plugin decodes, matches and filters by role; these shape requests and text.
 export const deviceKinds = {receiver:'Шлюз', badge:'Бейдж сотрудника', band:'Браслет пациента', tag:'Метка оборудования',
-  sensor:'Датчик помещения', watch:'Часы (приложение)'}
+  sensor:'Датчик помещения', watch:'Часы (приложение)', dispenser:'Дозатор антисептика'}
 export const alertKinds = {button:'Кнопка SOS', fall:'Падение', battery:'Низкий заряд'}
 // Which assignee types a device kind accepts (mirrors src/Devices.h assignable()).
-export const assignTypes = {badge:['staff'], band:['episode'], watch:['staff','episode'], tag:['asset'], sensor:['room'], receiver:[]}
+export const assignTypes = {badge:['staff'], band:['episode'], watch:['staff','episode'], tag:['asset'], sensor:['room'], dispenser:['room'], receiver:[]}
 export const assignTypeNames = {staff:'Сотрудник', episode:'Пациент', asset:'Оборудование', room:'Помещение'}
 
 export function guessKind(identity) {
