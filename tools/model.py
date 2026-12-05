@@ -7,6 +7,7 @@ from pathlib import Path
 from math import radians
 import bpy
 import furniture as kit
+import signs as signage
 
 source=Path(sys.argv[1]).resolve()
 if source.suffix=='.sqlite':
@@ -116,13 +117,12 @@ def floor(r):
         for t in [96,d-60]:
             block(0,t-d/2,.15,w,23,.3,'909c89')
 def plaque(r):
+    # Room number as a texture on a thin plate; no modelled digits.
     kit.b(0,0,0,58,3,32,'e8ddcb',1.3)
-    bpy.ops.object.text_add(location=(0,-1.8,0),rotation=(radians(90),0,0))
-    text=bpy.context.object
-    text.data.body=r['code'].removeprefix('R')
-    text.data.align_x='CENTER';text.data.align_y='CENTER'
-    text.data.size=21;text.data.extrude=.4
-    text.data.materials.append(kit.mat('224038'))
+    kit.sign_quad(signage.room_number(r['code']),0,1.6,0,56,28)
+def entrance_sign():
+    # English wayfinding over the outside of an entrance, facing away from its room.
+    kit.sign_quad(signage.sign('entrance'),0,0,0,150,37.5)
 
 def furnish(q):
     k=q['kind']
@@ -133,6 +133,13 @@ def furnish(q):
         build=(lambda:wall(size,132)) if k=='wall' else getattr(kit,k)
         angle=(0 if q['w'] else -90) if k in ('door','wall') else -90*q['angle']
         place(q['code'],x,y,0,build,angle,size/({'window':180,'door':110,'entrance':220}.get(k,size)),source_id=q['id'],part=k)
+        if k=='entrance':
+            # Outward is away from the one room the entrance belongs to.
+            room=next((r for r in rooms if r['x']<=q['x'] and q['x']+q['w']<=r['x']+r['w'] and r['y']<=q['y'] and q['y']+q['d']<=r['y']+r['d']),None)
+            if room:
+                if q['w']:turn,dx,dy=(0,0,1) if room['y']<q['y'] else (180,0,-1)
+                else:turn,dx,dy=(90,1,0) if room['x']<q['x'] else (-90,-1,0)
+                place(q['code']+'.Sign',x+dx*14,y+dy*14,214,entrance_sign,turn,source_id=q['id'],part='sign')
     else:
         place(q['code'],x,y,0,getattr(kit,k),-q['angle']*90+(54 if k=='chair' else 0),source_id=q['id'],part=k)
 
@@ -214,6 +221,8 @@ for vertical,constant,a,b,owner,ends in runs:
 if len(items)<=75:
     for obj in items:furnish(obj)
 
+# Signs used by this floor; the publisher renders them into one shared atlas.
+signage.write_manifest(out/'signs.json',kit.used_signs.values())
 # The model is an intermediate asset. Only Studio and the player render the project.
 bpy.ops.export_scene.gltf(filepath=str(out/'ward.glb'),export_format='GLB',export_apply=True,
                           export_yup=True,export_cameras=False,export_lights=False,export_extras=False)

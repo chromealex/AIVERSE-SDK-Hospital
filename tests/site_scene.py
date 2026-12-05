@@ -19,6 +19,9 @@ import site_scene
 import sync_scene
 from campus_example import campus
 from scene_ids import entity_id
+import signs
+import struct
+import zlib
 
 ORIGIN = [3.5, 2.25]
 
@@ -44,12 +47,33 @@ def fake_export(command, check):
         entities.append(dict(id=native, type=key, pos=pos, components=dict(Transform=dict(y=0, scale=1),
                                                                            StaticModel=dict(asset='content/a.glb'))))
         types[key] = dict(view=dict(model='content/a.glb'))
+    # Room-number signs as a textured quad on the floor's own atlas, like project.publish.
+    numbers = [signs.room_number(o['code']) for o in items if o['kind'] == 'room']
+    floor_atlas = signs.layout(numbers)
+    signs.write_manifest(project / 'hospital-signs.json', numbers)
+    first = numbers[0]['key']
+    (project / 'content/sign.glb').write_bytes(site_scene.glb([site_scene.flat(0, 0, 1, 1)], [1, 1, 1, 1], name=first,
+                                                              uvs=[floor_atlas['uv'][first]], texture=signs.ATLAS))
+    sign_part = dict(planId=items[0]['id'], part='number', type='sign', asset='content/sign.glb', pos=list(ORIGIN))
+    rows.append(dict(sign_part, entityId=entity_id(items[0]['id'], 'number'), entityIndex=len(entities)))
+    entities.append(dict(id=rows[-1]['entityId'], type='sign', pos=list(ORIGIN),
+                         components=dict(Transform=dict(y=0, scale=1), StaticModel=dict(asset='content/sign.glb'))))
+    types['sign'] = dict(view=dict(model='content/sign.glb'))
     window = [dict(name='W.Pane1', type='spot', x=ORIGIN[0], z=ORIGIN[1], height=1.78, yaw=106)]
     write = lambda p, v: (project / p).write_text(json.dumps(v))
     write('hospital-scene-bindings.json', dict(schema=2, origin=ORIGIN, map='maps/floor.json', entities=rows))
     write('game.json', dict(maps=[dict(file='maps/floor.json')], lighting=dict(time=.42)))
     write('rules.json', dict(types=types))
     write('maps/floor.json', dict(entities=entities, lights=window))
+
+
+def stub_render(plan, path):
+    """A blank PNG of the atlas size when Pillow or the engine font is unavailable."""
+    w, h = plan['width'], plan['height']
+    raw = b''.join(b'\0' + b'\0\0\0\0' * w for _ in range(h))
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    path.write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>2I5B', w, h, 8, 6, 0, 0, 0)) +
+                     chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
 
 
 def main(headless=None):
@@ -61,7 +85,13 @@ def main(headless=None):
         db.execute('CREATE TABLE documents(id TEXT PRIMARY KEY,data TEXT)')
         db.execute('INSERT INTO documents VALUES(?,?)', ('draft', json.dumps(dict(revision=4, plan=plan))))
         db.commit()
-        marker, target, built = site_scene.export(project, runner=fake_export)
+        try:
+            import PIL  # noqa: F401
+            signs.font_path()
+            render = signs.render
+        except (ImportError, ValueError):
+            render = stub_render
+        marker, target, built = site_scene.export(project, runner=fake_export, render_signs=render)
         assert built and marker['revision'] == 4
         out = target / 'Foundation'
         info = json.loads((out / 'hospital-site.json').read_text())
@@ -72,8 +102,33 @@ def main(headless=None):
         floor_items = sum(len(sync_scene.floor_items(plan, b, l)) for b, l in
                           [('B2', 1), ('B2', 2), ('B2', 3), ('main', 1), ('main', 2)])
         kinds = [e['kind'] for e in info['entities']]
-        assert kinds.count('floor') == floor_items and kinds.count('helipad') == 2 and kinds.count('parking') == 2
-        assert kinds.count('canopy') == 1
+        assert kinds.count('floor') == floor_items + 5, 'one sign part per fake floor'
+        assert kinds.count('helipad') == 4 and kinds.count('parking') == 6 and kinds.count('canopy') == 2
+        # Signs are textures from one site atlas, stored once; floor sign UVs moved into it.
+        atlases = list(out.rglob(signs.ATLAS))
+        assert atlases == [out / 'content' / signs.ATLAS], atlases
+        site_atlas = signs.layout([s for f in info['floors'] for s in []] + json.loads(
+            json.dumps([signs.room_number(o['code']) for b, l in [('B2', 1), ('B2', 2), ('B2', 3), ('main', 1), ('main', 2)]
+                        for o in sync_scene.floor_items(plan, b, l) if o['kind'] == 'room'])) + site_scene.site_signs(plan['site']))
+        for row in info['entities']:
+            data = (out / row['asset']).read_bytes()
+            length = struct.unpack_from('<I', data, 12)[0]
+            doc = json.loads(data[20:20 + length])
+            for image in doc.get('images', []):
+                assert image['uri'] == '../' + signs.ATLAS, (row['asset'], image)
+            for prim in doc['meshes'][0]['primitives']:
+                name = doc['materials'][prim['material']]['name']
+                assert not any(ord(c) > 127 for c in name)
+                if 'TEXCOORD_0' not in prim['attributes']:
+                    continue
+                key = name[len(signs.MATERIAL_PREFIX):]
+                u0, v0, u1, v1 = site_atlas['uv'][key]
+                acc = doc['accessors'][prim['attributes']['TEXCOORD_0']]
+                view = doc['bufferViews'][acc['bufferView']]
+                start = 28 + length + view['byteOffset']
+                for u, v in struct.iter_unpack('<2f', data[start:start + view['byteLength']]):
+                    assert u0 - 1e-5 <= u <= u1 + 1e-5 and v0 - 1e-5 <= v <= v1 + 1e-5, (row['asset'], key, u, v)
+        assert {r['part'] for r in info['entities'] if r['kind'] == 'helipad'} == {'pad', 'marking'}
         assert len(site_map['entities']) == marker['entities'] == len(info['entities'])
         assert len({e['id'] for e in site_map['entities']}) == len(site_map['entities'])
         assert all(rules['types'][e['type']]['view']['model'] == e['components']['StaticModel']['asset'] for e in site_map['entities'])

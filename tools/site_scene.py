@@ -19,15 +19,17 @@ import struct
 import subprocess
 import tempfile
 
+import signs
 import sync_scene
 from scene_ids import entity_id
 
 SITE_EXPORTER_VERSION = 1
 
 
-def glb(quads, color, *, name='Site'):
-    """A minimal binary glTF from horizontal or vertical quads (metres, y up)."""
-    pos, nor, idx = [], [], []
+def glb(quads, color, *, name='Site', uvs=None, texture=None, mask=False):
+    """A minimal binary glTF from quads (metres, y up). With ``uvs`` and ``texture`` (an external
+    image URI) the quads are textured, e.g. a sign cell of the shared atlas."""
+    pos, nor, idx, tex = [], [], [], []
     for quad in quads:
         a, b, c, d = quad
         ux, uy, uz = (b[i] - a[i] for i in range(3))
@@ -38,26 +40,44 @@ def glb(quads, color, *, name='Site'):
         pos += [a, b, c, d]
         nor += [(nx / length, ny / length, nz / length)] * 4
         idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+    for cell in uvs or []:
+        u0, v0, u1, v1 = cell
+        # Vertex order of flat(): (x0,z0) (x0,z1) (x1,z1) (x1,z0); image v runs south.
+        tex += [(u0, v0), (u0, v1), (u1, v1), (u1, v0)]
     p = b''.join(struct.pack('<3f', *v) for v in pos)
     n = b''.join(struct.pack('<3f', *v) for v in nor)
+    t = b''.join(struct.pack('<2f', *v) for v in tex)
     i = b''.join(struct.pack('<I', v) for v in idx)
     lo = [min(v[k] for v in pos) for k in range(3)]
     hi = [max(v[k] for v in pos) for k in range(3)]
+    material = dict(name=name, doubleSided=True, pbrMetallicRoughness=dict(
+        baseColorFactor=color, metallicFactor=0, roughnessFactor=.9))
+    attributes = dict(POSITION=0, NORMAL=1)
+    if uvs:
+        material['name'] = signs.MATERIAL_PREFIX + name
+        material['pbrMetallicRoughness']['baseColorTexture'] = dict(index=0)
+        if mask:
+            material.update(alphaMode='MASK', alphaCutoff=.5)
+        attributes['TEXCOORD_0'] = 3
     doc = dict(asset=dict(version='2.0', generator='Hospital SDK site'), scene=0, scenes=[dict(nodes=[0])],
                nodes=[dict(name=name, mesh=0)],
-               meshes=[dict(primitives=[dict(attributes=dict(POSITION=0, NORMAL=1), indices=2, material=0)])],
-               materials=[dict(name=name, doubleSided=True, pbrMetallicRoughness=dict(
-                   baseColorFactor=color, metallicFactor=0, roughnessFactor=.9))],
+               meshes=[dict(primitives=[dict(attributes=attributes, indices=2, material=0)])],
+               materials=[material],
                accessors=[dict(bufferView=0, componentType=5126, count=len(pos), type='VEC3', min=lo, max=hi),
                           dict(bufferView=1, componentType=5126, count=len(nor), type='VEC3'),
                           dict(bufferView=2, componentType=5125, count=len(idx), type='SCALAR')],
                bufferViews=[dict(buffer=0, byteOffset=0, byteLength=len(p)),
                             dict(buffer=0, byteOffset=len(p), byteLength=len(n)),
                             dict(buffer=0, byteOffset=len(p) + len(n), byteLength=len(i))],
-               buffers=[dict(byteLength=len(p) + len(n) + len(i))])
+               buffers=[dict(byteLength=len(p) + len(n) + len(i) + len(t))])
+    if uvs:
+        doc['accessors'].append(dict(bufferView=3, componentType=5126, count=len(tex), type='VEC2'))
+        doc['bufferViews'].append(dict(buffer=0, byteOffset=len(p) + len(n) + len(i), byteLength=len(t)))
+        doc.update(images=[dict(uri=texture)], textures=[dict(source=0, sampler=0)],
+                   samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)])
     blob = json.dumps(doc, separators=(',', ':')).encode()
     blob += b' ' * (-len(blob) % 4)
-    data = p + n + i
+    data = p + n + i + t
     data += b'\0' * (-len(data) % 4)
     return (struct.pack('<5I', 0x46546c67, 2, 28 + len(blob) + len(data), len(blob), 0x4e4f534a) + blob +
             struct.pack('<II', len(data), 0x004e4942) + data)
@@ -73,7 +93,19 @@ def turn(angle, x, y):
     return x, y
 
 
-def compose(plan, revision, floors, out, *, skipped=()):
+def site_signs(site):
+    """English site signage, all as textures: helipad marking, parking signs, ambulance bay."""
+    wanted = []
+    if site.get('helipads'):
+        wanted.append(signs.sign('helipad'))
+    for lot in site.get('parking', []):
+        wanted += [signs.sign('parking'), signs.sign('parking-' + lot['kind'])]
+    if any(d.get('canopy') for d in site.get('dropoffs', [])):
+        wanted.append(signs.sign('ambulance-bay'))
+    return wanted
+
+
+def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.render):
     """floors: {(building, level): exported folder containing Foundation/}. Writes out/ (must not exist)."""
     profiles = plan.get('site', {}).get('profiles', {})
     level_height = profiles.get('levelHeightCm', 360) / 100
@@ -109,6 +141,14 @@ def compose(plan, revision, floors, out, *, skipped=()):
     out.mkdir(parents=True)
     (out / 'maps').mkdir()
     (out / 'content').mkdir()
+    # One sign atlas for the whole site: every floor's signs plus the site's own.
+    floor_signs = {}
+    for key, folder in floors.items():
+        manifest = folder / 'Foundation' / 'hospital-signs.json'
+        floor_signs[key] = json.loads(manifest.read_text()) if manifest.is_file() else []
+    atlas = signs.layout([s for lst in floor_signs.values() for s in lst] + site_signs(site))
+    if atlas['signs']:
+        render_signs(atlas, out / 'content' / signs.ATLAS)
     types, entities, lights, bindings = {}, [], [], []
     ids = set()
     game = None
@@ -148,7 +188,11 @@ def compose(plan, revision, floors, out, *, skipped=()):
             if asset not in copied:
                 target = f'content/{prefix}/{Path(asset).name}'
                 (out / target).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(project / asset, out / target)
+                data = (project / asset).read_bytes()
+                if floor_signs[(building, level)] and asset.endswith('.glb'):
+                    data = signs.retarget_glb(data, signs.layout(floor_signs[(building, level)]), atlas,
+                                              '../' + signs.ATLAS)
+                (out / target).write_bytes(data)
                 copied[asset] = target
             row = rows[index]
             transform = dict(entity['components'].get('Transform', {}))
@@ -172,6 +216,14 @@ def compose(plan, revision, floors, out, *, skipped=()):
         (out / path).write_bytes(glb(quads, color, name=name))
         return path
 
+    def sign_model(key, quads, mask=False):
+        path = f'content/site/sign-{key}.glb'
+        if not (out / path).exists():
+            (out / path).parent.mkdir(parents=True, exist_ok=True)
+            (out / path).write_bytes(glb(quads, [1, 1, 1, 1], name=key, uvs=[atlas['uv'][key]] * len(quads),
+                                         texture='../' + signs.ATLAS, mask=mask))
+        return path
+
     helipads = []
     for h in site.get('helipads', []):
         half = h['sizeCm'] / 200
@@ -184,12 +236,11 @@ def compose(plan, revision, floors, out, *, skipped=()):
             x, z, y = (tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz, top * level_height + .05
         else:
             x, z, y = h['x'] / 100 + ox, h['y'] / 100 + oz, 0
-        bar = half * .12
-        quads = [flat(-half, -half, half, half)] + [flat(*r, y=.03) for r in [
-            (-half * .5, -half * .55, -half * .5 + bar * 2, half * .55),
-            (half * .5 - bar * 2, -half * .55, half * .5, half * .55),
-            (-half * .5, -bar, half * .5, bar)]]
-        add('helipad', h['id'], 'pad', model(f'helipad-{h["id"]}', quads, [.16, .2, .22, 1]), (x, z), dict(y=round(y, 4)))
+        add('helipad', h['id'], 'pad', model(f'helipad-{h["id"]}', [flat(-half, -half, half, half)], [.16, .2, .22, 1]),
+            (x, z), dict(y=round(y, 4)))
+        # The H marking is a texture of the shared atlas, never modelled letters.
+        add('helipad', h['id'], 'marking', sign_model('helipad', [flat(-half * .9, -half * .9, half * .9, half * .9, .03)], True),
+            (x, z), dict(y=round(y, 4)))
         helipads.append(dict(id=h['id'], placement=h['placement'], pos=[round(x, 4), round(z, 4)], elevation=round(y, 3)))
     for lot in site.get('parking', []):
         w, d = lot['w'] / 100, lot['d'] / 100
@@ -202,6 +253,11 @@ def compose(plan, revision, floors, out, *, skipped=()):
             quads.append(flat(s - .05, 0, s + .05, d, .03) if not lot.get('angle', 0) else flat(0, s - .05, w, s + .05, .03))
         add('parking', lot['id'], 'lot', model(f'parking-{lot["id"]}', quads, [.23, .24, .25, 1]),
             (lot['x'] / 100 + ox, lot['y'] / 100 + oz), dict(y=0))
+        # Painted P and the lot's purpose: textures lying on the surface at its corner.
+        add('parking', lot['id'], 'sign-p', sign_model('parking', [flat(0, 0, 2.4, 2.4, .04)], True),
+            (lot['x'] / 100 + ox + .4, lot['y'] / 100 + oz + .4), dict(y=0))
+        add('parking', lot['id'], 'sign-kind', sign_model('parking-' + lot['kind'], [flat(0, 0, 4.8, 1.2, .04)]),
+            (lot['x'] / 100 + ox + 3.2, lot['y'] / 100 + oz + .6), dict(y=0))
 
     # Roads: the engine's own network, shifted into map cells (1 cell = 1 metre).
     road_network = None
@@ -230,8 +286,10 @@ def compose(plan, revision, floors, out, *, skipped=()):
         a = next(n for n in road_network['nodes'] if n['id'] == edge['a'])
         b = next(n for n in road_network['nodes'] if n['id'] == edge['b'])
         t = d['at'] / 1000
-        add('canopy', d['id'], 'canopy', model(f'canopy-{d["id"]}', quads, [.82, .84, .86, 1]),
-            (a['x'] + (b['x'] - a['x']) * t, a['z'] + (b['z'] - a['z']) * t), dict(y=0))
+        at = (a['x'] + (b['x'] - a['x']) * t, a['z'] + (b['z'] - a['z']) * t)
+        add('canopy', d['id'], 'canopy', model(f'canopy-{d["id"]}', quads, [.82, .84, .86, 1]), at, dict(y=0))
+        add('canopy', d['id'], 'sign', sign_model('ambulance-bay', [[(-2, 4.2, -2.05), (-2, 3.2, -2.05), (2, 3.2, -2.05), (2, 4.2, -2.05)]]),
+            at, dict(y=0))
 
     write = lambda path, value: (out / path).write_text(json.dumps(value, ensure_ascii=False, indent=1) + '\n')
     road_types = dict(site.get('roads', {}).get('types', {}), cellMeters=1)
@@ -260,7 +318,7 @@ def site_dir(project, revision):
     return project / '.hospital-demo' / 'scene-cache' / f'v{sync_scene.EXPORTER_VERSION}' / f'r{revision}' / 'site'
 
 
-def export(project, revision=None, published=False, *, runner=subprocess.run):
+def export(project, revision=None, published=False, *, runner=subprocess.run, render_signs=signs.render):
     project = project.resolve()
     snapshot = sync_scene.read_snapshot(project, revision, published)
     plan, rev = snapshot['plan'], snapshot['revision']
@@ -291,7 +349,7 @@ def export(project, revision=None, published=False, *, runner=subprocess.run):
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.site-stage-', dir=target.parent) as tmp:
         stage = Path(tmp) / 'site'
-        count = compose(plan, rev, floors, stage / 'Foundation', skipped=skipped)
+        count = compose(plan, rev, floors, stage / 'Foundation', skipped=skipped, render_signs=render_signs)
         marker = dict(schema=1, exporterVersion=SITE_EXPORTER_VERSION, revision=rev, sha256=fingerprint, entities=count,
                       projectFile='Foundation/Foundation.aiverse', files=sync_scene.export_hashes(stage))
         (stage / 'ready.json').write_text(json.dumps(marker, ensure_ascii=False) + '\n')

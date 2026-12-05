@@ -7,13 +7,14 @@ import sys
 from copy import deepcopy
 from finish import apply_contact, apply_floor
 from scene_ids import entity_id
+import signs as signage
 
 
 def write(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
 
 
-def pieces(path):
+def pieces(path, sign_layout=None):
     # Input is the GLB produced by model.py. Keep each assembly independently selectable.
     raw = path.read_bytes()
     magic, ver, size, length, kind = struct.unpack_from('<5I',raw)
@@ -25,7 +26,7 @@ def pieces(path):
     def array(i):
         a = model['accessors'][i]
         v = model['bufferViews'][a['bufferView']]
-        n = {'SCALAR':1,'VEC3':3}[a['type']]
+        n = {'SCALAR':1,'VEC2':2,'VEC3':3}[a['type']]
         return np.frombuffer(binary,dtype={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']],
                              count=a['count']*n,offset=v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,n)
     def transform(node):
@@ -53,7 +54,7 @@ def pieces(path):
                  accessors=[],bufferViews=[],materials=[])
         block=bytearray()
         def emit(values,kind):
-            a=values.astype('<u4' if kind=='SCALAR' else '<f4')
+            a=np.asarray(values).astype('<u4' if kind=='SCALAR' else '<f4')
             desc=dict(bufferView=len(doc['bufferViews']),componentType=5125 if kind=='SCALAR' else 5126,
                       count=len(a),type=kind)
             if kind=='VEC3':
@@ -73,7 +74,13 @@ def pieces(path):
                 translate=np.round(translate,4)+0.
                 linear=np.round(linear,8)+0.
             for p in model['meshes'][node['mesh']]['primitives']:
-                group=groups.setdefault(p['material'],[[],[],[],0])
+                group=groups.setdefault(p['material'],[[],[],[],0,[]])
+                sign_key=sign_key_of(model['materials'][p['material']])
+                if sign_key is not None:
+                    # Sign quads keep their UVs, mapped into the shared atlas cell.
+                    if not sign_layout or sign_key not in sign_layout['uv']:
+                        raise ValueError('Sign texture missing from the atlas: '+sign_key)
+                    group[4].append(np.array(signage.remap(array(p['attributes']['TEXCOORD_0']).tolist(),sign_layout['uv'][sign_key])))
                 points=array(p['attributes']['POSITION'])@linear.T+translate
                 normals=array(p['attributes']['NORMAL'])@np.linalg.inv(linear)
                 normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-8)
@@ -101,8 +108,24 @@ def pieces(path):
                 doc['materials'].append(dict(pbrMetallicRoughness=dict(baseColorFactor=shade,metallicFactor=0,roughnessFactor=.94)))
                 primitives.append(dict(material=len(doc['materials'])-1,indices=emit(indices,'SCALAR'),
                                        attributes=dict(POSITION=emit(points,'VEC3'),NORMAL=emit(normals,'VEC3'))))
-        for mat,(pos,norm,ids,_) in groups.items():
+        for mat,(pos,norm,ids,_,uvs) in groups.items():
             material=deepcopy(model['materials'][mat])
+            if sign_key_of(material) is not None:
+                # One external atlas per project: content/hospital-signs.png, stored once.
+                material=dict(name=material['name'],doubleSided=False,pbrMetallicRoughness=dict(
+                    baseColorTexture=dict(index=len(doc.setdefault('textures',[]))),metallicFactor=0,roughnessFactor=.6))
+                images=doc.setdefault('images',[])
+                atlas=next((i for i,im in enumerate(images) if im.get('uri')==signage.ATLAS),None)
+                if atlas is None:
+                    atlas=len(images);images.append(dict(uri=signage.ATLAS))
+                    doc.setdefault('samplers',[]).append(dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071))
+                    doc['atlasSampler']=len(doc['samplers'])-1
+                doc['textures'].append(dict(source=atlas,sampler=doc['atlasSampler']))
+                attributes=dict(POSITION=emit(np.concatenate(pos),'VEC3'),NORMAL=emit(np.concatenate(norm),'VEC3'),
+                                TEXCOORD_0=emit(np.concatenate(uvs),'VEC2'))
+                primitives.append(dict(material=len(doc['materials']),indices=emit(np.concatenate(ids),'SCALAR'),attributes=attributes))
+                doc['materials'].append(material)
+                continue
             # Sub-millimetre coplanar grout produces depth fighting on the polished slab.
             if material['name']=='aba699' and top['name'].endswith('.Floor'): continue
             pbr=material.setdefault('pbrMetallicRoughness',{})
@@ -127,6 +150,7 @@ def pieces(path):
                 apply_floor(doc,block,pbr,points,[x,z],attributes,emit,material['name'])
             primitives.append(dict(material=len(doc['materials']),indices=indices,attributes=attributes))
             doc['materials'].append(material)
+        doc.pop('atlasSampler',None)
         doc['buffers'] = [{'byteLength':len(block)}]
         # The entity type owns the name. Identical rotated kit pieces can share one GLB.
         if large and not top['name'].endswith('.Floor'):
@@ -136,13 +160,25 @@ def pieces(path):
         yield top['name'],x,z,struct.pack('<5I',magic,2,28+len(blob)+len(block),len(blob),kind)+blob+struct.pack('<II',len(block),0x004e4942)+block
 
 
-def publish(path, folder, items=(), *, bindings=None):
+def sign_key_of(material):
+    name=material.get('name','')
+    if not name.startswith(signage.MATERIAL_PREFIX): return None
+    return name[len(signage.MATERIAL_PREFIX):].split('.')[0]
+
+
+def publish(path, folder, items=(), *, bindings=None, render_signs=signage.render):
     windows={q['code']:q for q in items if q['kind']=='window'}
     folder.mkdir(parents=True,exist_ok=False)
     (folder/'maps').mkdir()
     (folder/'content').mkdir()
     counters={q['code']:q for q in items if q['kind'] in ('desk','reception')}
-    models=list(pieces(path))
+    manifest=path.parent/'signs.json'
+    sign_layout=signage.layout(json.loads(manifest.read_text())) if manifest.is_file() else None
+    if sign_layout and sign_layout['signs']:
+        render_signs(sign_layout,folder/'content'/signage.ATLAS)
+        # The sign list travels with the project so a site export can merge atlases.
+        signage.write_manifest(folder/'hospital-signs.json',sign_layout['signs'].values())
+    models=list(pieces(path,sign_layout))
     ox=round(32-(min(p[1] for p in models)+max(p[1] for p in models))/2,3)
     oz=round(32-(min(p[2] for p in models)+max(p[2] for p in models))/2,3)
     types,entities,lights,volumes={ },[],[],[]
