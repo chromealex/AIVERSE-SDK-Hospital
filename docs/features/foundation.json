@@ -17,7 +17,11 @@
     "F4",
     "C1",
     "C2",
-    "C3"
+    "C3",
+    "A6",
+    "B3",
+    "B4",
+    "B7"
   ],
   "tests": "docs/screenshots/README.md",
   "nativeProject": "examples/Foundation",
@@ -48,7 +52,8 @@
     "H01 · all rigid catalogue assemblies grounded on the mini and Valley maps",
     "H01 · window reflections, bedside lighting and doorway light tied to the current floor layout",
     "F3 · reopen an incomplete draft, block shift start and navigate missing-item issues to placement tools",
-    "H01 · account for complete counter geometry in selection, preview, collisions and lighting"
+    "H01 · account for complete counter geometry in selection, preview, collisions and lighting",
+    "H03 · registry by external ID, episode placements coupled to bed occupancy, nurse/observer/coordinator filters on read, polling, history, export and journal (tests/registry.py; native run pending)"
   ],
   "wardExample": "examples/ocean-b.json",
   "hospitalExample": "examples/valley.json"

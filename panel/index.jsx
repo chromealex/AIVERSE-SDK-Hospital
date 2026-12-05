@@ -68,6 +68,7 @@ import {
 } from './plan'
 import { valley, ocean, hospital100 } from './hospitals'
 import { Revisions } from './Revisions.jsx'
+import { Registry } from './Registry.jsx'
 import { NativeScene } from './NativeScene.jsx'
 import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
 import { rotateBuilding, removeSiteItem, siteBounds, dropSiteItem } from './site.js'
@@ -526,6 +527,7 @@ function App({ api, invoke }) {
     [searchOpen,setSearchOpen]=useState(false),
     [occupancy,setOccupancy]=useState(null),
     [historyOpen,setHistoryOpen]=useState(false),
+    [registryOpen,setRegistryOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
     [siteSelected,selectSite]=useState(''),
     [siteView,setSiteView]=useState(null),
@@ -1171,9 +1173,10 @@ function App({ api, invoke }) {
       } else if (e.kind === 'cancel') {
         setSearchOpen(false)
         setHistoryOpen(false)
+        setRegistryOpen(false)
         show(false)
         if (!shift) activate('select')
-      } else if (shift || historyOpen || searchOpen || chooser) continue
+      } else if (shift || historyOpen || registryOpen || searchOpen || chooser) continue
       else if (e.kind === 'rotate') rotate()
       else if (e.kind === 'delete') remove()
       else if (e.kind === 'undo') rewind(past, future)
@@ -1458,6 +1461,7 @@ function App({ api, invoke }) {
           {(error || msg) && <PlanNote error={error} message={msg} />}
           {historyOpen && !shift && <Revisions api={api} role={role} local={plan} base={draftBase.current}
             baseRevision={draftRevision.current} close={()=>setHistoryOpen(false)} adopt={adoptRevision}/>}
+          {registryOpen && !shift && <Registry api={api} role={role} close={()=>setRegistryOpen(false)}/>}
           {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
           {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
         </div>
@@ -1552,6 +1556,7 @@ function App({ api, invoke }) {
                       Удалить пустой этаж
                     </B>}
                     <B disabled={pending} onClick={()=>{activate('select');setHistoryOpen(true)}}>Ревизии и публикация</B>
+                    <B disabled={pending} onClick={()=>{activate('select');setRegistryOpen(true)}}>Регистр и размещение</B>
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>
