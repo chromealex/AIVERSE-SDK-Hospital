@@ -69,6 +69,7 @@ import {
 import { valley, ocean, hospital100 } from './hospitals'
 import { Revisions } from './Revisions.jsx'
 import { Registry } from './Registry.jsx'
+import { Devices } from './Devices.jsx'
 import { displayName } from './registry.js'
 import { NativeScene } from './NativeScene.jsx'
 import { SiteView, SiteInspector, useSiteSummary } from './Site.jsx'
@@ -531,6 +532,7 @@ function App({ api, invoke }) {
     [occupancy,setOccupancy]=useState(null),
     [historyOpen,setHistoryOpen]=useState(false),
     [registryOpen,setRegistryOpen]=useState(false),
+    [devicesOpen,setDevicesOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
     [siteSelected,selectSite]=useState(''),
     [siteView,setSiteView]=useState(null),
@@ -1465,6 +1467,7 @@ function App({ api, invoke }) {
             baseRevision={draftRevision.current} close={()=>setHistoryOpen(false)} adopt={adoptRevision}/>}
           {registryOpen && !shift && <Registry api={api} role={role} plan={whole} close={()=>setRegistryOpen(false)}
             changed={refreshOccupancy}/>}
+          {devicesOpen && !shift && <Devices api={api} role={role} plan={whole} close={()=>setDevicesOpen(false)}/>}
           {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
           {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
         </div>
@@ -1560,6 +1563,7 @@ function App({ api, invoke }) {
                     </B>}
                     <B disabled={pending} onClick={()=>{activate('select');setHistoryOpen(true)}}>Ревизии и публикация</B>
                     <B disabled={pending} onClick={()=>{activate('select');setRegistryOpen(true)}}>Персонал и пациенты</B>
+                    <B disabled={pending} onClick={()=>{activate('select');setDevicesOpen(true)}}>Устройства</B>
                     <B disabled={pending} onClick={() => save('template')}>
                       Сохранить как шаблон
                     </B>

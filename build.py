@@ -21,7 +21,7 @@ out.mkdir(parents=True, exist_ok=True)
 web = engine / 'apps/studio-web'
 module = out / 'plugin.module'
 if not opt.panel_only:
-    flags = ['-std=c++20', '-fPIC', '-shared', '-O2', '-fvisibility=hidden', '-I', engine,
+    flags = ['-std=c++20', '-fPIC', '-shared', '-O2', '-fvisibility=hidden', '-I', engine, '-I', engine / 'libraries/include',
              *[f'-ffile-prefix-map={folder}=.' for folder in (root, engine, out, Path.home())]]
     subprocess.run([os.environ.get('CXX', 'c++'), *flags, root / 'src/Plugin.cpp',
                     engine / 'engine/data/Json.cpp', engine / 'engine/core/Fixed.cpp', engine / 'engine/pack/Sha256.cpp',
