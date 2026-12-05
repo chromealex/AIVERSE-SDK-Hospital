@@ -4,6 +4,7 @@
 #include "Devices.h"
 #include "Work.h"
 #include "Flow.h"
+#include "History.h"
 #include "engine/pack/Sha256.h"
 #include <filesystem>
 #include <fstream>
@@ -483,6 +484,33 @@ J registryOperation(Db &db,const S &op,const J &args,const J &draft) {
     registry::decorateOccupancy(result,plan,reg,who);
     return result;
 }
+// H06 history (anonymized snapshots), response metrics and forecasts. Forecasts only read.
+J historyOperation(Db &db,const S &op,const J &args,const J &draft) {
+    auto hb=db.query("SELECT data FROM documents WHERE id='history'");
+    auto h=hb.empty()?history::empty():J::parse(hb);
+    auto wb=db.query("SELECT data FROM documents WHERE id='work'");
+    const auto w=wb.empty()?work::empty():J::parse(wb);
+    const auto reg=loadRegistry(db);
+    const auto who=registry::access(args,reg);
+    if(op=="history_list") {
+        const int64_t from=args.getInt("fromMs",0), to=args.getInt("toMs",INT64_MAX);
+        auto list=J::array();
+        for(auto &s:h["snapshots"].items())
+            if(s.getInt("atMs")>=from && s.getInt("atMs")<=to) list.push(put(J::object(),"atMs",s["atMs"],"reason",s["reason"]));
+        return put(J::object(),"snapshots",list,"nowMs",w["nowMs"]);
+    }
+    if(op=="history_at") return history::at(h,args.getInt("atMs",-1));
+    if(op=="metrics_read") return history::metrics(w,args.getInt("fromMs",0),args.getInt("toMs",INT64_MAX));
+    if(op=="forecast_run") return history::forecast(w,args);
+    check(op=="history_mark","Unknown history operation");
+    check(who.full(),"Coordinator required");
+    auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
+    auto snap=history::capture(w,loadOccupancy(db),draft["plan"],devBytes.empty()?devices::empty():J::parse(devBytes),
+                               w.getInt("nowMs"),args.has("reason")?label(args,"reason"):S("window"));
+    history::add(h,snap);
+    db.query("INSERT OR REPLACE INTO documents VALUES('history',?)",{h.dump(-1)});
+    return snap;
+}
 // H05 flow: closures, flow rules, routes and reservations of movable items.
 J flowOperation(Db &db,const S &op,const J &args,const J &draft) {
     auto bytes=db.query("SELECT data FROM documents WHERE id='flow'");
@@ -524,7 +552,16 @@ J workOperation(Db &db,const S &op,const J &args,const J &draft) {
     check(who.role!="observer","Read-only role");
     auto occupancy=loadOccupancy(db);
     const auto regBefore=reg.getInt("revision");
+    const auto clockBefore=w.getInt("nowMs");
     work::command(w,op,args,who,reg,occupancy,plan);
+    if(w.getInt("nowMs")!=clockBefore) {
+        // H06: anonymized snapshot at every 5-minute boundary the clock crossed.
+        auto hb=db.query("SELECT data FROM documents WHERE id='history'");
+        auto h=hb.empty()?history::empty():J::parse(hb);
+        auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
+        history::onStep(h,w,occupancy,plan,devBytes.empty()?devices::empty():J::parse(devBytes),clockBefore,w.getInt("nowMs"));
+        db.query("INSERT OR REPLACE INTO documents VALUES('history',?)",{h.dump(-1)});
+    }
     db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{w.dump(-1)});
     if(reg.getInt("revision")!=regBefore) saveRegistry(db,reg);
     saveOccupancy(db,occupancy);
@@ -569,7 +606,8 @@ J execute(const S &project, const J &args) {
                          op == "layout_list" || op == "layout_get" || op == "layout_published" || op == "layout_scene_status" ||
                          op == "site_route" || op == "site_arrival" || op == "parking_read" ||
                          op == "registry_read" || op == "registry_history" || op == "registry_export" || op == "device_list" || op == "device_journal" ||
-                         op == "work_read" || op == "work_board" || op == "flow_read" || op == "flow_route";
+                         op == "work_read" || op == "work_board" || op == "flow_read" || op == "flow_route" ||
+                         op == "history_list" || op == "history_at" || op == "metrics_read" || op == "forecast_run";
     check(reading || role != "observer", "Read-only role");
     // A nurse writes only bed placement in her own department (checked in the registry).
     static const std::set<S> nurseWrites{"placement_set","work_accept","work_start","work_done","work_transfer_request",
@@ -599,6 +637,12 @@ J execute(const S &project, const J &args) {
         const auto who=registry::access(args,reg);
         auto result=occupancyOperation(db,op,args,draft);
         if(!result.getBool("unchanged")) registry::decorateOccupancy(result,draft["plan"],reg,who);
+        db.query("COMMIT");
+        return result;
+    }
+    if (op.rfind("history_",0)==0 || op=="metrics_read" || op=="forecast_run") {
+        auto bytes=db.query("SELECT data FROM documents WHERE id='draft'");
+        auto result=historyOperation(db,op,args,bytes.empty()?put(J::object(),"revision",n(0),"plan",J::object()):J::parse(bytes));
         db.query("COMMIT");
         return result;
     }
@@ -806,7 +850,7 @@ extern "C" API void aiverseStudioV1(const char *name, const char *dir, const cha
         if (!*name) {
             reply(
                 context, 0,
-                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish, layout_scene_status, site_route, site_arrival, parking_read, parking_set, registry_import, registry_read, registry_history, registry_export, registry_revoke, placement_set, device_list, device_ingest, device_add, device_update, device_assign, device_unassign, device_retire, device_profiles_set, device_config_set, device_alert_ack, device_journal, work_read, work_board, work_step, work_config_set, work_shift_open, work_shift_close, work_handover_accept, work_task_create, work_offer, work_accept, work_start, work_done, work_cancel, work_transfer_request, work_transfer_confirm, work_client, work_sync, flow_read, flow_route, flow_close, flow_open, flow_rule_set, flow_reserve, flow_issue, flow_return or flow_cancel. Devices of any vendor connect through DeviceLink JSON profiles. Roles: coordinator and tester see everything, nurse (with staffId) only her department, observer every department with masked names. Site distances, speeds and clearances are configurable synthetic project parameters, not regulations.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester","nurse"]},"staffId":{"type":"string","description":"Internal staff ID of the nurse making the request"},"importId":{"type":"string"},"staff":{"type":"array"},"episodes":{"type":"array"},"registryRevision":{"type":"integer"},"sinceRegistryRevision":{"type":"integer"},"beforeSeq":{"type":"integer"},"limit":{"type":"integer"},"targetStaffId":{"type":"string"},"placement":{"type":"string","enum":["admit","transfer","release"]},"episodeId":{"type":"string"},"bed":{"type":"string"},"fromBed":{"type":"string"},"devicesRevision":{"type":"integer"},"sinceDevicesRevision":{"type":"integer"},"envelope":{"type":"string","description":"DeviceLink envelope profile ID for device_ingest"},"body":{"description":"Gateway or app upload for device_ingest"},"receiver":{"type":"string"},"timeMs":{"type":"integer"},"identity":{"type":"string"},"kind":{"type":"string","enum":["receiver","badge","band","tag","sensor","watch"]},"label":{"type":"string"},"vendor":{"type":"string"},"model":{"type":"string"},"receiverId":{"type":"string"},"room":{"type":"string"},"type":{"type":"string","enum":["staff","episode","asset","room"]},"target":{"type":"string"},"profiles":{"type":"array"},"profileMode":{"type":"string","enum":["replace","merge"]},"connector":{"type":"string"},"reason":{"type":"string"},"flows":{"type":"array","items":{"type":"string"}},"flow":{"type":"string","enum":["patient","staff","visitor","infectious","clean","dirty","supply"]},"itemId":{"type":"string"},"holderType":{"type":"string","enum":["episode","task"]},"holderId":{"type":"string"},"fromMs":{"type":"integer"},"toMs":{"type":"integer"},"acceptAlternative":{"type":"boolean"},"reservationId":{"type":"string"},"origin":{"type":"string","enum":["demo","bench"]},"acceptDemo":{"type":"boolean"},"candidates":{"type":"array","items":{"type":"string"}},"clientId":{"type":"string"},"online":{"type":"boolean"},"shiftId":{"type":"string"},"minutes":{"type":"integer"},"departmentId":{"type":"string"},"title":{"type":"string"},"sinceWorkRevision":{"type":"integer"},"escalateMs":{"type":"integer"},"handoverMs":{"type":"integer"},"cleaningMs":{"type":"integer"},"clientTimeoutMs":{"type":"integer"},"alertSeq":{"type":"integer"},"minRssi":{"type":"integer"},"hysteresisDb":{"type":"integer"},"dwellMs":{"type":"integer"},"staleMs":{"type":"integer"},"lowBatteryPercent":{"type":"integer"},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"},"from":{"type":"string"},"to":{"type":"string"},"mode":{"type":"string","enum":["trolley","walk"]},"source":{"type":"string","enum":["helipad","ambulance"]},"code":{"type":"string"},"parked":{"type":"integer"},"parkingRevision":{"type":"integer"}}}}])");
+                R"([{"name":"hospital_foundation","description":"Offline synthetic floor and shift. Read, validate, save, start, event, step, sample, move, route, bind, revoke, duty, meeting, close, history, replay, template, underlay_put, underlay_get, occupancy_read, occupancy_set, layout_list, layout_get, layout_published, layout_restore, layout_publish, layout_scene_status, site_route, site_arrival, parking_read, parking_set, registry_import, registry_read, registry_history, registry_export, registry_revoke, placement_set, device_list, device_ingest, device_add, device_update, device_assign, device_unassign, device_retire, device_profiles_set, device_config_set, device_alert_ack, device_journal, work_read, work_board, work_step, work_config_set, work_shift_open, work_shift_close, work_handover_accept, work_task_create, work_offer, work_accept, work_start, work_done, work_cancel, work_transfer_request, work_transfer_confirm, work_client, work_sync, flow_read, flow_route, flow_close, flow_open, flow_rule_set, flow_reserve, flow_issue, flow_return, flow_cancel, history_mark, history_list, history_at, metrics_read or forecast_run. Devices of any vendor connect through DeviceLink JSON profiles. Roles: coordinator and tester see everything, nurse (with staffId) only her department, observer every department with masked names. Site distances, speeds and clearances are configurable synthetic project parameters, not regulations.","schema":{"type":"object","required":["action"],"properties":{"action":{"type":"string"},"role":{"type":"string","enum":["observer","coordinator","tester","nurse"]},"staffId":{"type":"string","description":"Internal staff ID of the nurse making the request"},"importId":{"type":"string"},"staff":{"type":"array"},"episodes":{"type":"array"},"registryRevision":{"type":"integer"},"sinceRegistryRevision":{"type":"integer"},"beforeSeq":{"type":"integer"},"limit":{"type":"integer"},"targetStaffId":{"type":"string"},"placement":{"type":"string","enum":["admit","transfer","release"]},"episodeId":{"type":"string"},"bed":{"type":"string"},"fromBed":{"type":"string"},"devicesRevision":{"type":"integer"},"sinceDevicesRevision":{"type":"integer"},"envelope":{"type":"string","description":"DeviceLink envelope profile ID for device_ingest"},"body":{"description":"Gateway or app upload for device_ingest"},"receiver":{"type":"string"},"timeMs":{"type":"integer"},"identity":{"type":"string"},"kind":{"type":"string","enum":["receiver","badge","band","tag","sensor","watch"]},"label":{"type":"string"},"vendor":{"type":"string"},"model":{"type":"string"},"receiverId":{"type":"string"},"room":{"type":"string"},"type":{"type":"string","enum":["staff","episode","asset","room"]},"target":{"type":"string"},"profiles":{"type":"array"},"profileMode":{"type":"string","enum":["replace","merge"]},"connector":{"type":"string"},"reason":{"type":"string"},"flows":{"type":"array","items":{"type":"string"}},"flow":{"type":"string","enum":["patient","staff","visitor","infectious","clean","dirty","supply"]},"itemId":{"type":"string"},"holderType":{"type":"string","enum":["episode","task"]},"holderId":{"type":"string"},"fromMs":{"type":"integer"},"toMs":{"type":"integer"},"acceptAlternative":{"type":"boolean"},"reservationId":{"type":"string"},"origin":{"type":"string","enum":["demo","bench"]},"atMs":{"type":"integer"},"seed":{"type":"integer"},"repeats":{"type":"integer"},"jitterMs":{"type":"integer"},"discharges":{"type":"array"},"arrivals":{"type":"array"},"acceptDemo":{"type":"boolean"},"candidates":{"type":"array","items":{"type":"string"}},"clientId":{"type":"string"},"online":{"type":"boolean"},"shiftId":{"type":"string"},"minutes":{"type":"integer"},"departmentId":{"type":"string"},"title":{"type":"string"},"sinceWorkRevision":{"type":"integer"},"escalateMs":{"type":"integer"},"handoverMs":{"type":"integer"},"cleaningMs":{"type":"integer"},"clientTimeoutMs":{"type":"integer"},"alertSeq":{"type":"integer"},"minRssi":{"type":"integer"},"hysteresisDb":{"type":"integer"},"dwellMs":{"type":"integer"},"staleMs":{"type":"integer"},"lowBatteryPercent":{"type":"integer"},"plan":{"type":"object"},"assetId":{"type":"string"},"mime":{"type":"string"},"pixelWidth":{"type":"integer"},"pixelHeight":{"type":"integer"},"count":{"type":"integer"},"index":{"type":"integer"},"data":{"type":"string"},"revision":{"type":"integer"},"targetRevision":{"type":"integer"},"building":{"type":"string"},"level":{"type":"integer"},"verify":{"type":"boolean"},"beforeRevision":{"type":"integer"},"publishedRevision":{"type":"integer"},"occupancyRevision":{"type":"integer"},"sinceOccupancyRevision":{"type":"integer"},"sinceDraftRevision":{"type":"integer"},"status":{"type":"string","enum":["unknown","free","occupied","closed"]},"run":{"type":"integer"},"seq":{"type":"integer"},"since":{"type":"integer","description":"For read with run, omit the snapshot if its sequence has not changed. Refresh unconditionally when changing roles."},"event":{"type":"object"},"commandId":{"type":"string"},"id":{"type":"string"},"zone":{"type":"string"},"door":{"type":"string","description":"Door code for a 20 second Badge round trip on the supplied path"},"path":{"type":"array","items":{"type":"string"}},"taskId":{"type":"string"},"seconds":{"type":"integer"},"ttl":{"type":"integer"},"owner":{"type":"string"},"enabled":{"type":"boolean"},"from":{"type":"string"},"to":{"type":"string"},"mode":{"type":"string","enum":["trolley","walk"]},"source":{"type":"string","enum":["helipad","ambulance"]},"code":{"type":"string"},"parked":{"type":"integer"},"parkingRevision":{"type":"integer"}}}}])");
             return;
         }
         check(S(name) == "hospital_foundation", "Unknown operation");
