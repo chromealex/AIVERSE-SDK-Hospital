@@ -81,5 +81,5 @@ int main() {
     try { (void)ward::process_layout::compare(linked,plan,1,0,route); }
     catch (const std::invalid_argument&) { mismatch = true; }
     CHECK(mismatch);
-    std::cout << "Hospital synthetic scenario JSON adapter and linked bundle PASS\\n";
+    std::cout << "Hospital synthetic scenario JSON adapter and linked bundle PASS\n";
 }
