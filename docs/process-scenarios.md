@@ -1,0 +1,13 @@
+# H11/H12 · synthetic process scenarios
+
+Development only; no clinical validity or real data. Uses AIVERSE's shared `aiverselib/process/ProcessSimulation.h`; old `forecast_run` is unchanged. The SDK pins a temporary engine integration branch retaining the previous engine revision plus the exact H10 shared header. Re-pin after the main integration and full tests.
+
+Actions under `hospital_foundation`: `process_scenario_run {scenario,seed?}`; `process_scenario_compare {baselineScenario,variantScenario,repeats,seed?}`. Coordinator or tester only, demo source only. The handler returns before opening the project DB. Roles are still synthetic role selectors, not production authentication.
+
+Scenario fields: `horizonMs`, `pools:[{id,capacity}]`, `jobs:[{id,arrivalMs,steps:[{pool,durationMs,jitterMs?}]}]`. Numeric positive stable IDs, no identifying fields; unknown scenario fields rejected. Up to 128 pools, 5000 jobs, 128 steps/job, 100000 total steps, 100 repeats plus engine comparison work budget. All durations in integer ms. Baseline/variant must share IDs, arrivals, horizon. Seed <= 2147483647; derived uint64 seeds are serialized as strings.
+
+Result: completed/queued/inService, observed wait (including elapsed wait of unfinished jobs), resource utilization in permille and maximum queue. Comparison gives paired results, empirical p05/p95 deltas and a first paired sample with resource metrics. Not a confidence interval or medical forecast. No writes.
+
+Studio History panel contains a synthetic ED preset with explicit hypothetical values: registration, triage, exam, diagnostic for every third synthetic job, exit. Adjust the arrival interval, horizon and baseline/variant capacity; compare, see completion and queue summaries. Does not read the building, clinical records or real resource schedules. No bed occupancy across steps, travel, severity, clinical decision, priority, multi-resource acquisition, staff calendars, calibration or live integration.
+
+Acceptance: `node --test tests/process_scenario.mjs`, `python3 tests/process_scenario.py "$AIVERSE_STUDIO_PLUGIN_HOME"` with verified profile; old `tests/history.py`, MCP and native Studio panel smoke and Mac gate. No production use until H08/H09 and later security/data admission.
