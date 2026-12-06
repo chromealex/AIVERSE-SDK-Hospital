@@ -92,7 +92,7 @@ export function ProcessScenario({api, role}) {
         </Select></label>
       </div>
     </div>}
-    <ProcessOptimizerPanel key={preset+JSON.stringify(form)+String(linked)} {...{form,preset,labels,api,role,linked,pending,setPending}}/>
+    <ProcessOptimizerPanel key={preset+JSON.stringify(form)+String(linked)+JSON.stringify(roomMap)+mode+String(context?.publishedRevision)+String(context?.flowRevision)} {...{form,preset,labels,api,role,linked,context,roomMap,mode,pending,setPending}}/>
     {error && <p role="alert">{error}</p>}
     {result && <div className="hf-revision-delta" data-process-result>
       <p>Средняя разница наблюдаемого ожидания: {mins(result.meanWaitDeltaMs)} мин.

@@ -1,6 +1,6 @@
 const HOUR = 3600000
 const MIN = 60000
-export const defaultOptimizer = {budget:10000,fixedCost:0,minCompletedPercent:90,maxMeanWaitMinutes:480,maxGroupWaitMinutes:720,objective:'lowestCost'}
+export const defaultOptimizer = {budget:10000,fixedCost:0,minCompletedPercent:90,maxMeanWaitMinutes:480,maxGroupWaitMinutes:720,maxMeanElapsedMinutes:1440,objective:'lowestCost'}
 function integer(value,min,max,key) {
   if (value === '' || value == null || !Number.isSafeInteger(Number(value)) || Number(value)<min || Number(value)>max)
     throw new Error('Недопустимый параметр: '+key)
@@ -23,16 +23,17 @@ export function scheduledSlotMs(pool,horizon) {
   }
   return total+(horizon-at)*capacity
 }
-export function makeOptimizationRequest(comparison, params, rates={}) {
+export function makeOptimizationRequest(comparison, params, rates={}, allowFixed=false) {
   const b=comparison.baselineScenario, v=comparison.variantScenario
   const budget=integer(params.budget,0,1000000000000,'budget')
   const fixedCost=integer(params.fixedCost,0,1000000000000,'fixedCost')
   const minPercent=integer(params.minCompletedPercent,0,100,'minCompletedPercent')
   const maxMean=integer(params.maxMeanWaitMinutes,0,527040,'maxMeanWaitMinutes')
   const maxGroup=integer(params.maxGroupWaitMinutes,0,527040,'maxGroupWaitMinutes')
-  if (!['lowestCost','lowestWait'].includes(params.objective)) throw new Error('Недопустимая цель')
+  const maxElapsed=integer(params.maxMeanElapsedMinutes??defaultOptimizer.maxMeanElapsedMinutes,0,527040,'maxMeanElapsedMinutes')
+  if (!['lowestCost','lowestWait','lowestElapsed'].includes(params.objective)) throw new Error('Недопустимая цель')
   const dimensions=choicePools(comparison)
-  if (!dimensions.length) throw new Error('Измените мощность или график хотя бы одного ресурса в варианте')
+  if (!dimensions.length && !allowFixed) throw new Error('Измените мощность или график хотя бы одного ресурса в варианте')
   let count=1
   const choices=dimensions.map(p=>{
     const other=v.pools.find(x=>x.id===p.id)
@@ -52,7 +53,43 @@ export function makeOptimizationRequest(comparison, params, rates={}) {
     if (count>512) throw new Error('Сузьте диапазоны: максимум 512 комбинаций')
     return {pool:p.id,options}
   })
+  // Placement-only search: one zero-cost identity option. All unchanged resource costs belong in fixedCost.
+  if (!choices.length) {
+    const p=b.pools[0]
+    if (!p) throw new Error('Нет ресурсов')
+    choices.push({pool:p.id,options:[{id:1,capacity:p.capacity,calendar:p.calendar||[],cost:0}]})
+  }
   return {action:'process_optimize',scenario:b,choices,limits:{budget,fixedCost,
-    minCompleted:Math.ceil(b.jobs.length*minPercent/100),maxMeanWaitMs:maxMean*MIN,maxGroupMeanWaitMs:maxGroup*MIN,
+    minCompleted:Math.ceil(b.jobs.length*minPercent/100),maxMeanWaitMs:maxMean*MIN,maxGroupMeanWaitMs:maxGroup*MIN,maxMeanElapsedMs:maxElapsed*MIN,
     repeats:comparison.repeats,seed:comparison.seed,top:5,objective:params.objective}}
+}
+
+export function primaryPoolIds(comparison) {
+  return [...new Set(comparison.baselineScenario.jobs.flatMap(j=>j.steps.map(s=>s.pool)))].sort((a,b)=>a-b)
+}
+export function makeSpatialOptimizationRequest(comparison,params,rates,context,roomMap,mode='walk',alternateMap={},relocationCost=0) {
+  if (!context || !Number.isSafeInteger(context.publishedRevision) || context.publishedRevision<1 ||
+      !Number.isSafeInteger(context.flowRevision) || context.flowRevision<0 || !Array.isArray(context.rooms))
+    throw new Error('Загрузите опубликованную планировку')
+  if (!['walk','trolley'].includes(mode)) throw new Error('Недопустимый режим движения')
+  const ids=new Set(context.rooms.map(r=>r.id)), primary=primaryPoolIds(comparison)
+  const poolRooms=primary.map(pool=>{
+    const roomId=roomMap[pool]
+    if (!ids.has(roomId)) throw new Error('Выберите помещение основного этапа: '+pool)
+    return {pool,roomId}
+  })
+  const alternate=poolRooms.map(p=>{
+    const roomId=alternateMap[p.pool]||p.roomId
+    if (!ids.has(roomId)) throw new Error('Недопустимое альтернативное помещение: '+p.pool)
+    return {...p,roomId}
+  })
+  const changed=alternate.some((p,i)=>p.roomId!==poolRooms[i].roomId)
+  const cost=integer(relocationCost,0,1000000000000,'затраты размещения')
+  const request=makeOptimizationRequest(comparison,params,rates,changed)
+  const placements=[{id:1,cost:0,poolRooms}]
+  if (changed) placements.push({id:2,cost,poolRooms:alternate})
+  if (request.choices.reduce((n,x)=>n*x.options.length,1)*placements.length>512)
+    throw new Error('Сузьте диапазоны: максимум 512 комбинаций с размещениями')
+  return {...request,action:'process_layout_optimize',publishedRevision:context.publishedRevision,
+    flowRevision:context.flowRevision,mode,placements}
 }
