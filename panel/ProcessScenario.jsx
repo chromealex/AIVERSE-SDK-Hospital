@@ -14,9 +14,10 @@ export function ProcessScenario({api, role}) {
   const [form, setForm] = useState({...defaultProcessForm})
   const [result, setResult] = useState(null), [error, setError] = useState(''), [pending, setPending] = useState(false)
   const [context, setContext] = useState(null), [roomMap, setRoomMap] = useState({}), [mode, setMode] = useState('walk')
+  const [linked, setLinked] = useState(false)
   if (role !== 'coordinator' && role !== 'tester') return null
   async function loadLayout() {
-    setPending(true); setError(''); setResult(null); setContext(null)
+    setLinked(true); setPending(true); setError(''); setResult(null); setContext(null)
     try {
       const c = await api({action:'process_layout_context', role})
       setContext(c)
@@ -25,7 +26,7 @@ export function ProcessScenario({api, role}) {
   }
   async function run() {
     setPending(true); setError(''); setResult(null)
-    try { setResult(await api({...(context ? makeLayoutComparison(form, context, roomMap, mode) : makeProcessComparison(form)), role})) }
+    try { setResult(await api({...(linked ? makeLayoutComparison(form, context, roomMap, mode) : makeProcessComparison(form)), role})) }
     catch (e) { setError(e.message) } finally { setPending(false) }
   }
   return <section aria-label="What-If" data-process-scenario>
@@ -34,11 +35,11 @@ export function ProcessScenario({api, role}) {
     <div className="hf-row" style={{flexWrap:'wrap'}}>
       {fields.map(([key, title]) => <label key={key}>{title}<Input type="number" disabled={pending}
         value={form[key]} onChange={e => {setForm(prev => ({...prev, [key]: e.target.value})); setResult(null)}}/></label>)}
-      <B disabled={pending} onClick={run}>{pending ? 'Расчёт…' : 'Сравнить сценарии'}</B>
+      <B disabled={pending || (linked && !context)} onClick={run}>{pending ? 'Расчёт…' : 'Сравнить сценарии'}</B>
     </div>
     <div className="hf-row">
       <B disabled={pending} onClick={loadLayout}>{context ? 'Обновить планировку и маршруты' : 'Связать с опубликованной планировкой'}</B>
-      {context && <B disabled={pending} onClick={() => {setContext(null); setResult(null); setError('')}}>Абстрактный сценарий</B>}
+      {linked && <B disabled={pending} onClick={() => {setLinked(false); setContext(null); setResult(null); setError('')}}>Абстрактный сценарий</B>}
     </div>
     {context && <div>
       <small>Планировка {context.publishedRevision} · правила маршрутов {context.flowRevision}. Помещения назначаются явно. Переходы учитывают закрытия и правила потока пациентов; заторы не моделируются.</small>
