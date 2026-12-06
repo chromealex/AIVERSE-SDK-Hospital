@@ -1,0 +1,79 @@
+#pragma once
+#include "ProcessScenario.h"
+#include <aiverselib/process/ProcessOptimizer.h>
+
+namespace ward::process_optimization {
+using namespace process_scenario;
+inline J execute(const J& args) {
+    keys(args,{"action","role","source","scenario","choices","limits"});
+    require(args.getStr("action")=="process_optimize", "Unknown optimizer operation");
+    require(!args.has("role") || args["role"].isString(),"Invalid role");
+    require(!args.has("source") || args["source"].isString(),"Invalid source");
+    const auto role=args.getStr("role","coordinator");
+    require(role=="coordinator" || role=="tester","Coordinator required");
+    require(args.getStr("source","demo")=="demo","Only synthetic demo is enabled");
+    const auto base=parse(args["scenario"]);
+    const auto& l=args["limits"];
+    keys(l,{"budget","fixedCost","minCompleted","maxMeanWaitMs","maxGroupMeanWaitMs","repeats","top","seed","objective"});
+    P::OptimizeLimits limits;
+    constexpr std::int64_t maxCost=1000000000000LL;
+    limits.budget=number(l,"budget",0,maxCost);
+    limits.fixedCost=number(l,"fixedCost",0,maxCost);
+    limits.minCompleted=std::uint32_t(number(l,"minCompleted",0,base.jobs.size()));
+    limits.maxMeanWait=number(l,"maxMeanWaitMs",0,P::maxTime);
+    limits.maxGroupMeanWait=number(l,"maxGroupMeanWaitMs",0,P::maxTime);
+    limits.repeats=std::uint32_t(number(l,"repeats",1,100));
+    limits.top=std::uint32_t(number(l,"top",1,20));
+    limits.seed=std::uint64_t(number(l,"seed",0,2147483647));
+    const auto objective=l.getStr("objective");
+    require(objective=="lowestCost" || objective=="lowestWait","Invalid objective");
+    limits.objective=objective=="lowestCost"?P::Objective::lowestCost:P::Objective::lowestWait;
+    std::vector<P::PoolChoices> choices;
+    require(args["choices"].isArray() && args["choices"].size()<=8,"Expected up to eight choice pools");
+    for (const auto& dimension:args["choices"].items()) {
+        keys(dimension,{"pool","options"});
+        P::PoolChoices d{P::Id(number(dimension,"pool",1,2147483647)),{}};
+        require(dimension["options"].isArray() && dimension["options"].size()<=32,"Expected up to 32 options");
+        for (const auto& option:dimension["options"].items()) {
+            keys(option,{"id","capacity","calendar","cost"});
+            // Reuse the scenario parser for replacement pools and calendars.
+            J pool=J::object(); pool.set("id",n(d.pool)); pool.set("capacity",option["capacity"]);
+            if (option.has("calendar")) pool.set("calendar",option["calendar"]);
+            J pools=J::array(); pools.push(std::move(pool));
+            J doc=J::object(); doc.set("horizonMs",n(base.horizon)); doc.set("pools",std::move(pools)); doc.set("jobs",J::array());
+            auto parsed=parse(doc);
+            d.options.push_back({P::Id(number(option,"id",1,2147483647)),std::move(parsed.pools.front()),number(option,"cost",0,maxCost)});
+        }
+        choices.push_back(std::move(d));
+    }
+    const auto result=P::optimize(base,choices,limits);
+    J out=J::object();
+    out.set("schema",n(1)); out.set("synthetic",J::fromBool(true)); out.set("writesToWorkingJournal",n(0));
+    out.set("objective",J::string(objective)); out.set("limits",l);
+    out.set("population",n(base.jobs.size())); out.set("horizonMs",n(base.horizon));
+    out.set("combinations",n(result.combinations)); out.set("evaluated",n(result.evaluated));
+    out.set("overBudget",n(result.overBudget)); out.set("infeasible",n(result.infeasible)); out.set("feasible",n(result.feasible));
+    J ranked=J::array();
+    for (const auto& candidate:result.ranked) {
+        J row=J::object();
+        row.set("cost",n(candidate.cost)); row.set("completedAcrossRuns",n(candidate.completedAcrossRuns));
+        row.set("worstCompleted",n(candidate.worstCompleted)); row.set("meanWaitMs",n(candidate.meanWait));
+        row.set("worstMeanWaitMs",n(candidate.worstMeanWait)); row.set("worstGroupMeanWaitMs",n(candidate.worstGroupMeanWait));
+        J selection=J::array();
+        for (const auto& [pool,id]:candidate.selection) {
+            const auto& d=*std::find_if(choices.begin(),choices.end(),[&](const auto& x){return x.pool==pool;});
+            const auto& option=*std::find_if(d.options.begin(),d.options.end(),[&](const auto& x){return x.id==id;});
+            J selected=J::object(); selected.set("pool",n(pool)); selected.set("optionId",n(id));
+            selected.set("capacity",n(option.pool.capacity)); selected.set("cost",n(option.cost));
+            J calendar=J::array();
+            for (const auto& change:option.pool.calendar) {
+                J item=J::object(); item.set("atMs",n(change.at)); item.set("capacity",n(change.capacity)); calendar.push(std::move(item));
+            }
+            selected.set("calendar",std::move(calendar)); selection.push(std::move(selected));
+        }
+        row.set("selection",std::move(selection)); ranked.push(std::move(row));
+    }
+    out.set("ranked",std::move(ranked));
+    return out;
+}
+} // namespace ward::process_optimization
