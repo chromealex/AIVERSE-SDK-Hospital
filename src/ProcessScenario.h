@@ -33,6 +33,24 @@ inline void keys(const J& obj, std::initializer_list<const char*> allowed) {
         require(known, "Unknown scenario field; only synthetic numeric inputs are accepted");
     }
 }
+inline std::vector<P::Id> poolList(const J& obj, const char* field) {
+    std::vector<P::Id> out;
+    if (!obj.has(field)) return out;
+    const auto& list = obj[field];
+    require(list.isArray() && list.size() <= 16, "Expected up to 16 pool IDs");
+    for (const auto& value : list.items()) {
+        require(value.isNumber(), "Expected an integer pool ID");
+        const auto& text = value.numberLiteral();
+        std::int64_t id = 0;
+        const auto parsed = std::from_chars(text.data(), text.data()+text.size(), id);
+        require(parsed.ec == std::errc{} && parsed.ptr == text.data()+text.size() &&
+                id >= 1 && id <= 2147483647, "Invalid pool ID");
+        out.push_back(P::Id(id));
+    }
+    std::sort(out.begin(),out.end());
+    require(std::adjacent_find(out.begin(),out.end()) == out.end(), "Duplicate pool ID");
+    return out;
+}
 inline P::Scenario parse(const J& doc) {
     keys(doc, {"horizonMs", "pools", "jobs"});
     P::Scenario out{number(doc, "horizonMs", 1, P::maxTime), {}, {}};
@@ -45,17 +63,20 @@ inline P::Scenario parse(const J& doc) {
     }
     std::size_t steps = 0;
     for (const auto& job : doc["jobs"].items()) {
-        keys(job, {"id", "arrivalMs", "steps"});
+        keys(job, {"id", "arrivalMs", "steps", "retainedPools"});
         P::Job j{P::Id(number(job, "id", 1, 2147483647)),
-                 number(job, "arrivalMs", 0, out.horizon - 1), {}};
+                 number(job, "arrivalMs", 0, out.horizon - 1), {}, poolList(job,"retainedPools")};
         require(job["steps"].isArray() && job["steps"].size() <= 128, "Expected up to 128 steps per job");
-        steps += job["steps"].size();
+        steps += job["steps"].size() + j.retainedPools.size();
         require(steps <= 100000, "Scenario step budget");
         for (const auto& step : job["steps"].items()) {
-            keys(step, {"pool", "durationMs", "jitterMs"});
+            keys(step, {"pool", "durationMs", "jitterMs", "additionalPools"});
+            auto extra = poolList(step,"additionalPools");
+            steps += extra.size();
+            require(steps <= 100000, "Scenario claim budget");
             j.steps.push_back({P::Id(number(step, "pool", 1, 2147483647)),
                                number(step, "durationMs", 1, P::maxTime),
-                               step.has("jitterMs") ? number(step, "jitterMs", 0, P::maxTime) : 0});
+                               step.has("jitterMs") ? number(step, "jitterMs", 0, P::maxTime) : 0, std::move(extra)});
         }
         out.jobs.push_back(std::move(j));
     }
@@ -73,6 +94,7 @@ inline J summary(const P::Result& r, P::Time horizon) {
         row.set("maxQueue", n(p.maxQueue));
         row.set("queuedAtEnd", n(p.queuedAtEnd));
         row.set("inServiceAtEnd", n(p.inServiceAtEnd));
+        row.set("occupiedAtEnd", n(p.inServiceAtEnd));
         pools.push(std::move(row));
     }
     auto out = J::object();

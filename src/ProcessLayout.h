@@ -64,18 +64,25 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
     require(poolIds == variantIds && !poolIds.contains(travelPool), "Pool sets must match; reserved travel pool ID");
     require(poolIds.size() < 128, "Leave one pool for travel");
     std::map<P::Id,const P::Job*> baselineJobs;
-    for (const auto& j : b.jobs) baselineJobs.emplace(j.id, &j);
+    std::set<P::Id> primaryPools;
+    for (const auto& j : b.jobs) {
+        baselineJobs.emplace(j.id, &j);
+        for (const auto& step : j.steps) primaryPools.insert(step.pool);
+    }
     for (const auto& j : v.jobs) {
         const auto it = baselineJobs.find(j.id);
         require(it != baselineJobs.end(), "Job sets must match");
         const auto& other = *it->second;
-        require(j.arrival == other.arrival && j.steps.size() == other.steps.size(), "Job paths must match");
+        require(j.arrival == other.arrival && j.steps.size() == other.steps.size() &&
+                j.retainedPools == other.retainedPools, "Job paths and retained claims must match");
         for (std::size_t k=0;k<j.steps.size();++k)
-            require(j.steps[k].pool == other.steps[k].pool, "Job paths must match");
+            require(j.steps[k].pool == other.steps[k].pool &&
+                    j.steps[k].additionalPools == other.steps[k].additionalPools, "Job paths and step claims must match");
     }
     const auto available = rooms(plan);
     std::map<P::Id,S> codes;
-    require(args["poolRooms"].isArray() && args["poolRooms"].size() == poolIds.size(), "Assign one room per pool");
+    require(args["poolRooms"].isArray() && args["poolRooms"].size() >= primaryPools.size() &&
+            args["poolRooms"].size() <= poolIds.size(), "Assign one room per primary pool");
     for (const auto& item : args["poolRooms"].items()) {
         keys(item, {"pool","roomId"});
         const auto pool = P::Id(number(item,"pool",1,2147483647));
@@ -85,6 +92,7 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
         require(poolIds.contains(pool) && codes.emplace(pool,it->second->getStr("code")).second,
                 "Invalid or duplicate pool mapping");
     }
+    for (auto id : primaryPools) require(codes.contains(id), "Missing primary pool room");
     std::map<std::pair<S,S>,P::Time> cache;
     auto legs = J::array();
     auto travel = [&](P::Id from, P::Id to) -> P::Time {
