@@ -1,4 +1,5 @@
 #include "src/ProcessScenario.h"
+#include "src/ProcessLayout.h"
 #include <iostream>
 
 using ward::process_scenario::execute;
@@ -55,5 +56,30 @@ int main() {
     CHECK(rejected(invalid));
     args.member("scenario").set("patientName", J::string("not allowed"));
     CHECK(rejected(args));
-    std::cout << "Hospital synthetic scenario JSON adapter PASS\n";
+    // A linked pathway maps only primary service pools. Retained and auxiliary
+    // resources stay held/acquired correctly during inserted travel steps.
+    const auto plan = J::parse(R"({"items":[{"kind":"room","id":"W","code":"WARD"},{"kind":"room","id":"O","code":"OR"}]})");
+    const auto routeScenario = J::parse(R"({"horizonMs":10000,"pools":[{"id":1,"capacity":1},{"id":2,"capacity":1},{"id":3,"capacity":1},{"id":4,"capacity":1}],"jobs":[{"id":1,"arrivalMs":0,"retainedPools":[4],"steps":[{"pool":1,"durationMs":100},{"pool":2,"durationMs":200,"additionalPools":[3]},{"pool":1,"durationMs":300}]}]})");
+    auto linked = J::parse(R"({"action":"process_layout_compare","role":"tester","publishedRevision":1,"flowRevision":0,"repeats":2,"poolRooms":[{"pool":1,"roomId":"W"},{"pool":2,"roomId":"O"}],"mode":"trolley"})");
+    linked.set("baselineScenario",routeScenario);
+    linked.set("variantScenario",routeScenario);
+    int routed = 0;
+    auto route = [&](const std::string&,const std::string&,bool trolley) {
+        ++routed;
+        if (!trolley) throw std::invalid_argument("Wrong mode");
+        return J::parse(R"({"reachable":true,"seconds":1,"steps":[]})");
+    };
+    const auto mapped = ward::process_layout::compare(linked,plan,1,0,route);
+    CHECK(routed == 2 && mapped["travelLegs"].size() == 2);
+    CHECK(mapped["sampleBaseline"].getInt("completed") == 1);
+    CHECK(mapped["sampleBaseline"]["pools"][std::size_t(3)].getInt("busyMs") == 2600);
+    CHECK(mapped["sampleBaseline"]["pools"][std::size_t(2)].getInt("busyMs") == 200);
+    CHECK(mapped["sampleBaseline"]["pools"][std::size_t(4)].getInt("busyMs") == 2000);
+    CHECK(mapped.getInt("meanWaitDeltaMs") == 0);
+    linked.member("variantScenario").member("jobs").at(0).member("steps").at(1).set("additionalPools",J::array());
+    bool mismatch = false;
+    try { (void)ward::process_layout::compare(linked,plan,1,0,route); }
+    catch (const std::invalid_argument&) { mismatch = true; }
+    CHECK(mismatch);
+    std::cout << "Hospital synthetic scenario JSON adapter and linked bundle PASS\\n";
 }
