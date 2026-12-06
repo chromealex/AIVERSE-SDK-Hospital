@@ -52,7 +52,19 @@ def main(profile):
         bed = next(p for p in clipped['pools'] if p['id']==4)
         assert bed['busyMs']==5 and bed['occupiedAtEnd']==1
         assert sorted(str(p.relative_to(path)) for p in path.rglob('*')) == before
-        print('H11/H12 synthetic pathway, paired comparisons, H11c retained beds, isolation and validation PASS')
+        calendar=dict(horizonMs=20,pools=[dict(id=1,capacity=1,calendar=[
+            dict(atMs=0,capacity=0),dict(atMs=5,capacity=1),dict(atMs=8,capacity=0),dict(atMs=12,capacity=1)])],
+            jobs=[dict(id=1,arrivalMs=0,steps=[dict(pool=1,durationMs=5)]),
+                  dict(id=2,arrivalMs=1,steps=[dict(pool=1,durationMs=2)]),
+                  dict(id=3,arrivalMs=6,priority=100,steps=[dict(pool=1,durationMs=2)])])
+        scheduled=call('process_scenario_run',scenario=calendar)['result']
+        pool=scheduled['pools'][0]
+        assert scheduled['completed']==3
+        assert pool['availableSlotMs']==11 and pool['overCapacitySlotMs']==2
+        assert pool['scheduledUtilizationPermille']==636
+        assert scheduled['priorityGroups'][1]['priority']==100 and scheduled['priorityGroups'][1]['meanObservedWaitMs']==6
+        assert sorted(str(p.relative_to(path)) for p in path.rglob('*')) == before
+        print('H11/H12 synthetic pathway, paired comparisons, H11c leases, H12b calendar and isolation PASS')
 
 if __name__ == '__main__':
     main(Path(sys.argv[1]).resolve())

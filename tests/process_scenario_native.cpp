@@ -81,5 +81,20 @@ int main() {
     try { (void)ward::process_layout::compare(linked,plan,1,0,route); }
     catch (const std::invalid_argument&) { mismatch = true; }
     CHECK(mismatch);
-    std::cout << "Hospital synthetic scenario JSON adapter and linked bundle PASS\n";
+    const auto schedule = J::parse(R"({"action":"process_scenario_run","role":"tester","scenario":{"horizonMs":20,"pools":[{"id":1,"capacity":1,"calendar":[{"atMs":0,"capacity":0},{"atMs":5,"capacity":1},{"atMs":8,"capacity":0},{"atMs":12,"capacity":1}]}],"jobs":[{"id":1,"arrivalMs":0,"steps":[{"pool":1,"durationMs":5}]},{"id":2,"arrivalMs":1,"steps":[{"pool":1,"durationMs":2}]},{"id":3,"arrivalMs":6,"priority":100,"steps":[{"pool":1,"durationMs":2}]}]}})");
+    const auto calendar = execute(schedule)["result"];
+    const auto& metric = calendar["pools"][std::size_t(0)];
+    CHECK(metric.getInt("busyMs") == 9 && metric.getInt("availableSlotMs") == 11);
+    CHECK(metric.getInt("overCapacitySlotMs") == 2 && metric.getInt("scheduledUtilizationPermille") == 636);
+    CHECK(metric.getInt("availableAtEnd") == 1 && calendar.getInt("completed") == 3);
+    const auto& groups = calendar["priorityGroups"];
+    CHECK(groups.size() == 2 && groups[std::size_t(1)].getInt("priority") == 100);
+    CHECK(groups[std::size_t(1)].getInt("meanObservedWaitMs") == 6);
+    auto malformed = schedule;
+    malformed.member("scenario").member("pools").at(0).set("calendar",J::parse("[{\"atMs\":0,\"capacity\":2}]"));
+    CHECK(rejected(malformed));
+    malformed = schedule;
+    malformed.member("scenario").member("jobs").at(0).set("priority",J::number(std::int64_t(101)));
+    CHECK(rejected(malformed));
+    std::cout << "Hospital synthetic scenario JSON adapter, linked bundle and calendar PASS\n";
 }
