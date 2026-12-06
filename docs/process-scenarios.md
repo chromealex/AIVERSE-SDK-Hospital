@@ -24,3 +24,9 @@ node --test tests/process_scenario.mjs
 ```
 
 This test exercises the actual engine JSON adapter, not the plugin host; the headless profile and Studio tests remain mandatory. Unknown or repeated keys, wrong role/source, and non-integer numeric literals are refused. Roles are still not production authentication.
+
+## H11c — совместные ресурсы и удержание коек
+
+Optional `additionalPools:[id,...]` per step and `retainedPools:[id,...]` per job (up to 16 distinct IDs each). All step claims and first-step retained claims are atomic; retained claims stay held through all waits and steps and release after the last step. Retained and transient pools must be globally disjoint. One slot per ID. SDK caps total claims at 100000; comparison also obeys engine budget. `occupiedAtEnd` aliases the existing resource `inServiceAtEnd` including retained occupancy; queue counts per resource can overlap. Old inputs remain valid.
+
+Studio What-If includes a synthetic surgical preset with admission, simultaneous room/surgeon/anesthesiologist/equipment, recovery and cleaning. Bed capacity is held from first dispatch to the end of cleaning. Staff and equipment are configurable aggregate pools, not authenticated individuals or actual bed IDs. No clinical guidance, schedules, emergency priority, or real calibration. Layout mode uses the primary service locations only; staff/equipment and retained beds remain abstract. See tests/process_surgery.mjs and tests/process_scenario_native.cpp.

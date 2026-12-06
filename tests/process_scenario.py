@@ -40,7 +40,19 @@ def main(profile):
                 pass
             else:
                 raise AssertionError('invalid scenario accepted')
-        print('H11/H12 synthetic pathway, paired comparisons, isolation and validation PASS')
+        multi = dict(horizonMs=40,pools=[dict(id=i,capacity=1) for i in range(1,5)],
+                     jobs=[dict(id=i,arrivalMs=i-1,retainedPools=[4],
+                                steps=[dict(pool=1,durationMs=2),dict(pool=2,durationMs=4,additionalPools=[3]),dict(pool=1,durationMs=3)])
+                           for i in (1,2)] + [dict(id=3,arrivalMs=0,steps=[dict(pool=2,durationMs=10)])])
+        held = call('process_scenario_run',scenario=multi)['result']
+        assert held['completed']==3 and held['meanObservedWaitMs']==8
+        bed = next(p for p in held['pools'] if p['id']==4)
+        assert bed['busyMs']==26 and bed['occupiedAtEnd']==0
+        clipped = call('process_scenario_run',scenario={**multi,'horizonMs':5})['result']
+        bed = next(p for p in clipped['pools'] if p['id']==4)
+        assert bed['busyMs']==5 and bed['occupiedAtEnd']==1
+        assert sorted(str(p.relative_to(path)) for p in path.rglob('*')) == before
+        print('H11/H12 synthetic pathway, paired comparisons, H11c retained beds, isolation and validation PASS')
 
 if __name__ == '__main__':
     main(Path(sys.argv[1]).resolve())
