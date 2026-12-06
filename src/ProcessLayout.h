@@ -74,7 +74,7 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
         require(it != baselineJobs.end(), "Job sets must match");
         const auto& other = *it->second;
         require(j.arrival == other.arrival && j.steps.size() == other.steps.size() &&
-                j.retainedPools == other.retainedPools, "Job paths and retained claims must match");
+                j.retainedPools == other.retainedPools && j.priority == other.priority, "Job paths, priority and retained claims must match");
         for (std::size_t k=0;k<j.steps.size();++k)
             require(j.steps[k].pool == other.steps[k].pool &&
                     j.steps[k].additionalPools == other.steps[k].additionalPools, "Job paths and step claims must match");

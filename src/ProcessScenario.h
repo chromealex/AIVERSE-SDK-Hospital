@@ -3,6 +3,7 @@
 #include <aiverselib/process/ProcessSimulation.h>
 #include <charconv>
 #include <initializer_list>
+#include <map>
 #include <set>
 #include <string>
 
@@ -56,16 +57,29 @@ inline P::Scenario parse(const J& doc) {
     P::Scenario out{number(doc, "horizonMs", 1, P::maxTime), {}, {}};
     require(doc["pools"].isArray() && doc["pools"].size() <= 128, "Expected up to 128 resource pools");
     require(doc["jobs"].isArray() && doc["jobs"].size() <= 5000, "Expected up to 5000 synthetic jobs");
-    for (const auto& pool : doc["pools"].items()) {
-        keys(pool, {"id", "capacity"});
-        out.pools.push_back({P::Id(number(pool, "id", 1, 2147483647)),
-                             std::uint32_t(number(pool, "capacity", 1, 4096))});
-    }
     std::size_t steps = 0;
+    for (const auto& pool : doc["pools"].items()) {
+        keys(pool, {"id", "capacity", "calendar"});
+        P::Pool p{P::Id(number(pool, "id", 1, 2147483647)),
+                  std::uint32_t(number(pool, "capacity", 1, 4096)), {}};
+        if (pool.has("calendar")) {
+            const auto& changes = pool["calendar"];
+            require(changes.isArray() && changes.size() <= 1024, "Invalid resource calendar");
+            steps += changes.size();
+            require(steps <= 100000, "Scenario calendar budget");
+            for (const auto& change : changes.items()) {
+                keys(change, {"atMs", "capacity"});
+                p.calendar.push_back({number(change, "atMs", 0, out.horizon - 1),
+                                      std::uint32_t(number(change, "capacity", 0, p.capacity))});
+            }
+        }
+        out.pools.push_back(std::move(p));
+    }
     for (const auto& job : doc["jobs"].items()) {
-        keys(job, {"id", "arrivalMs", "steps", "retainedPools"});
+        keys(job, {"id", "arrivalMs", "steps", "retainedPools", "priority"});
         P::Job j{P::Id(number(job, "id", 1, 2147483647)),
-                 number(job, "arrivalMs", 0, out.horizon - 1), {}, poolList(job,"retainedPools")};
+                 number(job, "arrivalMs", 0, out.horizon - 1), {}, poolList(job,"retainedPools"),
+                 std::uint32_t(job.has("priority") ? number(job,"priority",0,100) : 0)};
         require(job["steps"].isArray() && job["steps"].size() <= 128, "Expected up to 128 steps per job");
         steps += job["steps"].size() + j.retainedPools.size();
         require(steps <= 100000, "Scenario step budget");
@@ -95,6 +109,11 @@ inline J summary(const P::Result& r, P::Time horizon) {
         row.set("queuedAtEnd", n(p.queuedAtEnd));
         row.set("inServiceAtEnd", n(p.inServiceAtEnd));
         row.set("occupiedAtEnd", n(p.inServiceAtEnd));
+        row.set("availableSlotMs", n(p.availableSlotTime));
+        row.set("overCapacitySlotMs", n(p.overCapacitySlotTime));
+        row.set("availableAtEnd", n(p.availableAtEnd));
+        if (p.availableSlotTime)
+            row.set("scheduledUtilizationPermille", n((p.busyTime-p.overCapacitySlotTime)*1000/p.availableSlotTime));
         pools.push(std::move(row));
     }
     auto out = J::object();
@@ -103,6 +122,28 @@ inline J summary(const P::Result& r, P::Time horizon) {
     out.set("inService", n(r.inService));
     out.set("meanObservedWaitMs", n(r.meanObservedWait));
     out.set("pools", std::move(pools));
+    struct Group { std::int64_t count=0, completed=0, queued=0, inService=0; P::Time wait=0; };
+    std::map<std::uint32_t,Group> groups;
+    for (const auto& job : r.jobs) {
+        auto& g = groups[job.priority];
+        ++g.count;
+        g.wait += job.observedWait;
+        if (job.state == P::State::completed) ++g.completed;
+        else if (job.state == P::State::queued) ++g.queued;
+        else ++g.inService;
+    }
+    auto priorities = J::array();
+    for (const auto& [priority,g] : groups) {
+        auto row = J::object();
+        row.set("priority",n(priority));
+        row.set("count",n(g.count));
+        row.set("completed",n(g.completed));
+        row.set("queued",n(g.queued));
+        row.set("inService",n(g.inService));
+        row.set("meanObservedWaitMs",n(g.wait/g.count));
+        priorities.push(std::move(row));
+    }
+    out.set("priorityGroups",std::move(priorities));
     return out;
 }
 inline J execute(const J& args) {

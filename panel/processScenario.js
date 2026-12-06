@@ -1,9 +1,11 @@
+import {applyResourceCalendar, defaultCalendarForm} from './processCalendars.js'
 const MIN = 60000
 export const resources = [
   {id: 1, name: 'Регистрация'}, {id: 2, name: 'Сортировка'},
   {id: 3, name: 'Осмотр'}, {id: 4, name: 'Диагностика'}, {id: 5, name: 'Выход'}
 ]
 export const defaultProcessForm = {
+  ...defaultCalendarForm,
   patients: 60, interval: 3, horizon: 480,
   triageBase: 2, triageVariant: 3, examBase: 2, examVariant: 3,
   diagnostics: 1, repeats: 20
@@ -30,8 +32,8 @@ export function makeProcessComparison(form) {
     horizonMs: horizon * MIN, jobs,
     pools: [1, triage, exam, diagnostics, 1].map((capacity, i) => ({id: i + 1, capacity}))
   })
-  return {action: 'process_scenario_compare', seed: 204, repeats,
-    baselineScenario: scenario(triageBase, examBase), variantScenario: scenario(triageVariant, examVariant)}
+  return applyResourceCalendar({action: 'process_scenario_compare', seed: 204, repeats,
+    baselineScenario: scenario(triageBase, examBase), variantScenario: scenario(triageVariant, examVariant)},form,'ed')
 }
 
 
@@ -41,6 +43,7 @@ export const surgicalResources = [
   {id: 7, name: 'Анестезиологи'}, {id: 8, name: 'Комплекты оборудования'}, {id: 9, name: 'Медсёстры'}
 ]
 export const defaultSurgicalForm = {
+  ...defaultCalendarForm,
   patients: 20, interval: 15, horizon: 1440, repeats: 20,
   bedsBase: 4, bedsVariant: 6, roomsBase: 2, roomsVariant: 2,
   surgeonsBase: 1, surgeonsVariant: 2, anesthesiaBase: 1, anesthesiaVariant: 2,
@@ -68,8 +71,8 @@ export function makeSurgicalComparison(form) {
       int('surgeons'+suffix,1,100),int('anesthesia'+suffix,1,100),int('equipment'+suffix,1,100),nurses]
       .map((capacity,i) => ({id:i+1,capacity}))
   })
-  return {action:'process_scenario_compare', seed:204, repeats,
-    baselineScenario:scenario('Base'), variantScenario:scenario('Variant')}
+  return applyResourceCalendar({action:'process_scenario_compare', seed:204, repeats,
+    baselineScenario:scenario('Base'), variantScenario:scenario('Variant')},form,'surgery')
 }
 export function layoutResources(preset) {
   return preset === 'surgery' ? surgicalResources.slice(0,4) : resources
