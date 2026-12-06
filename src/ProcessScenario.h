@@ -2,6 +2,8 @@
 #include "engine/data/Json.h"
 #include <aiverselib/process/ProcessSimulation.h>
 #include <charconv>
+#include <initializer_list>
+#include <set>
 #include <string>
 
 namespace ward::process_scenario {
@@ -23,7 +25,9 @@ inline std::int64_t number(const J& obj, const char* key, std::int64_t lo, std::
 inline J n(std::int64_t value) { return J::number(value); }
 inline void keys(const J& obj, std::initializer_list<const char*> allowed) {
     require(obj.isObject(), "Expected scenario object");
+    std::set<std::string> seen;
     for (const auto& member : obj.members()) {
+        require(seen.insert(member.first).second, "Duplicate scenario field");
         bool known = false;
         for (auto k : allowed) if (member.first == k) known = true;
         require(known, "Unknown scenario field; only synthetic numeric inputs are accepted");
@@ -62,48 +66,68 @@ inline J summary(const P::Result& r, P::Time horizon) {
     auto pools = J::array();
     for (const auto& p : r.pools) {
         auto row = J::object();
-        row.set("id", n(p.id)).set("capacity", n(p.capacity)).set("busyMs", n(p.busyTime))
-           .set("utilizationPermille", n(p.busyTime * 1000 / (horizon * p.capacity)))
-           .set("maxQueue", n(p.maxQueue)).set("queuedAtEnd", n(p.queuedAtEnd))
-           .set("inServiceAtEnd", n(p.inServiceAtEnd));
+        row.set("id", n(p.id));
+        row.set("capacity", n(p.capacity));
+        row.set("busyMs", n(p.busyTime));
+        row.set("utilizationPermille", n(p.busyTime * 1000 / (horizon * p.capacity)));
+        row.set("maxQueue", n(p.maxQueue));
+        row.set("queuedAtEnd", n(p.queuedAtEnd));
+        row.set("inServiceAtEnd", n(p.inServiceAtEnd));
         pools.push(std::move(row));
     }
     auto out = J::object();
-    out.set("completed", n(r.completed)).set("queued", n(r.queued)).set("inService", n(r.inService))
-       .set("meanObservedWaitMs", n(r.meanObservedWait)).set("pools", std::move(pools));
+    out.set("completed", n(r.completed));
+    out.set("queued", n(r.queued));
+    out.set("inService", n(r.inService));
+    out.set("meanObservedWaitMs", n(r.meanObservedWait));
+    out.set("pools", std::move(pools));
     return out;
 }
 inline J execute(const J& args) {
+    const auto action = args.getStr("action");
+    if (action == "process_scenario_run") keys(args, {"action", "role", "source", "seed", "scenario"});
+    else if (action == "process_scenario_compare") keys(args, {"action", "role", "source", "seed", "repeats", "baselineScenario", "variantScenario"});
+    else require(false, "Unknown process scenario operation");
+    require(!args.has("role") || args["role"].isString(), "Invalid role");
+    require(!args.has("source") || args["source"].isString(), "Invalid source");
     const auto role = args.getStr("role", "coordinator");
     require(role == "coordinator" || role == "tester", "Coordinator required");
     require(args.getStr("source", "demo") == "demo", "Only synthetic demo is enabled");
     const auto seed = std::uint64_t(args.has("seed") ? number(args, "seed", 0, 2147483647) : 1);
     auto out = J::object();
-    out.set("schema", n(1)).set("synthetic", J::fromBool(true)).set("writesToWorkingJournal", n(0));
-    if (args.getStr("action") == "process_scenario_run") {
+    out.set("schema", n(1));
+    out.set("synthetic", J::fromBool(true));
+    out.set("writesToWorkingJournal", n(0));
+    if (action == "process_scenario_run") {
         const auto s = parse(args["scenario"]);
-        out.set("horizonMs", n(s.horizon)).set("result", summary(P::run(s, seed), s.horizon));
+        out.set("horizonMs", n(s.horizon));
+        out.set("result", summary(P::run(s, seed), s.horizon));
         return out;
     }
-    require(args.getStr("action") == "process_scenario_compare", "Unknown process scenario operation");
     const auto b = parse(args["baselineScenario"]), v = parse(args["variantScenario"]);
     const auto repeats = std::uint32_t(number(args, "repeats", 1, 100));
     const auto c = P::compare(b, v, repeats, seed);
     auto runs = J::array();
     for (const auto& r : c.runs) {
         auto row = J::object();
-        row.set("seed", J::string(std::to_string(r.seed)))
-           .set("baselineWaitMs", n(r.baselineWait)).set("variantWaitMs", n(r.variantWait))
-           .set("baselineCompleted", n(r.baselineCompleted)).set("variantCompleted", n(r.variantCompleted));
+        row.set("seed", J::string(std::to_string(r.seed)));
+        row.set("baselineWaitMs", n(r.baselineWait));
+        row.set("variantWaitMs", n(r.variantWait));
+        row.set("baselineCompleted", n(r.baselineCompleted));
+        row.set("variantCompleted", n(r.variantCompleted));
         runs.push(std::move(row));
     }
     const auto first = c.runs.front().seed;
-    out.set("horizonMs", n(b.horizon)).set("repeats", n(repeats))
-       .set("meanWaitDeltaMs", n(c.meanWaitDelta)).set("p05WaitDeltaMs", n(c.p05WaitDelta))
-       .set("p95WaitDeltaMs", n(c.p95WaitDelta)).set("meanCompletedDelta", n(c.meanCompletedDelta))
-       .set("runs", std::move(runs)).set("sampleSeed", J::string(std::to_string(first)))
-       .set("sampleBaseline", summary(P::run(b, first), b.horizon))
-       .set("sampleVariant", summary(P::run(v, first), v.horizon));
+    out.set("horizonMs", n(b.horizon));
+    out.set("repeats", n(repeats));
+    out.set("meanWaitDeltaMs", n(c.meanWaitDelta));
+    out.set("p05WaitDeltaMs", n(c.p05WaitDelta));
+    out.set("p95WaitDeltaMs", n(c.p95WaitDelta));
+    out.set("meanCompletedDelta", n(c.meanCompletedDelta));
+    out.set("runs", std::move(runs));
+    out.set("sampleSeed", J::string(std::to_string(first)));
+    out.set("sampleBaseline", summary(P::run(b, first), b.horizon));
+    out.set("sampleVariant", summary(P::run(v, first), v.horizon));
     return out;
 }
 } // namespace ward::process_scenario
