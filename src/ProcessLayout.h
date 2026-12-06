@@ -15,6 +15,9 @@ inline void admission(const J& args) {
     else if (action == "process_layout_compare")
         keys(args, {"action","role","source","seed","repeats","baselineScenario","variantScenario",
                     "publishedRevision","flowRevision","poolRooms","mode"});
+    else if (action == "process_layout_optimize")
+        keys(args, {"action","role","source","scenario","choices","limits",
+                    "publishedRevision","flowRevision","placements","mode"});
     else require(false, "Unknown layout scenario operation");
     require(!args.has("role") || args["role"].isString(), "Invalid role");
     require(!args.has("source") || args["source"].isString(), "Invalid source");
@@ -46,8 +49,10 @@ inline J context(const J& plan, std::int64_t published, std::int64_t flowRevisio
     out.set("rooms", std::move(list));
     return out;
 }
+struct RouteUnavailable : std::invalid_argument { using std::invalid_argument::invalid_argument; };
+struct PreparedComparison { J request; J metadata; };
 template<class Route>
-inline J compare(const J& args, const J& plan, std::int64_t published, std::int64_t flowRevision, Route&& route) {
+inline PreparedComparison prepareComparison(const J& args, const J& plan, std::int64_t published, std::int64_t flowRevision, Route&& route) {
     admission(args);
     require(published > 0, "Publish the layout before linking scenarios");
     require(number(args,"publishedRevision",1,10000000) == published, "Published layout changed. Refresh.");
@@ -103,7 +108,7 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
         if (const auto it = cache.find(key); it != cache.end()) return it->second;
         require(cache.size() < 64, "Too many distinct travel legs");
         const auto result = route(a,bcode,mode == "trolley");
-        if (!result.getBool("reachable")) throw std::invalid_argument("No permitted route: " + a + " -> " + bcode);
+        if (!result.getBool("reachable")) throw RouteUnavailable("No permitted route: " + a + " -> " + bcode);
         const auto seconds = result.getInt("seconds",-1);
         require(seconds >= 0 && seconds <= P::maxTime/1000, "Invalid route duration");
         const auto ms = seconds * 1000;
@@ -121,6 +126,7 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
         for (auto& job : doc.member("jobs").itemsMut()) {
             auto steps = J::array();
             P::Id previous = 0;
+            std::int64_t sampleKey = 0;
             for (const auto& step : job["steps"].items()) {
                 const auto pool = P::Id(step.getInt("pool"));
                 if (previous) {
@@ -133,7 +139,10 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
                         used = true;
                     }
                 }
-                steps.push(step);
+                auto service = step;
+                ++sampleKey;
+                if (!service.has("sampleKey")) service.set("sampleKey",n(sampleKey));
+                steps.push(std::move(service));
                 previous = pool;
             }
             job.set("steps",std::move(steps));
@@ -155,13 +164,20 @@ inline J compare(const J& args, const J& plan, std::int64_t published, std::int6
     if (args.has("seed")) normalized.set("seed",args["seed"]);
     normalized.set("baselineScenario", expand(args["baselineScenario"]));
     normalized.set("variantScenario", expand(args["variantScenario"]));
-    auto result = execute(normalized);
+    auto result = J::object();
     result.set("publishedRevision",n(published));
     result.set("flowRevision",n(flowRevision));
     result.set("mode",J::string(mode));
     result.set("poolRooms",args["poolRooms"]);
     result.set("travelPoolId",n(travelPool));
     result.set("travelLegs",std::move(legs));
+    return {std::move(normalized),std::move(result)};
+}
+template<class Route>
+inline J compare(const J& args,const J& plan,std::int64_t published,std::int64_t flowRevision,Route&& route) {
+    auto prepared=prepareComparison(args,plan,published,flowRevision,std::forward<Route>(route));
+    auto result=execute(prepared.request);
+    for (const auto& [key,value]:prepared.metadata.members()) result.set(key,value);
     return result;
 }
 } // namespace ward::process_layout

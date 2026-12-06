@@ -84,13 +84,14 @@ inline P::Scenario parse(const J& doc) {
         steps += job["steps"].size() + j.retainedPools.size();
         require(steps <= 100000, "Scenario step budget");
         for (const auto& step : job["steps"].items()) {
-            keys(step, {"pool", "durationMs", "jitterMs", "additionalPools"});
+            keys(step, {"pool", "durationMs", "jitterMs", "additionalPools", "sampleKey"});
             auto extra = poolList(step,"additionalPools");
             steps += extra.size();
             require(steps <= 100000, "Scenario claim budget");
             j.steps.push_back({P::Id(number(step, "pool", 1, 2147483647)),
                                number(step, "durationMs", 1, P::maxTime),
-                               step.has("jitterMs") ? number(step, "jitterMs", 0, P::maxTime) : 0, std::move(extra)});
+                               step.has("jitterMs") ? number(step, "jitterMs", 0, P::maxTime) : 0, std::move(extra),
+                               std::uint32_t(step.has("sampleKey") ? number(step,"sampleKey",1,2147483647) : 0)});
         }
         out.jobs.push_back(std::move(j));
     }

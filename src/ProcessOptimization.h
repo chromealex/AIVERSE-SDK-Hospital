@@ -4,7 +4,8 @@
 
 namespace ward::process_optimization {
 using namespace process_scenario;
-inline J execute(const J& args) {
+struct Request { P::Scenario base; std::vector<P::PoolChoices> choices; P::OptimizeLimits limits; J rawLimits; };
+inline Request parseRequest(const J& args) {
     keys(args,{"action","role","source","scenario","choices","limits"});
     require(args.getStr("action")=="process_optimize", "Unknown optimizer operation");
     require(!args.has("role") || args["role"].isString(),"Invalid role");
@@ -12,9 +13,10 @@ inline J execute(const J& args) {
     const auto role=args.getStr("role","coordinator");
     require(role=="coordinator" || role=="tester","Coordinator required");
     require(args.getStr("source","demo")=="demo","Only synthetic demo is enabled");
-    const auto base=parse(args["scenario"]);
+    auto base=parse(args["scenario"]);
+    require(!base.jobs.empty(),"Optimizer requires jobs");
     const auto& l=args["limits"];
-    keys(l,{"budget","fixedCost","minCompleted","maxMeanWaitMs","maxGroupMeanWaitMs","repeats","top","seed","objective"});
+    keys(l,{"budget","fixedCost","minCompleted","maxMeanWaitMs","maxGroupMeanWaitMs","maxMeanElapsedMs","repeats","top","seed","objective"});
     P::OptimizeLimits limits;
     constexpr std::int64_t maxCost=1000000000000LL;
     limits.budget=number(l,"budget",0,maxCost);
@@ -22,18 +24,27 @@ inline J execute(const J& args) {
     limits.minCompleted=std::uint32_t(number(l,"minCompleted",0,base.jobs.size()));
     limits.maxMeanWait=number(l,"maxMeanWaitMs",0,P::maxTime);
     limits.maxGroupMeanWait=number(l,"maxGroupMeanWaitMs",0,P::maxTime);
+    if (l.has("maxMeanElapsedMs")) limits.maxMeanElapsed=number(l,"maxMeanElapsedMs",0,P::maxTime);
     limits.repeats=std::uint32_t(number(l,"repeats",1,100));
     limits.top=std::uint32_t(number(l,"top",1,20));
     limits.seed=std::uint64_t(number(l,"seed",0,2147483647));
     const auto objective=l.getStr("objective");
-    require(objective=="lowestCost" || objective=="lowestWait","Invalid objective");
-    limits.objective=objective=="lowestCost"?P::Objective::lowestCost:P::Objective::lowestWait;
+    require(objective=="lowestCost" || objective=="lowestWait" || objective=="lowestElapsed","Invalid objective");
+    limits.objective=objective=="lowestCost"?P::Objective::lowestCost:objective=="lowestWait"?P::Objective::lowestWait:P::Objective::lowestElapsed;
     std::vector<P::PoolChoices> choices;
     require(args["choices"].isArray() && args["choices"].size()<=8,"Expected up to eight choice pools");
+    require(args["choices"].size()>0,"Expected choice pools");
+    std::set<P::Id> known,seen;
+    for (const auto& p:base.pools) known.insert(p.id);
+    std::size_t combinations=1;
     for (const auto& dimension:args["choices"].items()) {
         keys(dimension,{"pool","options"});
         P::PoolChoices d{P::Id(number(dimension,"pool",1,2147483647)),{}};
         require(dimension["options"].isArray() && dimension["options"].size()<=32,"Expected up to 32 options");
+        require(known.contains(d.pool) && seen.insert(d.pool).second && dimension["options"].size()>0,"Invalid optimizer dimension");
+        require(combinations<=512/dimension["options"].size(),"Optimizer combination budget");
+        combinations*=dimension["options"].size();
+        std::set<P::Id> optionIds;
         for (const auto& option:dimension["options"].items()) {
             keys(option,{"id","capacity","calendar","cost"});
             // Reuse the scenario parser for replacement pools and calendars.
@@ -42,11 +53,17 @@ inline J execute(const J& args) {
             J pools=J::array(); pools.push(std::move(pool));
             J doc=J::object(); doc.set("horizonMs",n(base.horizon)); doc.set("pools",std::move(pools)); doc.set("jobs",J::array());
             auto parsed=parse(doc);
-            d.options.push_back({P::Id(number(option,"id",1,2147483647)),std::move(parsed.pools.front()),number(option,"cost",0,maxCost)});
+            const auto id=P::Id(number(option,"id",1,2147483647));
+            require(optionIds.insert(id).second,"Duplicate optimizer option");
+            d.options.push_back({id,std::move(parsed.pools.front()),number(option,"cost",0,maxCost)});
         }
         choices.push_back(std::move(d));
     }
-    const auto result=P::optimize(base,choices,limits);
+    return {std::move(base),std::move(choices),limits,l};
+}
+inline J response(const Request& req,const P::Optimization& result) {
+    const auto& base=req.base; const auto& choices=req.choices; const auto& l=req.rawLimits;
+    const auto objective=l.getStr("objective");
     J out=J::object();
     out.set("schema",n(1)); out.set("synthetic",J::fromBool(true)); out.set("writesToWorkingJournal",n(0));
     out.set("objective",J::string(objective)); out.set("limits",l);
@@ -59,6 +76,7 @@ inline J execute(const J& args) {
         row.set("cost",n(candidate.cost)); row.set("completedAcrossRuns",n(candidate.completedAcrossRuns));
         row.set("worstCompleted",n(candidate.worstCompleted)); row.set("meanWaitMs",n(candidate.meanWait));
         row.set("worstMeanWaitMs",n(candidate.worstMeanWait)); row.set("worstGroupMeanWaitMs",n(candidate.worstGroupMeanWait));
+        row.set("meanElapsedMs",n(candidate.meanElapsed)); row.set("worstMeanElapsedMs",n(candidate.worstMeanElapsed));
         J selection=J::array();
         for (const auto& [pool,id]:candidate.selection) {
             const auto& d=*std::find_if(choices.begin(),choices.end(),[&](const auto& x){return x.pool==pool;});
@@ -75,5 +93,9 @@ inline J execute(const J& args) {
     }
     out.set("ranked",std::move(ranked));
     return out;
+}
+inline J execute(const J& args) {
+    const auto req=parseRequest(args);
+    return response(req,P::optimize(req.base,req.choices,req.limits));
 }
 } // namespace ward::process_optimization
