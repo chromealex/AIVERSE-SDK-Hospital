@@ -33,3 +33,18 @@ export function makeProcessComparison(form) {
   return {action: 'process_scenario_compare', seed: 204, repeats,
     baselineScenario: scenario(triageBase, examBase), variantScenario: scenario(triageVariant, examVariant)}
 }
+
+export function makeLayoutComparison(form, context, roomMap, mode = 'walk') {
+  if (!context || !Number.isSafeInteger(context.publishedRevision) || context.publishedRevision < 1 ||
+      !Number.isSafeInteger(context.flowRevision) || context.flowRevision < 0 || !Array.isArray(context.rooms))
+    throw new Error('Опубликуйте планировку и загрузите помещения')
+  if (!['walk','trolley'].includes(mode)) throw new Error('Недопустимый режим движения')
+  const ids = new Set(context.rooms.map(r => r.id))
+  const poolRooms = resources.map(r => {
+    const roomId = roomMap[r.id]
+    if (!ids.has(roomId)) throw new Error('Выберите помещение: ' + r.name)
+    return {pool: r.id, roomId}
+  })
+  return {...makeProcessComparison(form), action: 'process_layout_compare',
+    publishedRevision: context.publishedRevision, flowRevision: context.flowRevision, poolRooms, mode}
+}
