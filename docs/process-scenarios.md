@@ -11,3 +11,16 @@ Result: completed/queued/inService, observed wait (including elapsed wait of unf
 Studio History panel contains a synthetic ED preset with explicit hypothetical values: registration, triage, exam, diagnostic for every third synthetic job, exit. Adjust the arrival interval, horizon and baseline/variant capacity; compare, see completion and queue summaries. Does not read the building, clinical records or real resource schedules. No bed occupancy across steps, travel, severity, clinical decision, priority, multi-resource acquisition, staff calendars, calibration or live integration.
 
 Acceptance: `node --test tests/process_scenario.mjs`, `python3 tests/process_scenario.py "$AIVERSE_STUDIO_PLUGIN_HOME"` with verified profile; old `tests/history.py`, MCP and native Studio panel smoke and Mac gate. No production use until H08/H09 and later security/data admission.
+
+Focused native adapter verification (no full plugin or Studio build required):
+
+```sh
+mkdir -p "$BUILD_ROOT"
+${CXX:-c++} -std=c++20 -Wall -Wextra -Werror -pedantic -O2 -I. -I"$ENGINE" -I"$ENGINE/libraries/include" \\
+  tests/process_scenario_native.cpp "$ENGINE/engine/data/Json.cpp" "$ENGINE/engine/core/Fixed.cpp" \\
+  -o "$BUILD_ROOT/process_scenario_native"
+"$BUILD_ROOT/process_scenario_native"
+node --test tests/process_scenario.mjs
+```
+
+This test exercises the actual engine JSON adapter, not the plugin host; the headless profile and Studio tests remain mandatory. Unknown or repeated keys, wrong role/source, and non-integer numeric literals are refused. Roles are still not production authentication.

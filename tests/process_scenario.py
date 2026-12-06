@@ -2,8 +2,6 @@
 from pathlib import Path
 import sys
 import tempfile
-import json
-import sqlite3
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'tools'))
