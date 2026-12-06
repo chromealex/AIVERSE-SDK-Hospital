@@ -1,4 +1,5 @@
 import React, {useState} from 'react'
+import {ProcessOptimizerPanel} from './ProcessOptimizerPanel.jsx'
 import {StudioButton as B, StudioInput as Input, StudioSelect as Select} from 'studio-ui'
 import {defaultProcessForm, makeProcessComparison, makeLayoutComparison, resources, defaultSurgicalForm, makeSurgicalComparison, surgicalResources, layoutResources} from './processScenario.js'
 
@@ -91,6 +92,7 @@ export function ProcessScenario({api, role}) {
         </Select></label>
       </div>
     </div>}
+    <ProcessOptimizerPanel key={preset+JSON.stringify(form)+String(linked)} {...{form,preset,labels,api,role,linked,pending,setPending}}/>
     {error && <p role="alert">{error}</p>}
     {result && <div className="hf-revision-delta" data-process-result>
       <p>Средняя разница наблюдаемого ожидания: {mins(result.meanWaitDeltaMs)} мин.
