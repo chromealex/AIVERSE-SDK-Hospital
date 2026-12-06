@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react'
 import {StudioButton as B, StudioSelect as Select, StudioInput as Input} from 'studio-ui'
 import {clock} from './work.js'
+import {ProcessScenario} from './ProcessScenario.jsx'
 
 const MIN = 60000
 export function bedCounts(beds) {
@@ -62,6 +63,7 @@ export function History({api, role, close, initial}) {
         {forecast.runs.map(r => <div key={r.seed}>Повтор {r.seed}: ожидание {(r.baseline.meanWaitMs / MIN).toFixed(1)} → {(r.variant.meanWaitMs / MIN).toFixed(1)} мин
           ({r.deltaMeanWaitMs <= 0 ? '' : '+'}{(r.deltaMeanWaitMs / MIN).toFixed(1)})</div>)}
       </div>}
+      <ProcessScenario api={api} role={role} key={role}/>
     </section>
   </div>
 }
