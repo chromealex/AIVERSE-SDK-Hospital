@@ -95,6 +95,9 @@ inline J execute(const J& args,const J& plan,std::int64_t published,std::int64_t
     auto out=process_optimization::response(req,total);
     auto& rows=out.member("ranked").itemsMut();
     for (std::size_t i=0;i<rows.size();++i) rows[i].set("placementId",n(ranked[i].placement));
+    process_optimization::attachHoldout(req,total,out,[&](std::size_t i)->const P::Scenario& {
+        return std::find_if(ready.begin(),ready.end(),[&](const auto& p){return p.id==ranked[i].placement;})->scenario;
+    });
     out.set("routeRejected",n(routeRejected)); out.set("placements",std::move(placementRows));
     out.set("publishedRevision",n(published)); out.set("flowRevision",n(flowRevision)); out.set("mode",J::string(mode));
     return out;

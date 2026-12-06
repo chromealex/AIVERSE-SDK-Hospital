@@ -1,10 +1,11 @@
 #pragma once
 #include "ProcessScenario.h"
-#include <aiverselib/process/ProcessOptimizer.h>
+#include <aiverselib/process/ProcessValidation.h>
+#include <optional>
 
 namespace ward::process_optimization {
 using namespace process_scenario;
-struct Request { P::Scenario base; std::vector<P::PoolChoices> choices; P::OptimizeLimits limits; J rawLimits; };
+struct Request { P::Scenario base; std::vector<P::PoolChoices> choices; P::OptimizeLimits limits; J rawLimits; std::optional<P::HoldoutLimits> holdout; };
 inline Request parseRequest(const J& args) {
     keys(args,{"action","role","source","scenario","choices","limits"});
     require(args.getStr("action")=="process_optimize", "Unknown optimizer operation");
@@ -16,7 +17,7 @@ inline Request parseRequest(const J& args) {
     auto base=parse(args["scenario"]);
     require(!base.jobs.empty(),"Optimizer requires jobs");
     const auto& l=args["limits"];
-    keys(l,{"budget","fixedCost","minCompleted","maxMeanWaitMs","maxGroupMeanWaitMs","maxMeanElapsedMs","repeats","top","seed","objective"});
+    keys(l,{"budget","fixedCost","minCompleted","maxMeanWaitMs","maxGroupMeanWaitMs","maxMeanElapsedMs","repeats","top","seed","objective","holdout"});
     P::OptimizeLimits limits;
     constexpr std::int64_t maxCost=1000000000000LL;
     limits.budget=number(l,"budget",0,maxCost);
@@ -59,7 +60,16 @@ inline Request parseRequest(const J& args) {
         }
         choices.push_back(std::move(d));
     }
-    return {std::move(base),std::move(choices),limits,l};
+    std::optional<P::HoldoutLimits> holdout;
+    if (l.has("holdout")) {
+        const auto& config=l["holdout"];
+        keys(config,{"repeats","arrivalJitterMs","peakPermille"});
+        holdout=P::HoldoutLimits{std::uint32_t(number(config,"repeats",1,100)),
+                                 number(config,"arrivalJitterMs",0,P::maxTime),
+                                 std::uint32_t(number(config,"peakPermille",1000,4000))};
+        P::validateHoldout(base,limits,*holdout);
+    }
+    return {std::move(base),std::move(choices),limits,l,holdout};
 }
 inline J response(const Request& req,const P::Optimization& result) {
     const auto& base=req.base; const auto& choices=req.choices; const auto& l=req.rawLimits;
@@ -94,8 +104,42 @@ inline J response(const Request& req,const P::Optimization& result) {
     out.set("ranked",std::move(ranked));
     return out;
 }
+inline J holdoutStats(const P::HoldoutStats& s) {
+    J row=J::object();
+    row.set("repeats",n(s.repeats)); row.set("passed",n(s.passed));
+    row.set("completionFailures",n(s.completionFailures)); row.set("waitFailures",n(s.waitFailures));
+    row.set("groupFailures",n(s.groupFailures)); row.set("elapsedFailures",n(s.elapsedFailures));
+    row.set("worstCompleted",n(s.worstCompleted)); row.set("completedAcrossRuns",n(s.completedAcrossRuns));
+    row.set("meanWaitMs",n(s.meanWait)); row.set("p95MeanWaitMs",n(s.p95MeanWait));
+    row.set("meanElapsedMs",n(s.meanElapsed)); row.set("worstGroupMeanWaitMs",n(s.worstGroupMeanWait));
+    return row;
+}
+template<class BaseForRank>
+inline void attachHoldout(const Request& req,const P::Optimization& result,J& out,BaseForRank&& baseForRank) {
+    if (!req.holdout) return;
+    const auto& h=*req.holdout;
+    std::vector<P::Scenario> candidates;
+    std::size_t work=0;
+    for (std::size_t i=0;i<result.ranked.size();++i) {
+        auto selected=P::selectedScenario(baseForRank(i),req.choices,result.ranked[i]);
+        P::validateHoldout(selected,req.limits,h);
+        work+=P::validate(selected)+selected.jobs.size()+selected.pools.size();
+        require(work<=1000000/h.repeats,"Aggregate holdout simulation budget");
+        candidates.push_back(std::move(selected));
+    }
+    auto& rows=out.member("ranked").itemsMut();
+    for (std::size_t i=0;i<candidates.size();++i) {
+        const auto checked=P::validateCandidate(candidates[i],req.limits,h);
+        J report=J::object(); report.set("nominal",holdoutStats(checked.nominal)); report.set("peak",holdoutStats(checked.peak));
+        rows[i].set("holdout",std::move(report));
+    }
+    out.set("holdoutCandidates",n(candidates.size()));
+}
 inline J execute(const J& args) {
     const auto req=parseRequest(args);
-    return response(req,P::optimize(req.base,req.choices,req.limits));
+    const auto result=P::optimize(req.base,req.choices,req.limits);
+    auto out=response(req,result);
+    attachHoldout(req,result,out,[&](std::size_t)->const P::Scenario& {return req.base;});
+    return out;
 }
 } // namespace ward::process_optimization

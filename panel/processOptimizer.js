@@ -1,6 +1,6 @@
 const HOUR = 3600000
 const MIN = 60000
-export const defaultOptimizer = {budget:10000,fixedCost:0,minCompletedPercent:90,maxMeanWaitMinutes:480,maxGroupWaitMinutes:720,maxMeanElapsedMinutes:1440,objective:'lowestCost'}
+export const defaultOptimizer = {budget:10000,fixedCost:0,minCompletedPercent:90,maxMeanWaitMinutes:480,maxGroupWaitMinutes:720,maxMeanElapsedMinutes:1440,objective:'lowestCost',holdoutEnabled:1,holdoutRepeats:20,holdoutJitterMinutes:5,holdoutPeakPercent:200}
 function integer(value,min,max,key) {
   if (value === '' || value == null || !Number.isSafeInteger(Number(value)) || Number(value)<min || Number(value)>max)
     throw new Error('Недопустимый параметр: '+key)
@@ -59,9 +59,13 @@ export function makeOptimizationRequest(comparison, params, rates={}, allowFixed
     if (!p) throw new Error('Нет ресурсов')
     choices.push({pool:p.id,options:[{id:1,capacity:p.capacity,calendar:p.calendar||[],cost:0}]})
   }
+  const enabled=integer(params.holdoutEnabled??defaultOptimizer.holdoutEnabled,0,1,'holdoutEnabled')
+  const holdout=enabled?{repeats:integer(params.holdoutRepeats??defaultOptimizer.holdoutRepeats,1,100,'holdoutRepeats'),
+    arrivalJitterMs:integer(params.holdoutJitterMinutes??defaultOptimizer.holdoutJitterMinutes,0,527040,'holdoutJitterMinutes')*MIN,
+    peakPermille:integer(params.holdoutPeakPercent??defaultOptimizer.holdoutPeakPercent,100,400,'holdoutPeakPercent')*10}:null
   return {action:'process_optimize',scenario:b,choices,limits:{budget,fixedCost,
     minCompleted:Math.ceil(b.jobs.length*minPercent/100),maxMeanWaitMs:maxMean*MIN,maxGroupMeanWaitMs:maxGroup*MIN,maxMeanElapsedMs:maxElapsed*MIN,
-    repeats:comparison.repeats,seed:comparison.seed,top:5,objective:params.objective}}
+    repeats:comparison.repeats,seed:comparison.seed,top:5,objective:params.objective,...(holdout?{holdout}:{})}}
 }
 
 export function primaryPoolIds(comparison) {
