@@ -28,6 +28,8 @@ level=int(sys.argv[3]) if len(sys.argv)>3 else 1
 building=sys.argv[4] if len(sys.argv)>4 else 'main'
 items=[o for o in plan['items'] if o.get('level',1)==level and o.get('building','main')==building]
 rooms=[r for r in items if r['kind']=='room']
+if any('portalDepthCm' in o or 'portalRooms' in o for o in items):
+    raise ValueError('Thick-wall portal geometry is not yet supported by the native floor exporter')
 
 if not rooms: raise ValueError('A floor needs at least one room')
 # Massing floors (shell rooms) and large floors build in bulk: plain meshes, no per-piece graph updates.

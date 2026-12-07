@@ -24,3 +24,8 @@ export function portalFaceCuts(items){
   const rooms=items.filter(o=>o.kind==='room')
   return items.flatMap(p=>!hasPortal(p)?[p]:validPortal(p,rooms)?[p,{...portalFar(p),portalFarCut:true}]:[])
 }
+
+export function allPortalsValid(items){
+  const rooms=items.filter(o=>o.kind==='room'), openings=items.filter(o=>['door','window','entrance'].includes(o.kind))
+  return items.filter(hasPortal).every(p=>validPortal(p,rooms)&&!openings.some(q=>q!==p&&openingConflict(p,q)))
+}

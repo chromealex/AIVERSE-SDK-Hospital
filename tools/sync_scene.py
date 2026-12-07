@@ -51,6 +51,8 @@ def floor_items(plan,building,level):
     known={'main'}|{b['id'] for b in plan.get('buildings',[])}
     if building not in known: raise ValueError('Unknown building')
     items=[o for o in plan['items'] if o.get('building','main')==building and o.get('level',1)==level]
+    if any('portalDepthCm' in o or 'portalRooms' in o for o in items):
+        raise ValueError('Thick-wall portal geometry is not yet supported by the native floor exporter')
     if len({o['id'] for o in items})!=len(items) or len({o['code'] for o in items})!=len(items):
         raise ValueError('Fix duplicate object identifiers and codes before export')
     if sum(o['kind']=='room' for o in items)<2:

@@ -74,6 +74,7 @@ import { Work } from './Work.jsx'
 import { Flow } from './Flow.jsx'
 import { History } from './History.jsx'
 import { BimImport } from './BimImport.jsx'
+import { allPortalsValid } from './portalGeometry.js'
 import { CommandCenter } from './CommandCenter.jsx'
 import { canOpenCommandCenter } from './commandCenter.js'
 import { Stock } from './Stock.jsx'
@@ -869,6 +870,7 @@ function App({ api, invoke }) {
   }
   function edit(items, id, nextPlan = plan) {
     const next={...nextPlan,items}
+    if(!allPortalsValid(items)) {flash('Изменение нарушает исходный дверной проход. Сначала удалите проход.');return false}
     if (doc.draft && occupiedConflict(doc.draft.plan,next,occupancy?.beds)) {
       flash('Занятую койку нельзя удалить или перенести в другую палату')
       return false
@@ -953,6 +955,10 @@ function App({ api, invoke }) {
     delete o.connector
     delete o.connectorId
     delete o.passageId
+    delete o.portalDepthCm
+    delete o.portalRooms
+    delete o.ifcGlobalId
+    delete o.ifcOpeningId
     clear()
     clipboard.current = o
     preview(o)
