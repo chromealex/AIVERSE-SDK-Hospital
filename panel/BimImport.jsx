@@ -54,6 +54,11 @@ export function BimImport({api,role,adopt}) {
         {preview.slabOpeningEvidence.slice(0,100).map(d=><p key={d.id}>{d.id} · плита {d.slabId} · этаж {d.storey}: {d.widthM.toFixed(2)} × {d.depthM.toFixed(2)} м · толщина плиты {d.thicknessM.toFixed(2)} м</p>)}
         {preview.slabOpeningEvidence.length>100&&<small>Показаны первые 100 отверстий.</small>}
       </details>}
+      {preview.stairVoidEvidence.length>0&&<details><summary>Геометрические совпадения лестниц и отверстий ({preview.stairVoidEvidence.length})</summary>
+        <p>Кандидаты по геометрии, не явная семантическая связь IFC. Не подтверждают высоту прохода или доступность. Не сохраняются в план и не разрешают экспорт.</p>
+        {preview.stairVoidEvidence.slice(0,100).map(d=><p key={d.connectorId}>{d.connectorId} → {d.openingId} · плита {d.slabId} · этаж {d.storey}</p>)}
+        {preview.stairVoidEvidence.length>100&&<small>Показаны первые 100 совпадений.</small>}
+      </details>}
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}
