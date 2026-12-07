@@ -129,3 +129,15 @@ AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_stair_asse
 ```
 
 Используется доверенное ядро движка stair_assembly.py, implementation 619f8ee686b66d7095636ad93d62fb72ba0f9f2c, и существующие orthogonal_mesh.py/oriented_box_mesh.py. Семь исходных объектов примера сохраняют отдельные ID и трансформации, общий anchor, единицы м и правый базис Y-up. Локальные центры коллайдеров относительно узла GLB; translationM применяется ровно один раз. Проверены выбранные геометрические контакты и соответствие AABB мешей и коллайдеров. Отдельные ресурсы не являются готовым нативным ECS asset или автоматически загружаемым форматом. Не подтверждены все пары пересечений, покрытие ограждениями, безопасность, полнота реального IFC или доступность. Runtime и штатный экспорт не изменены. Предыдущий CI ориентированной физики 47791874548 на 49c726a1 прошёл все девять CTest.
+
+## H15c.4a — синтетическая геометрия шахты
+
+Отдельный preview четырёх стен, этажных проёмов и физических ресурсов на общем движковом ядре lift_shaft.py (implementation c76f6891743baea99b0006dc63caeecd928ac68d):
+
+```sh
+python3 tools/bim_lift_shaft_preview.py examples/bim-lift-shaft.json "$BUILD_ROOT/lift-shaft.glb" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim"
+python3 tools/bim_lift_shaft_preview.py examples/bim-lift-shaft.json "$BUILD_ROOT/lift-shaft.json" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim" --report
+AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_shaft_preview.py
+```
+
+Явно синтетический fixture aiverse-lift-shaft-fixture с полной объявленной геометрией четырёх стен и проёмов. Отчёт aiverse-lift-shaft-preview сохраняет отдельные идентификаторы стен, локальные ресурсы коллизий, объём шахты, объёмы проёмов и уровни остановок. Общий sourceAnchorM в исходном Z-up; translationM, центры, оси и floorY в локальном Y-up, метры. Опциональный явный габарит кабины задаёт геометрический диапазон уровня пола; без него cabinTravel=null. Не является рабочим лифтом или подтверждённым допустимым ходом с инженерными зазорами. GLB содержит только боковые стены, без кабины, дверей, крыши, дна и механизма. Не добавляет реальный IFC-импорт шахты, нативную регистрацию, сохранение, доступность или штатный экспорт.
