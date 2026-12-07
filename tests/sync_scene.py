@@ -129,6 +129,17 @@ class SyncSceneTest(unittest.TestCase):
             sync_scene.sync(self.project,runner=incomplete)
         self.assertFalse(sync_scene.target_dir(self.project,3,'main',1).exists())
 
+    def test_unmodeled_ifc_vertical_geometry_is_not_published(self):
+        plan=json.loads(json.dumps(self.plan))
+        room=next(o for o in plan['items'] if o['kind']=='room')
+        gid='0000000000000000000020'
+        room.update(connector='stairs',connectorId='ifc-vertical-'+gid,ifcConnectorId=gid,ifcLandingCount=2)
+        self.save(2,plan)
+        with self.assertRaisesRegex(ValueError,'Imported vertical connector geometry'):
+            sync_scene.sync(self.project,runner=self.fake_export)
+        self.assertEqual(self.calls,0)
+        self.assertFalse(sync_scene.target_dir(self.project,2,'main',1).exists())
+
     def test_building_path_and_floor_filter(self):
         plan=json.loads(json.dumps(self.plan))
         plan['buildings']=[dict(id='../B',name='Synthetic')]
