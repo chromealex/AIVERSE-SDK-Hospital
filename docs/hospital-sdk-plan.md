@@ -372,3 +372,7 @@ H04 и метрик H06. W4 и W5 — после H05; W6–W8 — после W1 
 ### H15c.2h · адаптер жизненного цикла физических ресурсов ECS
 
 В BIM-ветке движка опубликованы data-only StaticBoxAssetRef и opt-in StaticBoxEcsBindings. Изолированный C++ fake-backend тест прошёл GCC и Clang ASan/UBSan (3 группы на каждом). Нативный World/Scene CTest добавлен, но не выполнен. В SDK на этом этапе только документация границы; подключение runtime и совместимая ревизия отложены до native acceptance. Далее — проверка реального CTest, scheduler/reset hooks, регистрация persistence и полный набор геометрии IFC.
+
+### H15c.2i · ссылки на физические ресурсы в сохранениях
+
+В BIM-ветке движка опубликованы версия 1 кодека StaticBoxAssetRef, opt-in регистрация в PersistentEcsRegistry и адаптер упорядоченного host physics callback/restore. Изолированные тесты GCC и Clang ASan/UBSan выполнены (три группы PASS на каждом, тестовые реализации Archive и bindings). Нативный registry fixture написан, не запущен; scheduler adapter не скомпилирован. Hospital SDK: только документация границы; код runtime и версия движка без изменений. Следующий шаг — нативная приёмка, полная геометрия IFC, проверка совместимости сохранений и внедрение у хоста.
