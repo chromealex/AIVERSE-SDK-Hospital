@@ -50,5 +50,12 @@ jobs:
         run: cmake -S hospital/native -B build/native-bim -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAIVERSE_ROOT="$PWD/engine"
       - name: Build native SDK host
         run: cmake --build build/native-bim --parallel 4 --target hospital_lift_host_smoke
-      - name: Exercise actual SDK lift assets and engine world
-        run: python3 hospital/native/run_smoke.py --engine engine --binary build/native-bim/hospital_lift_host_smoke --work-dir build/native-bim
+      - name: Exercise actual SDK lift assets and scheduled NPC route
+        run: |
+          mkdir -p build/native-bim/replay
+          python3 hospital/native/run_smoke.py --engine engine --binary build/native-bim/hospital_lift_host_smoke --work-dir build/native-bim --trace-output build/native-bim/replay/lift-trace.json --replay-output build/native-bim/replay/lift-trip.glb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hospital-native-lift-replay
+          path: build/native-bim/replay
+          if-no-files-found: error
