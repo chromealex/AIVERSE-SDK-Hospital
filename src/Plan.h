@@ -1,5 +1,6 @@
 #pragma once
 #include "apps/editor/core/StudioPlugin.h"
+#include "FloorElevation.h"
 #include "engine/core/ECS.h"
 #include <algorithm>
 #include <array>
@@ -76,6 +77,14 @@ inline bool route(const J &a, const J &b, const J &door, const S &project) {
 }
 
 inline S buildingOf(const J &o) { return o.has("building") ? label(o, "building") : "main"; }
+inline std::vector<floor_elevation::Anchor> floorAnchors(const J& plan,const S& building) {
+    std::vector<floor_elevation::Anchor> anchors;
+    for(const auto& entry:plan["levels"].items())
+        if(buildingOf(entry)==building && entry.has("elevationCm"))
+            anchors.push_back({integer(entry,"level",0,31),integer(entry,"elevationCm",0,100000)});
+    floor_elevation::validate(anchors);
+    return anchors;
+}
 struct Box {
     int x, y, w, d, level;
     S building;
@@ -139,6 +148,7 @@ inline void shape(const J &plan) {
             check(levels.emplace(building, integer(entry, "level", 0, 31)).second, "Repeated level");
         }
     }
+    for(const auto& building:buildings) (void)floorAnchors(plan,building);
     if (plan.has("underlays")) {
         check(plan["underlays"].isArray() && plan["underlays"].size() <= 512, "Invalid underlays");
         std::set<std::pair<S,int>> seen;

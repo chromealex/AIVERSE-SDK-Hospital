@@ -21,9 +21,10 @@ import tempfile
 
 import signs
 import sync_scene
+from floor_elevation import anchors_for, base_cm
 from scene_ids import entity_id
 
-SITE_EXPORTER_VERSION = 1
+SITE_EXPORTER_VERSION = 2
 
 
 def glb(quads, color, *, name='Site', uvs=None, texture=None, mask=False):
@@ -145,7 +146,12 @@ def site_signs(site):
 def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.render, cutaway=None):
     """floors: {(building, level): exported folder containing Foundation/}. Writes out/ (must not exist)."""
     profiles = plan.get('site', {}).get('profiles', {})
-    level_height = profiles.get('levelHeightCm', 360) / 100
+    nominal_cm = profiles.get('levelHeightCm', 360)
+    level_height = nominal_cm / 100
+    anchors = {b['id']: anchors_for(plan, b['id']) for b in plan.get('buildings', []) if 'site' in b}
+
+    def elevation(building, level):
+        return base_cm(anchors[building], level, nominal_cm) / 100
     placements = {b['id']: b['site'] for b in plan.get('buildings', []) if 'site' in b}
     site = plan.get('site', {})
     # Site bounds in metres, then shift everything to positive map cells with a margin.
@@ -230,8 +236,8 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
                 for x, y in ((r['x'], r['y']), (r['x'] + r['w'], r['y']), (r['x'] + r['w'], r['y'] + r['d']), (r['x'], r['y'] + r['d'])):
                     tx, ty = turn(degrees(at), x, y)
                     corners.append(((tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz))
-                base = (level - 1) * level_height
-                prisms.append((corners, base, base + level_height - .12))
+                base = elevation(building, level)
+                prisms.append((corners, base, elevation(building, level+1) - .12))
             if prisms:
                 key = 'b' + building.encode('utf-8').hex() + f'-l{level}'
                 add('floor', f'{building}-{level}', 'massing', solid(f'massing-{key}', prisms, MUTED), (0, 0), dict(y=0),
@@ -268,7 +274,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
                 (out / target).write_bytes(data)
                 copied[asset] = target
             transform = dict(entity['components'].get('Transform', {}))
-            transform['y'] = round(transform.get('y', 0) + (level - 1) * level_height, 4)
+            transform['y'] = round(transform.get('y', 0) + elevation(building, level), 4)
             # Transform yaw is counter-clockwise; a site quarter turn is clockwise on screen.
             transform['yaw'] = round((transform.get('yaw', 0) - angle) % 360, 4)
             # Keep player ownership (badge and band markers): a map without owned entities ends the match at once.
@@ -277,7 +283,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         for light in floor_map.get('lights', []):
             x, z = place(light['x'], light['z'])
             moved = dict(light, x=round(x, 4), z=round(z, 4), name=f'{prefix}.{light.get("name", "light")}',
-                         height=round(light.get('height', 0) + (level - 1) * level_height, 4))
+                         height=round(light.get('height', 0) + elevation(building, level), 4))
             if 'yaw' in moved:
                 moved['yaw'] = (moved['yaw'] + angle) % 360
             lights.append(moved)
@@ -316,7 +322,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
                 continue
             top = max(o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == h['building'])
             tx, ty = turn(degrees(at), h['x'], h['y'])
-            x, z, y = (tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz, top * level_height + .05
+            x, z, y = (tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz, elevation(h['building'], top+1) + .05
         else:
             x, z, y = h['x'] / 100 + ox, h['y'] / 100 + oz, 0
         add('helipad', h['id'], 'pad', model(f'helipad-{h["id"]}', [flat(-half, -half, half, half)], [.16, .2, .22, 1]),
@@ -397,14 +403,15 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
         schema=1, exporterVersion=SITE_EXPORTER_VERSION, revision=revision, units='metres', origin=[ox, oz],
         map='maps/site.json', levelHeight=level_height,
         buildings=[dict(id=b, **placements[b]) for b in sorted({b for b, _ in floors})],
-        floors=[dict(building=b, level=l) for b, l in sorted(floors)], skipped=list(skipped),
+        floors=[dict(building=b, level=l) for b, l in sorted(floors)],
+        floorElevations=[dict(building=b, level=l, elevationCm=base_cm(anchors[b],l,nominal_cm)) for b,l in sorted(floors)], skipped=list(skipped),
         helipads=helipads, canopies=canopies, roads=len(road_network['edges']) if road_network else 0,
         entities=bindings))
     return len(entities)
 
 
 def site_dir(project, revision, cutaway=None):
-    name = f'site-l{cutaway}' if cutaway else 'site'
+    name = f'site-v{SITE_EXPORTER_VERSION}-l{cutaway}' if cutaway else f'site-v{SITE_EXPORTER_VERSION}'
     return project / '.hospital-demo' / 'scene-cache' / f'v{sync_scene.EXPORTER_VERSION}' / f'r{revision}' / name
 
 
