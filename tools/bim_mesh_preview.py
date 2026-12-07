@@ -39,6 +39,11 @@ def preview_glb(doc,kernel):
             total+=len(m['triangles'])
             if total>MAX_TRIANGLES:raise ValueError('preview triangle budget')
             meshes.append((ident,kind,m))
+    return encode_glb(meshes)
+
+
+def encode_glb(meshes):
+    """Encode already validated synthetic local meshes; callers own validation."""
     anchor=[min(m['originM'][a] for _,_,m in meshes) for a in range(3)]
     g=dict(asset={'version':'2.0','generator':'Hospital synthetic BIM mesh preview'},scene=0,
            scenes=[{'nodes':list(range(len(meshes)))}],nodes=[],meshes=[],accessors=[],bufferViews=[],buffers=[],

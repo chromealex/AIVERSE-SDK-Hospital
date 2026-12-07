@@ -101,3 +101,15 @@ AIVERSE_ORTHOGONAL_MESH=../AIVERSE/tools/importers/bim/orthogonal_mesh.py python
 ## H15c.3b — наклонные поручни и стойки
 
 Поддерживается preview новых stairParts с source ifc-aggregate-oriented-box (центр, правый ортонормированный базис, половинные размеры) и явных post/railId, stairFlightId/flightId. Проверяются размеры, ориентация, уникальность ID и согласованность цепочки принадлежности. Показываются локальные размеры и наклон самой длинной оси, если она однозначна. Это проверка формата доказательств, не независимый IFC-парсинг, не физическое крепление или полная сборка. Сохранение в план, mesh/collider export и runtime не активированы.
+
+## H15c.3c — отдельное GLB preview ориентированных деталей
+
+Используется доверенное ядро движка tools/importers/bim/oriented_box_mesh.py, implementation 5c002fbf797feb348ef0f8849c7b39d3de962047:
+
+```sh
+python3 tools/bim_stair_parts_preview.py examples/bim-stair-parts-preview.json "$BUILD_ROOT/stair-parts.glb" --engine-kernel "$AIVERSE_ROOT/tools/importers/bim/oriented_box_mesh.py"
+python3 tools/bim_stair_parts_preview.py examples/bim-stair-parts-preview.json "$BUILD_ROOT/stair-parts-contact.json" --engine-kernel "$AIVERSE_ROOT/tools/importers/bim/oriented_box_mesh.py" --report
+AIVERSE_ORIENTED_MESH="$AIVERSE_ROOT/tools/importers/bim/oriented_box_mesh.py" python3 tests/bim_stair_parts_preview.py
+```
+
+Отдельный синтетический fixture aiverse-stair-parts-fixture, части и явно заданные терминальные кромки, не полная геометрия лестницы. GLB показывает только детали, не меш марша. Отчёт aiverse-oriented-part-preview содержит OBB с общим anchor и правой Y-up системой, projected separation/near-contact/overlap для явного post/rail и rimMatch для явно выбранной площадки. Это не формат прежнего axis-aligned collision preview; произвольные ориентации нельзя подавать в StaticBoxBatch. Оба режима создают только указанный новый файл. Отчёт не проверяет крепёж, несущую способность, безопасность и пригодность для движения. Runtime, план, IFC импорт и штатный экспорт не меняются.

@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "format": "aiverse-stair-parts-fixture",
+  "synthetic": true,
+  "flights": [
+    {
+      "id": "flight",
+      "connectorId": "stair",
+      "lowerEdgeM": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ]
+      ],
+      "upperEdgeM": [
+        [
+          2,
+          0,
+          3
+        ],
+        [
+          2,
+          1,
+          3
+        ]
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "id": "rail",
+      "connectorId": "stair",
+      "flightId": "flight",
+      "kind": "handrail",
+      "source": "ifc-aggregate-oriented-box",
+      "orientedBox": {
+        "centerM": [
+          1,
+          0,
+          2
+        ],
+        "axes": [
+          [
+            0.7071067811865476,
+            0,
+            0.7071067811865476
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            -0.7071067811865476,
+            0,
+            0.7071067811865476
+          ]
+        ],
+        "halfExtentsM": [
+          1.4,
+          0.05,
+          0.05
+        ]
+      }
+    },
+    {
+      "id": "post",
+      "connectorId": "stair",
+      "flightId": "flight",
+      "railId": "rail",
+      "kind": "post",
+      "source": "ifc-aggregate-rectangular-solid",
+      "bounds": [
+        0.95,
+        -0.05,
+        1.05,
+        0.05,
+        1,
+        2
+      ]
+    },
+    {
+      "id": "landing",
+      "connectorId": "stair",
+      "kind": "landing",
+      "source": "ifc-aggregate-rectangular-solid",
+      "bounds": [
+        2,
+        -0.2,
+        4,
+        1.2,
+        2.8,
+        3
+      ]
+    }
+  ],
+  "landingChecks": [
+    {
+      "flightId": "flight",
+      "landingId": "landing",
+      "terminal": "upper"
+    }
+  ]
+}
