@@ -44,7 +44,8 @@ def build_replay(reference, trace):
             raise ValueError("Native trace node identity differs")
         for n in nodes:
             poses[n["id"]].append(_point(n["translationM"]))
-    if not any(f["riding"] is True for f in frames) or frames[-1]["riding"] or frames[-1]["queuedTrips"] != 0:
+    if (not any(f["riding"] is True for f in frames) or frames[-1]["riding"] or
+            frames[-1]["queuedTrips"] != 0 or frames[-1]["agentPhase"] != 7):
         raise ValueError("Native trace does not contain completed ride")
     json_size = struct.unpack_from("<I", reference, 12)[0]
     data = bytearray(reference[28+json_size:])
@@ -62,8 +63,8 @@ def build_replay(reference, trace):
         doc["bufferViews"].append({"buffer": 0, "byteOffset": start, "byteLength": len(data)-start})
         acc = {"bufferView": index, "componentType": 5126, "count": len(values), "type": kind}
         if bounds:
-            acc["min"] = list(values[0])
-            acc["max"] = list(values[-1])
+            acc["min"] = list(struct.unpack_from("<"+"f"*width,data,start))
+            acc["max"] = list(struct.unpack_from("<"+"f"*width,data,len(data)-4*width))
         doc["accessors"].append(acc)
         return len(doc["accessors"])-1
 
@@ -127,3 +128,43 @@ def build_replay(reference, trace):
     return (struct.pack("<4sII",b"glTF",2,28+len(payload)+len(data))+
             struct.pack("<I4s",len(payload),b"JSON")+payload+
             struct.pack("<I4s",len(data),b"BIN\0")+data)
+
+def verify_replay(reference, replay, trace):
+    """Decode baked animation channels and compare every key to native samples."""
+    source = _reference_json(reference)
+    doc = _reference_json(replay)
+    if doc["extras"].get("viewOnlyNativeReplay") is not True:
+        raise ValueError("Missing replay marker")
+    frames = trace["frames"]
+    start = 28+struct.unpack_from("<I",replay,12)[0]
+    binary = replay[start:]
+    original = reference[28+struct.unpack_from("<I",reference,12)[0]:]
+    if not binary.startswith(original):
+        raise ValueError("Reference geometry changed")
+    anim = doc["animations"][0]
+    channels = {}
+    def read(index,width):
+        acc=doc["accessors"][index];view=doc["bufferViews"][acc["bufferView"]]
+        return list(struct.iter_unpack("<"+"f"*width,binary[view["byteOffset"]:view["byteOffset"]+view["byteLength"]]))
+    for ch in anim["channels"]:
+        node=ch["target"]["node"];sampler=anim["samplers"][ch["sampler"]]
+        if node in channels or sampler["interpolation"]!="STEP" or ch["target"]["path"]!="translation":
+            raise ValueError("Unexpected animation channel")
+        times=read(sampler["input"],1)
+        if len(times)!=len(frames) or any(abs(t[0]-i/20)>1e-5 for i,t in enumerate(times)):
+            raise ValueError("Replay tick clock differs")
+        channels[node]=read(sampler["output"],3)
+    for i,n in enumerate(source["nodes"]):
+        expected=[f["nodes"][i]["translationM"] for f in frames]
+        actual=channels.get(i,[doc["nodes"][i]["translation"]]*len(frames))
+        if len(actual)!=len(expected) or any(abs(a-b)>1e-5 for x,y in zip(actual,expected) for a,b in zip(x,y)):
+            raise ValueError("Replay node differs from native trace")
+    marker=len(doc["nodes"])-1
+    if doc["nodes"][marker]["name"]!="synthetic-equipment-marker" or marker not in channels:
+        raise ValueError("Missing moving equipment marker")
+    actual=channels[marker]
+    offset=[a-b for a,b in zip(actual[0],frames[0]["actorM"])]
+    if len(actual)!=len(frames) or any(abs(a-b-o)>1e-5 for p,f in zip(actual,frames)
+                                       for a,b,o in zip(p,f["actorM"],offset)):
+        raise ValueError("Replay equipment motion differs from native trace")
+    return True
