@@ -1,0 +1,5 @@
+# H15c.2a — preview of explicit stair dimensions
+
+Hospital base 6f01f001e0b331c9fe63638e236d298210138aa5; engine feature 4baff5bd1a65d7595cb0c98a380af83facd4aeed. Preview-only optional neutral stairDimensions for an accepted two-landing stair. Checks finite dimensions, counts and rise against original IFC storey elevations; malformed evidence diagnosed, rejected topology ignored. Nothing persisted or added to the graph. Existing 3D export and trolley gates unchanged. Engine lock unchanged.
+
+Actual isolated Linux: node --test tests/bim_stair_dimensions.mjs, 3/3 PASS, exact blobs f5808e4dc7e8e1fe31d6f0185f5d62821e0943a6 and b109b91f155e8607ad19f5007adefa616d166deb; temporary package type=module. Engine helper 3/3 PASS. Full campus integration suite, JSX build, real IFC, Blender and installed native/Mac acceptance NOT RUN. No safety/geometry validation or release claim. Next: verify geometry, direction and width, slab openings, then lift dimensions and explicit access policy. Only fictional data.

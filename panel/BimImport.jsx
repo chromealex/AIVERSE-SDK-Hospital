@@ -34,6 +34,11 @@ export function BimImport({api,role,adopt}) {
           {preview.plan.levels.filter(l=>l.building===b.id).map(l=><p key={l.level}>{l.ifcName} · {(l.elevationCm/100).toFixed(2)} м от начала кампуса</p>)}
         </div>)}
       </details>
+      {preview.stairDimensionEvidence.length>0&&<details><summary>Размеры лестничных маршей из атрибутов IFC ({preview.stairDimensionEvidence.length})</summary>
+        <p>Справочные данные исходного IFC, согласованные с отметками этажей. Не проверены по геометрии, не сохраняются в план и не разрешают 3D-экспорт.</p>
+        {preview.stairDimensionEvidence.slice(0,100).map(d=><p key={d.id}>{d.id}: подступенков {d.risers}, проступей {d.treads}; высота {(d.riserHeightM*100).toFixed(2)} см, глубина {(d.treadLengthM*100).toFixed(2)} см</p>)}
+        {preview.stairDimensionEvidence.length>100&&<small>Показаны первые 100 маршей.</small>}
+      </details>}
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}
