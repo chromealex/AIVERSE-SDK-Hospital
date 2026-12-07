@@ -1,4 +1,7 @@
 import json
+import hashlib
+import io
+import zipfile
 import os
 from pathlib import Path
 import struct
@@ -7,7 +10,7 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from bim_mesh_preview import load_kernel
-from bim_lift_motion_preview import preview
+from bim_lift_motion_preview import preview, runtime_bundle
 
 KERNELS=[load_kernel(Path(os.environ['AIVERSE_BIM_DIR'])/name) for name in ('lift_motion_layout.py','lift_doors.py','lift_cabin.py','lift_shaft.py','orthogonal_mesh.py')]
 DOC=json.loads((ROOT/'examples/bim-lift-doors.json').read_text())
@@ -30,6 +33,24 @@ class Preview(unittest.TestCase):
         self.assertEqual(n['c-opening-left']['stopMask'],3);self.assertEqual(n['opening-0-left']['stopMask'],1)
         self.assertEqual(n['opening-1-right']['stopMask'],2);self.assertEqual(n['c-opening-left']['slideMm'],[-350,0,0])
         self.assertEqual(n['c-floor']['stopMask'],0);self.assertEqual(n['s']['slideMm'],[0,0,0])
+    def test_runtime_bundle(self):
+        data=runtime_bundle(DOC,*KERNELS)
+        self.assertEqual(data,runtime_bundle(DOC,*KERNELS))
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertEqual(set(archive.namelist()),{'manifest.json','lift-reference.glb','lift-collision-layout.json'})
+            manifest=json.loads(archive.read('manifest.json'))
+            self.assertTrue(manifest['synthetic'] and manifest['experimental'])
+            for name,entry in manifest['files'].items():
+                payload=archive.read(name)
+                self.assertEqual(entry['sha256'],hashlib.sha256(payload).hexdigest())
+                self.assertEqual(entry['bytes'],len(payload))
+            glb,motion=preview(DOC,*KERNELS)
+            self.assertEqual(archive.read('lift-reference.glb'),glb)
+            self.assertEqual(manifest['nodeIds'],[node['id'] for node in motion['nodes']])
+            self.assertEqual(json.loads(archive.read('lift-collision-layout.json'))['motion'],motion)
+        with self.assertRaises(ValueError):
+            runtime_bundle({**DOC,'synthetic':False},*KERNELS)
+
     def test_reject_real(self):
         with self.assertRaises(ValueError):preview({**DOC,'synthetic':False},*KERNELS)
 
