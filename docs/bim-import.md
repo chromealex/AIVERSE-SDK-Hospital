@@ -213,3 +213,19 @@ python3 tools/bim_lift_native_acceptance.py "$BUILD_ROOT/lift-runtime.zip" --nat
 ```
 
 The script validates the bundle, writes exact verified bytes to a temporary directory, invokes the existing engine test executable and propagates failure. It does not install a plugin, launch Studio, or change engine.lock.json. The test is specialized to the synthetic 16-node two-stop south-facing fixture; no real IFC, GPU or production hospital acceptance claimed. New native results remain unconfirmed.
+
+## H15c.11a–11c — experimental native SDK host adapter
+
+Verified engine evidence: AIVERSE 72ac77765f650ac49a5ceb75524795be06e95161, CI 47824094348: 16 distinct CTests including fixture setup, 19 Python tests, all passed. Native SDK adapter uses that exact separate experimental dependency pin (native/engine.lock.json), not the production Studio engine.lock.json.
+
+native/BimLiftAssets.h checks the synthetic manifest, size and SHA-256, exact node inventory, then calls the engine's strict GLB loader and collision-resource validator. It computes a conservative lift envelope from the authored travel geometry and delegates scene registration and graphics activation to BuildingWorldRuntime. Host supplies static shell, obstruction callback, graph owners and normal engine GPU lease. No independent simulation or geometry renderer. The native smoke host links engine libraries, loads exact exported SDK bundle bytes, rejects modified GLB, registers a vacant lift, advances the actual Simulation for a two-stop trip and unloads the scene. The new SDK CI builds this separate target and executes SDK Python and native checks on the pinned engine checkout.
+
+Local focused smoke (existing disposable external build directory; set AIVERSE_ROOT and BUILD_ROOT first):
+
+```sh
+cmake -S native -B "$BUILD_ROOT" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAIVERSE_ROOT="$AIVERSE_ROOT"
+cmake --build "$BUILD_ROOT" --target hospital_lift_host_smoke
+python3 native/run_smoke.py --engine "$AIVERSE_ROOT" --binary "$BUILD_ROOT/hospital_lift_host_smoke" --work-dir "$BUILD_ROOT"
+```
+
+This is the first native-linked SDK integration, not installed Studio plugin runtime. Existing aiverse-studio-1 ABI is JSON request/reply only; it exposes no Simulation/SpatialWorld or render owner. Production ABI, engine lock, version and release are unchanged. Need native SDK CI evidence before claiming success, then explicit shared Studio host scene registration bridge, actual visual demonstration and Mac/Metal acceptance. All data synthetic; no production hospital or accessibility claims.
