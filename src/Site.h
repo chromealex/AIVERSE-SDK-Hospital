@@ -365,7 +365,7 @@ struct Site {
                 bd.roof = bd.roof.x1 == bd.roof.x0 ? r : Rect{std::min(bd.roof.x0, r.x0), std::min(bd.roof.y0, r.y0), std::max(bd.roof.x1, r.x1), std::max(bd.roof.y1, r.y1)};
             }
             bd.footprint = bd.at.map(bd.local);
-            bd.height = int64_t(std::max(0, bd.top)) * prof.levelHeight;
+            bd.height = floor_elevation::base(floorAnchors(plan,id),bd.top+1,prof.levelHeight);
             for (auto &o : plan["items"].items()) {
                 if (o.getStr("kind") != "room") continue;
                 Box b(o);
