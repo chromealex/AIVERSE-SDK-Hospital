@@ -25,7 +25,7 @@ const calendarFields = [
 ]
 const mins = ms => (ms / MIN).toFixed(1)
 const percent = value => value == null ? '—' : (value/10).toFixed(1)
-export function ProcessScenario({api, role}) {
+export function ProcessScenario({api, role, onCompleted}) {
   const [preset, setPreset] = useState('ed')
   const [form, setForm] = useState({...defaultProcessForm})
   const [result, setResult] = useState(null), [error, setError] = useState(''), [pending, setPending] = useState(false)
@@ -44,7 +44,11 @@ export function ProcessScenario({api, role}) {
   }
   async function run() {
     setPending(true); setError(''); setResult(null)
-    try { setResult(await api({...(linked ? makeLayoutComparison(form, context, roomMap, mode, preset) : (surgical ? makeSurgicalComparison(form) : makeProcessComparison(form))), role})) }
+    try {
+      const request={...(linked ? makeLayoutComparison(form,context,roomMap,mode,preset) : (surgical ? makeSurgicalComparison(form) : makeProcessComparison(form))),role}
+      const response=await api(request)
+      setResult(response); onCompleted?.(request,response)
+    }
     catch (e) { setError(e.message) } finally { setPending(false) }
   }
   return <section aria-label="What-If" data-process-scenario>
@@ -92,7 +96,7 @@ export function ProcessScenario({api, role}) {
         </Select></label>
       </div>
     </div>}
-    <ProcessOptimizerPanel key={preset+JSON.stringify(form)+String(linked)+JSON.stringify(roomMap)+mode+String(context?.publishedRevision)+String(context?.flowRevision)} {...{form,preset,labels,api,role,linked,context,roomMap,mode,pending,setPending}}/>
+    <ProcessOptimizerPanel key={preset+JSON.stringify(form)+String(linked)+JSON.stringify(roomMap)+mode+String(context?.publishedRevision)+String(context?.flowRevision)} {...{form,preset,labels,api,role,linked,context,roomMap,mode,pending,setPending,onCompleted}}/>
     {error && <p role="alert">{error}</p>}
     {result && <div className="hf-revision-delta" data-process-result>
       <p>Средняя разница наблюдаемого ожидания: {mins(result.meanWaitDeltaMs)} мин.

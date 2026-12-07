@@ -11,7 +11,7 @@ const fields=[
 ]
 const mins=x=>(x/60000).toFixed(1)
 const holdoutFields=[['holdoutRepeats','Новые прогоны на режим'],['holdoutJitterMinutes','Случайный сдвиг поступления ± мин'],['holdoutPeakPercent','Плотность пика, %']]
-export function ProcessOptimizerPanel({form,preset,labels,api,role,linked,context,roomMap,mode,pending,setPending}) {
+export function ProcessOptimizerPanel({form,preset,labels,api,role,linked,context,roomMap,mode,pending,setPending,onCompleted}) {
   const [params,setParams]=useState({...defaultOptimizer}),[rates,setRates]=useState({})
   const [result,setResult]=useState(null),[error,setError]=useState('')
   const [alternateMap,setAlternateMap]=useState({}),[relocationCost,setRelocationCost]=useState(0)
@@ -27,7 +27,7 @@ export function ProcessOptimizerPanel({form,preset,labels,api,role,linked,contex
   async function run() {
     if(!request || pending) return
     setPending(true);setError('');setResult(null)
-    try {setResult(await api({...request,role}))}
+    try {const input={...request,role};const response=await api(input);setResult(response);onCompleted?.(input,response)}
     catch(e){setError(e.message)}
     finally{setPending(false)}
   }
