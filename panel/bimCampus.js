@@ -1,4 +1,5 @@
 import {importBimPreview} from './bimImport.js'
+import {attachVerticalConnectors} from './bimVertical.js'
 
 const GUID=/^[0-3][0-9A-Za-z_$]{21}$/
 const order=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0
@@ -9,8 +10,10 @@ export function importBimCampus(data) {
   require(data?.schema===1&&data.format==='aiverse-bim'&&data.synthetic===true&&data.units==='m'&&['IFC4','IFC2X3'].includes(data.ifcSchema),'Ожидается синтетический AIVERSE BIM JSON в метрах')
   for(const key of ['buildings','storeys','spaces','doors','diagnostics'])require(Array.isArray(data[key]),'Некорректный BIM: '+key)
   require(data.buildings.length>=1&&data.buildings.length<=16&&data.storeys.length<=496&&data.spaces.length<=2048&&data.doors.length<=4096&&data.diagnostics.length<=8192,'Превышены ограничения BIM кампуса')
+  const vertical=data.verticalConnectors===undefined?[]:data.verticalConnectors
+  require(Array.isArray(vertical)&&vertical.length<=512,'Некорректный список вертикальных связей')
   const ids=new Set()
-  for(const r of [...data.buildings,...data.storeys,...data.spaces,...data.doors]) {
+  for(const r of [...data.buildings,...data.storeys,...data.spaces,...data.doors,...vertical]) {
     require(typeof r?.id==='string'&&r.id.length===22&&GUID.test(r.id)&&!ids.has(r.id),'Некорректный или повторный IFC GlobalID')
     ids.add(r.id)
   }
@@ -50,5 +53,7 @@ export function importBimCampus(data) {
     for(const item of p.items)plan.items.push({...item,building:id})
     diagnostics.push(...part.diagnostics)
   }
-  return {plan,diagnostics,buildingCount:plan.buildings.length,levelCount:plan.levels.length,roomCount:parts.reduce((n,p)=>n+p.roomCount,0),doorCount:parts.reduce((n,p)=>n+p.doorCount,0)}
+  const attached=attachVerticalConnectors(plan.items,vertical)
+  plan.items=attached.items;diagnostics.push(...attached.diagnostics)
+  return {plan,diagnostics,verticalConnectorCount:attached.verticalConnectorCount,buildingCount:plan.buildings.length,levelCount:plan.levels.length,roomCount:parts.reduce((n,p)=>n+p.roomCount,0),doorCount:parts.reduce((n,p)=>n+p.doorCount,0)}
 }

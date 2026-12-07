@@ -1,4 +1,5 @@
 #pragma once
+#include "VerticalTravel.h"
 // Campus site: placed buildings, typed connections between them, helipads, the
 // engine's spline road network, ambulance drop-offs, gates and parking lots.
 // Site coordinates are integer centimetres, x to the east and y to the south
@@ -798,6 +799,7 @@ struct Router {
         S to, kind, via;
         int seconds;
         int64_t cm = 0; // walked distance on the floor plan (lifts and stairs count 0)
+        int64_t riseCm = 0; // separate vertical displacement
     };
     std::map<S, std::vector<Edge>> graph;
     // H05: an optional filter drops closed connectors and connectors reserved for another flow.
@@ -812,13 +814,14 @@ struct Router {
         };
         std::map<S, std::pair<int, S>> typed;
         for (auto &c : plan["site"]["connections"].items()) typed[c.getStr("id")] = {0, c.getStr("kind")};
+        std::map<S,std::vector<floor_elevation::Anchor>> anchors;
         std::map<S, int64_t> lengths;
         for (auto &c : site.summary["connections"].items()) lengths[c.getStr("id")] = c.getInt("lengthCm");
         for (auto &e : links.items()) {
             const S a = e.getStr("from"), b = e.getStr("to");
             if (!byCode.count(a) || !byCode.count(b)) continue;
             int t = 0;
-            int64_t cm = 0;
+            int64_t cm = 0, riseCm = 0;
             S kind, via;
             if (e.has("door")) {
                 kind = "door", via = e.getStr("door");
@@ -834,9 +837,17 @@ struct Router {
                 t = seconds(walked, speed);
             } else if (e.getStr("kind") == "lift" || e.getStr("kind") == "stairs") {
                 kind = e.getStr("kind"), via = e.getStr("connectorId");
-                const int levels = std::abs(Box(*byCode.at(a)).level - Box(*byCode.at(b)).level);
-                if (kind == "stairs" && trolley) continue;
-                t = kind == "lift" ? s.prof.liftWait + s.prof.liftPerLevel * levels : s.prof.stairsPerLevel * levels;
+                const Box start(*byCode.at(a)),end(*byCode.at(b));
+                if(start.building!=end.building||start.level==end.level)continue;
+                const bool stairs=kind=="stairs";
+                if(!vertical_travel::allowed(stairs,e.has("ifcConnectorId"),trolley))continue;
+                if(!anchors.count(start.building))anchors.emplace(start.building,floorAnchors(plan,start.building));
+                const auto& marks=anchors.at(start.building);
+                const auto estimate=vertical_travel::estimate(marks,start.level,end.level,s.prof.levelHeight,
+                    stairs?s.prof.stairsPerLevel:s.prof.liftPerLevel,stairs?0:s.prof.liftWait);
+                t=estimate.seconds;
+                // Keep legacy route JSON unchanged when no explicit elevations.
+                if(!marks.empty())riseCm=estimate.riseCm;
             } else if (e.getStr("kind") == "passage") {
                 via = e.getStr("passageId");
                 auto c = typed.find(via);
@@ -846,14 +857,14 @@ struct Router {
             } else
                 continue;
             if (allow && !allow(kind, via, a, b)) continue;
-            graph[a].push_back({b, kind, via, t, cm});
-            graph[b].push_back({a, kind, via, t, cm});
+            graph[a].push_back({b, kind, via, t, cm, riseCm});
+            graph[b].push_back({a, kind, via, t, cm, riseCm});
         }
     }
     J route(const S &from, const S &to) const {
-        std::map<S, int> best;
+        std::map<S, int64_t> best;
         std::map<S, std::pair<S, const Edge *>> prev;
-        using Q = std::pair<int, S>;
+        using Q = std::pair<int64_t, S>;
         std::priority_queue<Q, std::vector<Q>, std::greater<Q>> q;
         best[from] = 0;
         q.push({0, from});
@@ -873,16 +884,20 @@ struct Router {
         }
         if (!best.count(to)) return put(J::object(), "reachable", flag(false));
         auto steps = J::array();
-        int64_t distance = 0;
+        int64_t distance = 0, rise=0;
         std::vector<J> rev;
         for (S at = to; at != from; at = prev[at].first) {
             const Edge *e = prev[at].second;
             distance += e->cm;
-            rev.push_back(put(J::object(), "from", str(prev[at].first), "to", str(at), "kind", str(e->kind), "via",
-                              str(e->via), "seconds", n(e->seconds)));
+            auto row=put(J::object(), "from", str(prev[at].first), "to", str(at), "kind", str(e->kind), "via",
+                              str(e->via), "seconds", n(e->seconds));
+            if(e->riseCm) {row.set("verticalRiseCm",n(e->riseCm));rise+=e->riseCm;}
+            rev.push_back(std::move(row));
         }
         for (auto i = rev.rbegin(); i != rev.rend(); ++i) steps.push(*i);
-        return put(J::object(), "reachable", flag(true), "seconds", n(best[to]), "distanceCm", n(distance), "steps", steps);
+        auto out=put(J::object(), "reachable", flag(true), "seconds", n(best[to]), "distanceCm", n(distance), "steps", steps);
+        if(rise)out.set("verticalRiseCm",n(rise));
+        return out;
     }
 };
 inline const J *findCode(const J &list, const S &code) {
