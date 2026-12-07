@@ -49,6 +49,11 @@ export function BimImport({api,role,adopt}) {
         </div>)}
         {preview.stairGeometryEvidence.length>100&&<small>Показаны первые 100 профилей.</small>}
       </details>}
+      {preview.slabOpeningEvidence.length>0&&<details><summary>Сквозные отверстия перекрытий IFC ({preview.slabOpeningEvidence.length})</summary>
+        <p>Справочные размеры проёмов. Связь с лестницей, свободное пространство и несущая конструкция не подтверждены. Отверстия не сохраняются в план и не вырезаются при экспорте.</p>
+        {preview.slabOpeningEvidence.slice(0,100).map(d=><p key={d.id}>{d.id} · плита {d.slabId} · этаж {d.storey}: {d.widthM.toFixed(2)} × {d.depthM.toFixed(2)} м · толщина плиты {d.thicknessM.toFixed(2)} м</p>)}
+        {preview.slabOpeningEvidence.length>100&&<small>Показаны первые 100 отверстий.</small>}
+      </details>}
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}

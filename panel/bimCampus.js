@@ -2,6 +2,7 @@ import {importBimPreview} from './bimImport.js'
 import {attachVerticalConnectors} from './bimVertical.js'
 import {inspectStairDimensions} from './bimStairDimensions.js'
 import {inspectStairGeometry} from './bimStairGeometry.js'
+import {inspectSlabOpenings} from './bimSlabOpenings.js'
 
 const GUID=/^[0-3][0-9A-Za-z_$]{21}$/
 const order=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0
@@ -61,5 +62,7 @@ export function importBimCampus(data) {
   diagnostics.push(...dimensions.diagnostics)
   const geometry=inspectStairGeometry(vertical,dimensions.evidence,plan.items,alignedSpaces)
   diagnostics.push(...geometry.diagnostics)
-  return {plan,diagnostics,stairGeometryEvidence:geometry.evidence,stairDimensionEvidence:dimensions.evidence,verticalConnectorCount:attached.verticalConnectorCount,buildingCount:plan.buildings.length,levelCount:plan.levels.length,roomCount:parts.reduce((n,p)=>n+p.roomCount,0),doorCount:parts.reduce((n,p)=>n+p.doorCount,0)}
+  const voids=inspectSlabOpenings(data.slabOpenings===undefined?[]:data.slabOpenings,storeys,new Set([...ids,...data.doors.map(d=>d.openingId)]))
+  diagnostics.push(...voids.diagnostics)
+  return {plan,diagnostics,slabOpeningEvidence:voids.evidence,stairGeometryEvidence:geometry.evidence,stairDimensionEvidence:dimensions.evidence,verticalConnectorCount:attached.verticalConnectorCount,buildingCount:plan.buildings.length,levelCount:plan.levels.length,roomCount:parts.reduce((n,p)=>n+p.roomCount,0),doorCount:parts.reduce((n,p)=>n+p.doorCount,0)}
 }
