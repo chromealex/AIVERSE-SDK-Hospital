@@ -141,3 +141,13 @@ AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_shaft
 ```
 
 Явно синтетический fixture aiverse-lift-shaft-fixture с полной объявленной геометрией четырёх стен и проёмов. Отчёт aiverse-lift-shaft-preview сохраняет отдельные идентификаторы стен, локальные ресурсы коллизий, объём шахты, объёмы проёмов и уровни остановок. Общий sourceAnchorM в исходном Z-up; translationM, центры, оси и floorY в локальном Y-up, метры. Опциональный явный габарит кабины задаёт геометрический диапазон уровня пола; без него cabinTravel=null. Не является рабочим лифтом или подтверждённым допустимым ходом с инженерными зазорами. GLB содержит только боковые стены, без кабины, дверей, крыши, дна и механизма. Не добавляет реальный IFC-импорт шахты, нативную регистрацию, сохранение, доступность или штатный экспорт.
+
+## H15c.4b — оболочка кабины и шахта
+
+```sh
+python3 tools/bim_lift_cabin_preview.py examples/bim-lift-cabin.json "$BUILD_ROOT/lift-cabin.glb" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim"
+python3 tools/bim_lift_cabin_preview.py examples/bim-lift-cabin.json "$BUILD_ROOT/lift-cabin.json" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim" --report
+AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_cabin_preview.py
+```
+
+Доверенные ядра движка lift_cabin.py (implementation 0b4e83e7dedab31278a1ead4d7c23bb626388caf), lift_shaft.py и orthogonal_mesh.py. Синтетическая сцена из десяти деталей: четыре стены шахты и шесть панелей кабины в исходном положении. Отдельный JSON сохраняет ID, группы shaft/cabin, movingIds, общий anchor, локальные коллайдеры, диапазон отметок пола Y-up и совмещения проёмов. Перемещение в следующий этаж задаётся геометрическим offsetM, а не физическим управлением. Сами GLB-узлы не анимируются и не являются нативной кинематической сборкой. Отчёт не создаёт створки, направляющие, мостик/порог, контроллер движения, реальные IFC-связи или сертификат доступности. Штатный runtime и экспорт не изменены.
