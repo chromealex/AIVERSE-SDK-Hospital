@@ -14,12 +14,18 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('fixture',type=Path);p.add_argument('output',type=Path)
     p.add_argument('--engine-bim-dir',required=True,type=Path,help='trusted local engine BIM kernels directory')
-    p.add_argument('--layout',action='store_true',help='write immutable native pose-binding JSON instead of reference GLB')
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument('--layout',action='store_true',help='write immutable native pose-binding JSON instead of reference GLB')
+    modes.add_argument('--collision-layout',action='store_true',help='write immutable motion and local box bounds for native publication')
     args=p.parse_args()
     if args.fixture.stat().st_size>1024*1024:p.error('fixture size budget')
     kernels=[load_kernel(args.engine_bim_dir/name) for name in ('lift_motion_layout.py','lift_doors.py','lift_cabin.py','lift_shaft.py','orthogonal_mesh.py')]
-    glb,binding=preview(json.loads(args.fixture.read_text()),*kernels)
-    data=(json.dumps(binding,indent=2,allow_nan=False)+'\n').encode() if args.layout else glb
+    doc=json.loads(args.fixture.read_text())
+    if args.collision_layout:
+        data=(json.dumps(kernels[0].collision_layout(doc,*kernels[1:]),indent=2,allow_nan=False)+'\n').encode()
+    else:
+        glb,binding=preview(doc,*kernels)
+        data=(json.dumps(binding,indent=2,allow_nan=False)+'\n').encode() if args.layout else glb
     with args.output.open('xb') as f:f.write(data)
 
 

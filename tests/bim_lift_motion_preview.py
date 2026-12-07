@@ -33,4 +33,17 @@ class Preview(unittest.TestCase):
     def test_reject_real(self):
         with self.assertRaises(ValueError):preview({**DOC,'synthetic':False},*KERNELS)
 
+    def test_collision_layout(self):
+        data,motion=preview(DOC,*KERNELS)
+        layout=KERNELS[0].collision_layout(DOC,*KERNELS[1:])
+        self.assertEqual(layout['motion'],motion)
+        self.assertEqual(layout['format'],'aiverse-lift-collision-layout')
+        n=struct.unpack_from('<I',data,12)[0];g=json.loads(data[20:20+n])
+        for r,node in zip(layout['boxes'],g['nodes'],strict=True):
+            self.assertEqual(r['id'],node['name'])
+            ac=g['accessors'][g['meshes'][node['mesh']]['primitives'][0]['attributes']['POSITION']]
+            for i in range(3):
+                self.assertAlmostEqual(min(b[i] for b in r['boundsMm'])/1000,ac['min'][i],places=6)
+                self.assertAlmostEqual(max(b[i+3] for b in r['boundsMm'])/1000,ac['max'][i],places=6)
+
 if __name__=='__main__':unittest.main()

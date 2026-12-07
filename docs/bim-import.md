@@ -171,3 +171,11 @@ AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_motio
 ```
 
 Доверенные ядра движка, implementation 04dfd2ff2cc7fe1f087a45f0a84eeb4aae6f19c0. Reference GLB содержит закрытые створки и кабину в исходном положении. Неизменяемый layout aiverse-lift-motion-layout schema 1 содержит позиции 16 узлов, оси и величины хода, маски остановок, высоты НИЗА панели пола (а не чистового пола), габарит и толщину платформы. Координаты в целых мм Y-up, sourceAnchorM в исходных метрах Z-up. До 8 остановок в рамках существующего BuildingLiftController, без скрытого округления. Native BuildingLiftAuthoredLayout инициализирует существующий контроллер и проецирует его состояние в положения узлов, без второго контроллера. В Hospital пока только offline exporter: нет подключения runtime, анимационного клипа, фактического перемещения коллайдеров, IFC-инвентаризации, изменений доступа/экспорта или обновления зависимости. Настоящий контроллер с кинематическим владельцем, обструкцией, ECS, сохранениями и проверенным импортом требуют отдельной интеграции. Не является сертификацией безопасности лифта.
+
+## H15c.4e — неизменяемые физические ресурсы движения
+
+Новый опциональный режим exporter:
+```sh
+python3 tools/bim_lift_motion_preview.py examples/bim-lift-doors.json "$BUILD_ROOT/lift-collision-layout.json" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim" --collision-layout
+```
+Формат aiverse-lift-collision-layout schema 1 содержит прежний immutable motion layout и точные локальные границы боксов каждого узла в целых мм Y-up. Не подаётся в старый static box preview. Engine implementation 770875f595ea2e26d7cc5009713ac43621baad62 предоставляет BuildingLiftAuthoredCollision: опциональная публикация в существующий SpatialWorld с поколенческими ID, фиксированными координатами и инвалидированием навигации. Хост обязан предоставить ID, один существующий контроллер, исключить дублирование generated collision, остановить движение при отказе и явно удалить ресурсы перед восстановлением мира. Используется ограниченное полное staging-копирование, не production hot path. Native host, obstruction, passenger, real IFC inventory и runtime adoption не реализованы в SDK. Старые GLB и layout режимы сохранены. Новые тесты написаны, фактическое выполнение ещё не подтверждено.

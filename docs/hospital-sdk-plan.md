@@ -416,3 +416,7 @@ H04 и метрик H06. W4 и W5 — после H05; W6–W8 — после W1 
 ### H15c.4d · существующий универсальный лифтовый контроллер
 
 Обнаружен BuildingLiftController в движке; не создаётся второй контроллер. Реализованы explicit initialization и read-only projection импортированных узлов из его фаз/отметок, reference GLB и immutable layout. Engine Python 18/18 PASS (3 новых), SDK Python 3/3 PASS, оба режима CLI выполнены. Native acceptance workflow 47801715435 на 04dfd2ff ещё не подтверждён. Далее — проверка CI, физическая публикация импортированных узлов через существующего владельца движения/коллайдеров, obstruction/interlock, привязка пассажиров и checkpoint host. SDK runtime и engine dependency не изменены.
+
+### H15c.4e · физические коллайдеры движения
+
+Предыдущий native CI 47801715435 на 04dfd2ff подтверждён: 11/11 named CTest PASS. Добавлены точный immutable collision layout, Fixed-позиции и опциональный generation-safe SpatialWorld publisher в движке; SDK exporter поддерживает --collision-layout. Новый native/SDK результат ещё не подтверждён. Runtime Hospital и engine dependency не изменены. Далее — проверка нового CI, интеграция publisher в существующий host и authoritative obstruction.
