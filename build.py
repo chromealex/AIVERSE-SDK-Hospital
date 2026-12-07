@@ -21,7 +21,16 @@ out.mkdir(parents=True, exist_ok=True)
 web = engine / 'apps/studio-web'
 module = out / 'plugin.module'
 if not opt.panel_only:
-    flags = ['-std=c++20', '-fPIC', '-shared', '-O2', '-fvisibility=hidden', '-I', engine, '-I', engine / 'libraries/include',
+    # Fingerprint source inputs relevant to the synthetic model; not a signed build identity.
+    model = hashlib.sha256()
+    model_inputs = [('sdk/engine.lock.json', root / 'engine.lock.json')]
+    model_inputs += [('sdk/' + p.relative_to(root).as_posix(), p) for p in sorted((root / 'src').rglob('*')) if p.is_file() and p.suffix in ('.h', '.cpp')]
+    model_inputs += [('engine/' + p.relative_to(engine).as_posix(), p) for p in sorted((engine / 'libraries/include/aiverselib/process').glob('*.h'))]
+    model_inputs += [('engine/libraries/include/aiverselib/algorithms/Random.h', engine / 'libraries/include/aiverselib/algorithms/Random.h')]
+    for name, path in model_inputs:
+        model.update(name.encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+    model_flag = '-DAIVERSE_HOSPITAL_MODEL_FINGERPRINT="' + model.hexdigest() + '"'
+    flags = ['-std=c++20', '-fPIC', '-shared', '-O2', '-fvisibility=hidden', model_flag, '-I', engine, '-I', engine / 'libraries/include',
              *[f'-ffile-prefix-map={folder}=.' for folder in (root, engine, out, Path.home())]]
     subprocess.run([os.environ.get('CXX', 'c++'), *flags, root / 'src/Plugin.cpp',
                     engine / 'engine/data/Json.cpp', engine / 'engine/core/Fixed.cpp', engine / 'engine/pack/Sha256.cpp',

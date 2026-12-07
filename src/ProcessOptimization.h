@@ -4,7 +4,13 @@
 #include <optional>
 
 namespace ward::process_optimization {
-using namespace process_scenario;
+using process_scenario::J;
+using process_scenario::n;
+using process_scenario::keys;
+using process_scenario::require;
+using process_scenario::number;
+using process_scenario::parse;
+namespace P = process_scenario::P;
 struct Request { P::Scenario base; std::vector<P::PoolChoices> choices; P::OptimizeLimits limits; J rawLimits; std::optional<P::HoldoutLimits> holdout; };
 inline Request parseRequest(const J& args) {
     keys(args,{"action","role","source","scenario","choices","limits"});

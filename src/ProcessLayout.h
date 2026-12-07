@@ -6,7 +6,14 @@
 // Hospital-specific mapping of an immutable published layout to the shared
 // analytical engine. Route resolution is injected by the existing Flow owner.
 namespace ward::process_layout {
-using namespace process_scenario;
+using process_scenario::J;
+using process_scenario::n;
+using process_scenario::keys;
+using process_scenario::require;
+using process_scenario::number;
+using process_scenario::parse;
+namespace P = process_scenario::P;
+using process_scenario::execute;
 using S = std::string;
 inline constexpr P::Id travelPool = 2147483647;
 inline void admission(const J& args) {

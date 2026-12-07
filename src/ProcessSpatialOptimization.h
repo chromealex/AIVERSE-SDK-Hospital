@@ -3,7 +3,13 @@
 #include "ProcessOptimization.h"
 
 namespace ward::process_spatial_optimization {
-using namespace process_scenario;
+using process_scenario::J;
+using process_scenario::n;
+using process_scenario::keys;
+using process_scenario::require;
+using process_scenario::number;
+using process_scenario::parse;
+namespace P = process_scenario::P;
 using S=std::string;
 // A placement changes only the mapping of primary service pools to rooms.
 // Route delays are derived by the existing layout adapter; no second router.
