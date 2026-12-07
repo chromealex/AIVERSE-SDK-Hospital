@@ -635,7 +635,7 @@ function Badge({ x, y, label, alert = false, unit }) {
 }
 function Crossing({ walk, unit }) {
   const project = (p) => xy(p.x, p.y)
-  const route = [walk.start, walk.gate, walk.end]
+  const route = [walk.start, walk.fromFace, walk.gate, walk.toFace, walk.end].filter(Boolean)
     .map(project)
     .map((p) => p.join(','))
     .join(' ')

@@ -1,32 +1,47 @@
 #pragma once
 #include "Plan.h"
+#include "PortalCrossing.h"
 
 namespace ward {
 // A scripted walk across one validated portal, in plan centimetres. It does
 // not compute routes or estimate positions. Only telemetry can confirm a zone.
 inline J crossing(const J &info, const S &from, const S &to, const S &door) {
     bool linked = false;
+    int depth=0;
+    bool reverse=false;
     for (auto &link : info["links"].items()) {
         auto a = link.getStr("from"), b = link.getStr("to");
         if (link.getStr("door") == door && ((a == from && b == to) || (a == to && b == from))) {
-            check(!link.has("portalDepthCm"), "Scripted badge walk across a thick-wall portal is not supported");
+            check(!linked,"Ambiguous crossing link");
+            depth=link.has("portalDepthCm")?integer(link,"portalDepthCm",1,portal_geometry::maxDepthCm):0;
+            reverse=a!=from;
             linked = true;
         }
     }
     check(linked, "Door does not connect these zones");
     auto &items = info["plan"]["items"].items();
-    auto box = [&](const S &code) {
+    auto itemByCode = [&](const S &code)->const J& {
         for (auto &item : items)
             if (item.getStr("code") == code)
-                return Box(item);
+                return item;
         throw std::invalid_argument("Missing crossing object");
     };
-    auto gate = box(door);
-    const int x = gate.x + gate.w / 2, y = gate.y + gate.d / 2;
-    auto point = [&](const S &code) {
-        auto room = box(code);
-        const int dx = gate.w ? 0 : (x == room.x ? 1 : -1);
-        const int dy = gate.d ? 0 : (y == room.y ? 1 : -1);
+    const auto& doorItem=itemByCode(door);
+    Box gate(doorItem);
+    check(portalDepth(doorItem)==depth,"Crossing portal depth mismatch");
+    if(depth) {
+        std::vector<const J*> rooms;
+        for(const auto& item:items) if(item.getStr("kind")=="room") rooms.push_back(&item);
+        const auto pair=portalPair(doorItem,rooms);
+        check(pair[reverse?1:0]->getStr("code")==from&&pair[reverse?0:1]->getStr("code")==to,
+              "Crossing portal endpoints mismatch");
+    }
+    const auto faces=portal_crossing::ends(portalRect(gate),depth,reverse);
+    auto point = [&](const S &code,portal_crossing::Point face) {
+        Box room(itemByCode(code));
+        const int x=face.x,y=face.y;
+        const auto direction=portal_crossing::inward(portalRect(gate),portalRect(room),face);
+        const int dx=direction.x,dy=direction.y;
         int distance = std::min(160, (gate.w ? room.d : room.w) - 20);
         // Trim the straight approach at the first furnishing. Never draw
         // through a bed or a desk, even with a customised floor.
@@ -46,8 +61,14 @@ inline J crossing(const J &info, const S &from, const S &to, const S &door) {
         check(distance >= 20, "У двери недостаточно места для прохода");
         return put(J::object(), "x", n(x + distance * dx), "y", n(y + distance * dy), "zone", str(code));
     };
-    auto walk = put(J::object(), "door", str(door), "level", n(gate.level), "start", point(from), "end",
-                    point(to), "gate", put(J::object(), "x", n(x), "y", n(y)), "elapsed", n(0));
+    auto xy=[](portal_crossing::Point p){return put(J::object(),"x",n(p.x),"y",n(p.y));};
+    auto walk = put(J::object(), "door", str(door), "level", n(gate.level), "start", point(from,faces.fromFace), "end",
+                    point(to,faces.toFace), "gate", xy(faces.mid), "elapsed", n(0));
+    if(depth) {
+        walk.set("portalDepthCm",n(depth));
+        walk.set("fromFace",xy(faces.fromFace));
+        walk.set("toFace",xy(faces.toFace));
+    }
     if (gate.building != "main")
         walk.set("building", str(gate.building));
     return walk;
