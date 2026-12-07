@@ -28,7 +28,7 @@ export function BimImport({api,role,adopt}) {
     <B disabled={pending} onClick={()=>input.current?.click()}>{pending?'Проверка…':'Выбрать BIM JSON'}</B>
     {error&&<p role="alert">{error}</p>}
     {preview&&<div className="hf-revision-delta">
-      <p>Корпусов: {preview.buildingCount} · этажей: {preview.levelCount} · помещений: {preview.roomCount} · дверей: {preview.doorCount}</p>
+      <p>Корпусов: {preview.buildingCount} · этажей: {preview.levelCount} · помещений: {preview.roomCount} · дверей: {preview.doorCount} · вертикальных связей: {preview.verticalConnectorCount}</p>
       <details><summary>Корпуса и отметки этажей</summary>
         {preview.plan.buildings.map(b=><div key={b.id}><strong>{b.name}</strong>
           {preview.plan.levels.filter(l=>l.building===b.id).map(l=><p key={l.level}>{l.ifcName} · {(l.elevationCm/100).toFixed(2)} м от начала кампуса</p>)}
@@ -38,7 +38,7 @@ export function BimImport({api,role,adopt}) {
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}
       {(preview.diagnostics.length>100||issues.length>100)&&<small>Показаны первые 100 записей каждого типа.</small>}
-      <small>Все комнаты требуют назначения. Отметки этажей используются при экспорте кампуса; высоты стен и верхнего перекрытия пока условные. Стены произвольной формы, лифты, лестницы, оборудование и проходы через зазоры требуют явной связи двух IFC-пространств. Нативный экспорт реконструирует прямоугольный простенок и открытый проём; сложные сочетания отклоняются. Полная IFC-геометрия стены и створки не импортируется.</small>
+      <small>Все комнаты требуют назначения. Отметки этажей используются при экспорте кампуса; высоты стен и верхнего перекрытия пока условные. Лестницы и лифты импортируются как явные связи площадок без точной 3D-геометрии. Импортированные лифты недоступны для каталок до проверки размеров. Нативный экспорт этажей с такими площадками пока заблокирован. Проходы через зазоры требуют явной связи двух IFC-пространств. Стены произвольной формы и оборудование не импортируются. Нативный экспорт реконструирует прямоугольный простенок и открытый проём; сложные сочетания отклоняются. Полная IFC-геометрия стены и створки не импортируется.</small>
       <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Заменить только текущий несохранённый план, включая возможные несохранённые правки. Сохранённая и опубликованная планировки пока не изменятся.</label>
       <B disabled={!confirmed||pending} onClick={()=>{if(!adopt(preview.plan))setError('Импорт отклонён: проверьте занятые койки и состояние проекта')}}>Открыть черновик</B>
     </div>}

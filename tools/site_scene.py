@@ -429,6 +429,8 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     snapshot = sync_scene.read_snapshot(project, revision, published)
     plan, rev = snapshot['plan'], snapshot['revision']
     placed = [b['id'] for b in plan.get('buildings', []) if 'site' in b]
+    if any(o.get('building','main') in placed and ('ifcConnectorId' in o or 'ifcLandingCount' in o or str(o.get('connectorId','')).startswith('ifc-vertical-')) for o in plan['items']):
+        raise ValueError('Imported vertical connector geometry is not yet supported by campus export')
     floors, skipped = {}, []
     for b in plan.get('buildings', []):
         if 'site' not in b:

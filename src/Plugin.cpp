@@ -334,6 +334,11 @@ J sceneStatus(const S &project, const J &args, const J &draft) {
     bool known=building=="main";
     for(auto &b:draft["plan"]["buildings"].items()) if(b.getStr("id")==building) known=true;
     if(!known) return result;
+    for(const auto& o:draft["plan"]["items"].items())
+        if(buildingOf(o)==building&&Box(o).level==level&&importedConnector(o)) {
+            result.set("reason",str("Imported vertical connector geometry is not yet supported"));
+            return result;
+        }
     S encoded="b";
     for(unsigned char c:building) {
         encoded+="0123456789abcdef"[c>>4];

@@ -28,6 +28,8 @@ level=int(sys.argv[3]) if len(sys.argv)>3 else 1
 building=sys.argv[4] if len(sys.argv)>4 else 'main'
 items=[o for o in plan['items'] if o.get('level',1)==level and o.get('building','main')==building]
 rooms=[r for r in items if r['kind']=='room']
+if any('ifcConnectorId' in o or 'ifcLandingCount' in o or str(o.get('connectorId','')).startswith('ifc-vertical-') for o in items):
+    raise ValueError('Imported vertical connector geometry is not yet supported')
 portal_walls=build_portal_walls(items)
 out.mkdir(exist_ok=True,parents=True)
 

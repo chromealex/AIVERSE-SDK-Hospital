@@ -197,7 +197,7 @@ function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate,
             <>
               <label>
                 Связь между этажами
-                <Select value={o.connector || ''} onChange={(e) => {
+                <Select disabled={!!o.ifcConnectorId} value={o.connector || ''} onChange={(e) => {
                   const value = e.target.value
                   patch({ connector: value || undefined, connectorId: value ? value + '-1' : undefined })
                 }}>
@@ -206,7 +206,8 @@ function Inspector({ floorName, obj, ghost, snap, toggle, patch, remove, rotate,
                   <option value="stairs">Лестница</option>
                 </Select>
               </label>
-              {o.connector && <Field title="Код связи" val={o.connectorId || o.connector} change={connectorId => patch({ connectorId })} />}
+              {o.connector && !o.ifcConnectorId && <Field title="Код связи" val={o.connectorId || o.connector} change={connectorId => patch({ connectorId })} />}
+              {o.ifcConnectorId && <small>IFC · {o.connectorId} · {o.ifcLandingCount} площадок. Геометрия и доступность не проверены.</small>}
               <label>
                 Отделение
                 <Select value={o.departmentId || ''} onChange={e => patch({departmentId:e.target.value || undefined})}>
@@ -954,6 +955,8 @@ function App({ api, invoke }) {
     }
     delete o.connector
     delete o.connectorId
+    delete o.ifcConnectorId
+    delete o.ifcLandingCount
     delete o.passageId
     delete o.portalDepthCm
     delete o.portalRooms

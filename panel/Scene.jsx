@@ -495,6 +495,7 @@ function Landing({ room: r }) {
   const lift = r.connector === 'lift'
   const [x, y] = xy(r.x + r.w / 2, r.y + (lift ? 55 : r.d / 2))
   const span = lift ? 380 : 490
+  if(r.ifcConnectorId)return <g pointerEvents="none" data-ifc-connector={r.ifcConnectorId} transform={`translate(${x} ${y})`}><rect x={-70} y={-28} width={140} height={56} rx={8} fill="#25475c" stroke="#9abed0"/><text textAnchor="middle" y={5} fontSize={18} fill="white">{lift?'Лифт IFC':'Лестница IFC'}</text></g>
   return (
     <image
       pointerEvents="none"
