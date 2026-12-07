@@ -1,0 +1,54 @@
+name: Hospital native BIM smoke
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'tools/bim_*'
+      - 'tests/bim_lift_motion_preview.py'
+      - 'examples/bim-lift-doors.json'
+      - '.github/workflows/native-bim-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hospital-native-bim-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: hospital
+      - id: pin
+        name: Read experimental native engine pin
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          revision = json.load(open("hospital/native/engine.lock.json"))["revision"]
+          if not re.fullmatch(r"[a-f0-9]{40}", revision):
+              raise SystemExit("Invalid native engine pin")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("revision=" + revision, file=out)
+          PY
+      - uses: actions/checkout@v4
+        with:
+          repository: chromealex/AIVERSE
+          ref: ${{ steps.pin.outputs.revision }}
+          path: engine
+          submodules: recursive
+      - name: Native dependencies
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libx11-dev libegl-dev libgles-dev
+      - name: SDK synthetic bundle tests
+        run: AIVERSE_BIM_DIR="$PWD/engine/tools/importers/bim" python3 hospital/tests/bim_lift_motion_preview.py
+      - name: Configure native SDK host
+        run: cmake -S hospital/native -B build/native-bim -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAIVERSE_ROOT="$PWD/engine"
+      - name: Build native SDK host
+        run: cmake --build build/native-bim --parallel 4 --target hospital_lift_host_smoke
+      - name: Exercise actual SDK lift assets and engine world
+        run: python3 hospital/native/run_smoke.py --engine engine --binary build/native-bim/hospital_lift_host_smoke --work-dir build/native-bim
