@@ -59,6 +59,11 @@ export function BimImport({api,role,adopt}) {
         {preview.stairVoidEvidence.slice(0,100).map(d=><p key={d.connectorId}>{d.connectorId} → {d.openingId} · плита {d.slabId} · этаж {d.storey}</p>)}
         {preview.stairVoidEvidence.length>100&&<small>Показаны первые 100 совпадений.</small>}
       </details>}
+      {preview.stairPartEvidence.length>0&&<details><summary>Явные детали лестниц IFC ({preview.stairPartEvidence.length})</summary>
+        <p>Прямоугольные исходные детали, не полная сборка лестницы. Не подтверждают безопасность и не разрешают экспорт.</p>
+        {preview.stairPartEvidence.slice(0,100).map(d=><p key={d.id}>{({landing:'Площадка',handrail:'Поручень',guardrail:'Ограждение',balustrade:'Балюстрада'})[d.kind]} {d.id} · лестница {d.connectorId}: {d.widthM.toFixed(2)} × {d.depthM.toFixed(2)} × {d.heightM.toFixed(2)} м</p>)}
+        {preview.stairPartEvidence.length>100&&<small>Показаны первые 100 деталей.</small>}
+      </details>}
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}
