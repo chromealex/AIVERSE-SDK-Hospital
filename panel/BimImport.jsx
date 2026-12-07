@@ -39,6 +39,16 @@ export function BimImport({api,role,adopt}) {
         {preview.stairDimensionEvidence.slice(0,100).map(d=><p key={d.id}>{d.id}: подступенков {d.risers}, проступей {d.treads}; высота {(d.riserHeightM*100).toFixed(2)} см, глубина {(d.treadLengthM*100).toFixed(2)} см</p>)}
         {preview.stairDimensionEvidence.length>100&&<small>Показаны первые 100 маршей.</small>}
       </details>}
+      {preview.stairGeometryEvidence.length>0&&<details><summary>Профили лестничных маршей IFC ({preview.stairGeometryEvidence.length})</summary>
+        <p>Проверенный на согласованность исходный профиль. Не подтверждает свободное пространство, перекрытия, ограждения или доступность. Не сохраняется в план.</p>
+        {preview.stairGeometryEvidence.slice(0,100).map(d=><div key={d.id}>
+          <p>{d.id}: ширина {d.widthM.toFixed(2)} м · длина {d.runM.toFixed(2)} м · подъём {d.riseM.toFixed(2)} м · {d.sign>0?'+':'−'}{d.axis}</p>
+          <svg width="280" height="100" style={{maxWidth:'100%'}} viewBox={[-.02*d.runM,-.02*d.riseM,1.04*d.runM,1.04*d.riseM].join(' ')} role="img" aria-label="Боковой профиль лестничного марша IFC">
+            <polygon points={d.profile.map(p=>p[0]+','+(d.riseM-p[1])).join(' ')} fill="currentColor" fillOpacity=".22" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+          </svg>
+        </div>)}
+        {preview.stairGeometryEvidence.length>100&&<small>Показаны первые 100 профилей.</small>}
+      </details>}
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}
