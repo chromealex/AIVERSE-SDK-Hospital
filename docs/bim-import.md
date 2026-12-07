@@ -117,3 +117,15 @@ AIVERSE_ORIENTED_MESH="$AIVERSE_ROOT/tools/importers/bim/oriented_box_mesh.py" p
 ## H15c.3d — граница нативной физики ориентированных деталей
 
 В BIM-ветке AIVERSE реализовано расширение существующего StaticBoxInput (implementation 49c726a15de49b10c1721773b8c556253992d4f5, handoff a12b9f5f0e948884f7501f64b7c00f92582d1488): axes — три локальные оси в мировом базисе Y-up, identity по умолчанию. Существующий Scene получает кватернион, без нового физического мира. Формат сохранения ссылки на immutable asset не менялся. Отдельный JSON aiverse-oriented-part-preview уже содержит centerM, axes и halfExtentsM в Y-up относительно sourceAnchorM; это пока не runtime asset. При последующем импорте координаты нельзя повторно преобразовывать Z-up → Y-up или дважды прибавлять anchor. Пересекающиеся объёмы в одном batch отклоняются; отдельные исходные стойки/поручни требуют явной политики владельца и полной проверенной сборки, не автоматической сварки. Локальные изолированные проверки движка прошли на GCC и Clang ASan/UBSan, нативный CI 47791874548 поставлен в очередь. До подтверждения native acceptance, полноты IFC и совместимой ревизии движка SDK не меняет runtime или штатный экспорт.
+
+## H15c.3e — единая синтетическая лестничная сборка
+
+Вместо отдельного preview поручней доступен standalone GLB и согласованный отчёт по всем элементам синтетической сборки одного прямого марша:
+
+```sh
+python3 tools/bim_stair_assembly_preview.py examples/bim-stair-assembly.json "$BUILD_ROOT/stair-assembly.glb" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim"
+python3 tools/bim_stair_assembly_preview.py examples/bim-stair-assembly.json "$BUILD_ROOT/stair-assembly.json" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim" --report
+AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_stair_assembly_preview.py
+```
+
+Используется доверенное ядро движка stair_assembly.py, implementation 619f8ee686b66d7095636ad93d62fb72ba0f9f2c, и существующие orthogonal_mesh.py/oriented_box_mesh.py. Семь исходных объектов примера сохраняют отдельные ID и трансформации, общий anchor, единицы м и правый базис Y-up. Локальные центры коллайдеров относительно узла GLB; translationM применяется ровно один раз. Проверены выбранные геометрические контакты и соответствие AABB мешей и коллайдеров. Отдельные ресурсы не являются готовым нативным ECS asset или автоматически загружаемым форматом. Не подтверждены все пары пересечений, покрытие ограждениями, безопасность, полнота реального IFC или доступность. Runtime и штатный экспорт не изменены. Предыдущий CI ориентированной физики 47791874548 на 49c726a1 прошёл все девять CTest.
