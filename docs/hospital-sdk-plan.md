@@ -420,3 +420,7 @@ H04 и метрик H06. W4 и W5 — после H05; W6–W8 — после W1 
 ### H15c.4e · физические коллайдеры движения
 
 Предыдущий native CI 47801715435 на 04dfd2ff подтверждён: 11/11 named CTest PASS. Добавлены точный immutable collision layout, Fixed-позиции и опциональный generation-safe SpatialWorld publisher в движке; SDK exporter поддерживает --collision-layout. Новый native/SDK результат ещё не подтверждён. Runtime Hospital и engine dependency не изменены. Далее — проверка нового CI, интеграция publisher в существующий host и authoritative obstruction.
+
+### H15c.4f · разреженная публикация и ECS scene owner
+
+Предыдущий CI 47803676311 подтверждён: 13/13 CTest и 19/19 Python. В BIM-ветке движка добавлены sparse box batch, exclusive authored mode в существующем ECS scene/host и тесты с 10000 посторонних коллайдеров. Новый CI 47806365828 пока не подтверждён. Hospital SDK: документация интерфейса и границ; runtime, dependency, экспорт не изменены. Далее — геометрические датчики препятствий, проверка посадки и перевозки, content-bound checkpoint, подключение BuildingWorldRuntime/SDK и производительность.
