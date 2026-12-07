@@ -183,6 +183,37 @@ def main(headless=None):
             assert top < cut_info['levelHeight'], 'the massing stays under the slab of the cut floor'
         assert 'terrain' not in json.loads((out / 'game.json').read_text()), 'the full site keeps its ground'
         assert cut_target != target
+        # H15b.1: keep the original legacy acceptance and export a second
+        # immutable revision with nonuniform and per-building floor offsets.
+        raised = json.loads(json.dumps(plan))
+        anchors = {'main': {1: 0, 2: 430}, 'B2': {1: 150, 2: 510, 3: 955}}
+        raised['levels'] = [dict(building=b, level=l, elevationCm=e)
+                            for b, levels in anchors.items() for l, e in levels.items()]
+        db.execute("UPDATE documents SET data=? WHERE id='draft'", (json.dumps(dict(revision=5, plan=raised)),))
+        db.commit()
+        _, raised_target, _ = site_scene.export(project, runner=fake_export, render_signs=render)
+        raised_out = raised_target / 'Foundation'
+        raised_info = json.loads((raised_out / 'hospital-site.json').read_text())
+        raised_map = json.loads((raised_out / 'maps/site.json').read_text())
+        assert raised_info['exporterVersion'] == 2
+        assert {(r['building'], r['level']): r['elevationCm'] for r in raised_info['floorElevations']} == {
+            (b,l): e for b, levels in anchors.items() for l,e in levels.items()}
+        for row in raised_info['entities']:
+            if row['kind'] == 'floor':
+                entity = raised_map['entities'][row['entityIndex']]
+                assert abs(entity['components']['Transform']['y'] - anchors[row['building']][row['level']]/100) < 1e-6
+        roof = next(h for h in raised_info['helipads'] if h['placement']=='roof')
+        roof_source = next(h for h in raised['site']['helipads'] if h['id']==roof['id'])
+        expected_roof = max(anchors[roof_source['building']].values())/100 + raised_info['levelHeight'] + .05
+        assert abs(roof['elevation'] - expected_roof) < .001
+        _, raised_cut_target, _ = site_scene.export(project, runner=fake_export, render_signs=render, cutaway=2)
+        raised_cut = raised_cut_target / 'Foundation'
+        raised_cut_info = json.loads((raised_cut / 'hospital-site.json').read_text())
+        for row in raised_cut_info['entities']:
+            if row['kind']=='floor' and row['part']=='massing':
+                data=(raised_cut / row['asset']).read_bytes()
+                doc=json.loads(data[20:20+struct.unpack_from('<I',data,12)[0]])
+                assert abs(doc['accessors'][0]['max'][1]-(anchors[row['building']][2]/100-.12)) < .001
         if headless:
             result = subprocess.run([headless, '--project', str(out), '--map', 'maps/site.json', '--max-seconds', '5', '--quiet'], capture_output=True,
                                     text=True, timeout=300)
