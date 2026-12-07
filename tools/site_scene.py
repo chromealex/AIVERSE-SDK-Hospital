@@ -419,6 +419,8 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     project = project.resolve()
     snapshot = sync_scene.read_snapshot(project, revision, published)
     plan, rev = snapshot['plan'], snapshot['revision']
+    if any('portalDepthCm' in o or 'portalRooms' in o for o in plan['items']):
+        raise ValueError('Thick-wall portal geometry is not yet supported by the native campus exporter')
     placed = [b['id'] for b in plan.get('buildings', []) if 'site' in b]
     floors, skipped = {}, []
     for b in plan.get('buildings', []):

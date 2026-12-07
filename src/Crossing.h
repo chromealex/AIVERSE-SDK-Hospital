@@ -8,8 +8,10 @@ inline J crossing(const J &info, const S &from, const S &to, const S &door) {
     bool linked = false;
     for (auto &link : info["links"].items()) {
         auto a = link.getStr("from"), b = link.getStr("to");
-        if (link.getStr("door") == door && ((a == from && b == to) || (a == to && b == from)))
+        if (link.getStr("door") == door && ((a == from && b == to) || (a == to && b == from))) {
+            check(!link.has("portalDepthCm"), "Scripted badge walk across a thick-wall portal is not supported");
             linked = true;
+        }
     }
     check(linked, "Door does not connect these zones");
     auto &items = info["plan"]["items"].items();
