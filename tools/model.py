@@ -246,7 +246,7 @@ for vertical,constant,a,b,owner,ends in runs:
         place(owner[3]+'.Glazing',x,y,0,glazing,-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part+':glazing')
 # Portal walls are single full-depth solids, not two overlapping face walls.
 # Each door keeps its primary stable native assembly (threshold and lintel).
-# Plan y increases south; Blender local y is the opposite direction.
+# The existing block/kit and place helpers already convert plan y to Blender -y.
 for g in portal_walls:
     for part in solid_boxes(g):
         boxes=part['boxes']
@@ -255,7 +255,7 @@ for g in portal_walls:
         def build(boxes=boxes,cx=cx,cy=cy,primary=part['primary']):
             for i,(x,y,z,w,d,h) in enumerate(boxes):
                 color='c6bcae' if primary and i==0 else 'c8bcaf'
-                block(x+w/2-cx,-(y+d/2-cy),z+h/2,w,d,h,color)
+                block(x+w/2-cx,y+d/2-cy,z+h/2,w,d,h,color)
         place(part.get('code',part['id'])+'.'+part['part'],cx,cy,0,build,
               source_id=part['id'],part=part['part'])
 if len(items)<=75:

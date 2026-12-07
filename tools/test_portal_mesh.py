@@ -37,6 +37,8 @@ class Mesh(unittest.TestCase):
             lambda p:p.append(room('c',10,405,20,10)),
             lambda p:p.append(door('e',150,400,100,0)),
             lambda p:p.append(dict(id='w',code='w',kind='window',x=250,y=425,w=60,d=0)),
+            lambda p:p.append(dict(id='w',code='w',kind='wall',x=150,y=395,w=0,d=40)),
+            lambda p:p.append(dict(id='w',code='w',kind='wall',x=110,y=412,w=50,d=0)),
             lambda p:p[1].update(shell=300),
             lambda p:p[1].update(level=2)
         ]:

@@ -436,7 +436,12 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     # Validate all portal geometry before starting any expensive floor export.
     for building in placed:
         for level in sorted({o.get('level',1) for o in plan['items'] if o.get('building','main')==building and has_portal(o)}):
-            sync_scene.floor_items(plan,building,level)
+            items=sync_scene.floor_items(plan,building,level)
+            anchors=anchors_for(plan,building)
+            nominal=plan.get('site',{}).get('profiles',{}).get('levelHeightCm',360)
+            available=base_cm(anchors,level+1,nominal)-base_cm(anchors,level,nominal)
+            if any(g['wallHeight']>available for g in build_portal_walls(items)):
+                raise ValueError('Thick wall exceeds the available storey height')
     for building in placed:
         levels = sorted({o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == building})
         for level in levels:

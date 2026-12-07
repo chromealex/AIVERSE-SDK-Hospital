@@ -89,12 +89,19 @@ def build_portal_walls(items):
             raise ValueError('Intersecting thick wall strips')
         # Ordinary openings on either removed face cannot silently disappear.
         for q in items:
-            if q['kind'] not in ('door','window','entrance') or has_portal(q):
+            if q['kind'] not in ('door','window','entrance','wall') or has_portal(q):
                 continue
             x,y,w,d=box(q)
             across,along,length=(x,y,d) if vertical else (y,x,w)
-            if length and across in (face,face+depth) and along<end and along+length>start:
-                raise ValueError('Legacy opening overlaps thick wall run')
+            if length and face<=across<=face+depth and along<end and along+length>start:
+                raise ValueError('Legacy wall or opening overlaps thick wall run')
+            # Reject perpendicular explicit lines entering the reconstructed
+            # strip. A line ending at the strip face is not an intersection.
+            cross_length=w if vertical else d
+            cross_start=x if vertical else y
+            cross_constant=y if vertical else x
+            if cross_length and start<cross_constant<end and cross_start<face+depth and cross_start+cross_length>face:
+                raise ValueError('Legacy wall or opening crosses thick wall run')
         segments=[]; at=start; openings=[]
         for lo,hi,height,_,p in doors:
             if lo<at:
