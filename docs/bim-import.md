@@ -201,3 +201,15 @@ python3 tools/bim_lift_runtime_bundle.py "$BUILD_ROOT/lift-runtime.zip" --extrac
 AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_motion_preview.py
 ```
 Intake проверяет точный набор из трёх файлов, ограничение размеров, ZIP_STORED, отсутствие сторонних путей и ссылок, SHA-256 и соответствие nodeIds, anchor и исходных трансформаций в GLB и collision layout. Распаковывает только проверенные файлы в новую директорию; контрольные суммы проверяют согласованность, но не подлинность издателя. Engine feature implementation 49e65924b58317603e64068638c5797a2cf011a8 предоставляет loadAuthoredLiftModels/prepareAuthoredGraphicsFromGlb для строгого синтетического reference GLB через общий glTF loader и configureAuthoredNavigation для явно заданных статических опорных поверхностей. Навигация внутри этажа использует существующий nav::Mesh, лифт не создаёт фиктивный вертикальный портал. Автоматический маршрут через лифт, native Studio plugin loader, реальные IFC и GPU-приёмка остаются открытыми. Engine lock и release не изменены. Новые тесты добавлены, результаты ещё не подтверждены.
+
+## H15c.9 — межэтажные поездки и совместная native acceptance
+
+Engine implementation c8de34d8e06a120600c97f899c36d5ebc529f002 adds explicit AuthoredTripPlan (two native paths and a lift action), transient FIFO reservations, automatic empty-car dispatch and destination request after actual boarding, and localized navmesh invalidation based on committed collider bounds. The existing motor still owns walking, doorway crossing, boarding and exit. On authoritative recovery pending reservations are cleared, occupied riders remain in the world checkpoint. This is not a complete autonomous hospital NPC scenario.
+
+To pass a reviewed synthetic Hospital bundle to the actual AIVERSE integration executable (after building the compatible feature revision):
+
+```sh
+python3 tools/bim_lift_native_acceptance.py "$BUILD_ROOT/lift-runtime.zip" --native-test "$ENGINE_BUILD/aiverse_building_authored_world_test" --work-dir "$BUILD_ROOT"
+```
+
+The script validates the bundle, writes exact verified bytes to a temporary directory, invokes the existing engine test executable and propagates failure. It does not install a plugin, launch Studio, or change engine.lock.json. The test is specialized to the synthetic 16-node two-stop south-facing fixture; no real IFC, GPU or production hospital acceptance claimed. New native results remain unconfirmed.
