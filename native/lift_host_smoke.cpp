@@ -229,7 +229,7 @@ int main(int argc,char** argv){
                 Json row=Json::object();row.set("minM",Host::point(b.min));row.set("maxM",Host::point(b.max));floors.push(std::move(row));
             }
             report.set("shell",std::move(floors));report.set("frames",std::move(samples));
-            std::cout<<report.dump(-1)<<"\n";
+            std::cout<<"HOSPITAL_NATIVE_TRACE "<<report.dump(-1)<<"\n";
         }else std::cout<<"Hospital SDK native host smoke and scheduled NPC trip: PASS\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}
