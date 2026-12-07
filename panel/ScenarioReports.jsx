@@ -50,7 +50,7 @@ export function ScenarioReports({api,role,completed,visible}) {
       <label>Отчёт B<Select disabled={pending} value={rightId} onChange={e=>select(e.target.value,'right')}><option value="">Выбрать…</option>{options}</Select></label>
     </div>
     {[left,right].map((r,i)=>r&&<div key={i} className="hf-cc-section"><h4>Отчёт {i?'B':'A'} · {names[r.action]}</h4>
-      <small>{r.savedAt} UTC · {r.result.publishedRevision!=null?'План '+r.result.publishedRevision+' / маршруты '+r.result.flowRevision:'Абстрактный сценарий'}</small>
+      <small>{r.savedAt} · {r.result.publishedRevision!=null?'План '+r.result.publishedRevision+' / маршруты '+r.result.flowRevision:'Абстрактный сценарий'}</small>
       {reportMetrics(r).map(m=><p key={m.key}>{m.label}: {fmt(m.value,m.unit)}</p>)}
       <div className="hf-row"><B disabled={pending} onClick={()=>exportReport(r)}>JSON-экспорт</B>
         <B disabled={pending} onClick={()=>setDeleteId(r.id)}>Удалить…</B></div>

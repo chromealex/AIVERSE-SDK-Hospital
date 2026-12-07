@@ -2,7 +2,10 @@
 #include "ProcessScenario.h"
 
 namespace ward::scenario_reports {
-using namespace process_scenario;
+using process_scenario::J;
+using process_scenario::n;
+using process_scenario::keys;
+using process_scenario::require;
 using S=std::string;
 inline constexpr std::size_t maxReports=32, maxEntryBytes=1024*1024, maxArchiveBytes=8*1024*1024;
 inline bool actionAllowed(const S& op) {

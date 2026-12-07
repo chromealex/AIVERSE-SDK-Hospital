@@ -94,7 +94,7 @@ export function CommandCenter({api,role,close,openHistory,initial}) {
   },[role])
   useEffect(()=>{
     if(!allowed||initial||tab!=='overview'||pending||!autoRefresh)return
-    const timer=setTimeout(()=>{if(!document.hidden)load(windowMinutes);else setReceivedAt(v=>v)},autoRefresh*1000)
+    const timer=setTimeout(()=>{if(!document.hidden)load(windowMinutes)},autoRefresh*1000)
     // Visibility changes trigger a fresh snapshot on return rather than accumulating polls.
     const resume=()=>{if(!document.hidden)load(windowMinutes)}
     document.addEventListener('visibilitychange',resume)
@@ -108,7 +108,7 @@ export function CommandCenter({api,role,close,openHistory,initial}) {
   if(!allowed) return null
   return <div className="hf-backdrop" onClick={()=>!pending&&close()}>
     <section role="dialog" aria-label="Hospital Command Center" className="hf-revisions hf-command-center" onClick={e=>e.stopPropagation()}>
-      <div className="hf-row"><div><h2>Hospital Command Center</h2><small>Синтетический проект · только чтение · не клиническая система</small></div><B disabled={pending} onClick={close}>Закрыть</B></div>
+      <div className="hf-row"><div><h2>Hospital Command Center</h2><small>Синтетический проект · рабочие данные только для чтения · не клиническая система</small></div><B disabled={pending} onClick={close}>Закрыть</B></div>
       <div className="hf-row" role="tablist">
         <B role="tab" aria-selected={tab==='overview'} onClick={()=>setTab('overview')}>Оперативный обзор</B>
         <B role="tab" aria-selected={tab==='simulation'} onClick={()=>setTab('simulation')}>What-If и оптимизация</B>
