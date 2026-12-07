@@ -1,0 +1,102 @@
+name: BIM recorded replay and Studio compatibility
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-bim-replay-acceptance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# Independent of the native host smoke and the engine's focused CI.
+concurrency:
+  group: hospital-replay-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ENGINE_REVISION: '3fceb0da0e1c9671b4b66c6ab8ad949ac621e3b6'
+  REPLAY_SOURCE_RUN: '47829280776'
+  REPLAY_SOURCE_SHA: 'acabadf1a531d4092e04371f4128cfcc830fd7aa'
+
+jobs:
+  replay:
+    name: Native glTF loader and CPU capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Require successful source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${REPLAY_SOURCE_RUN}" > "$RUNNER_TEMP/source.json"
+          python3 - <<'PY'
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "source.json")) as f:
+              source = json.load(f)
+          if source.get("conclusion") != "success" or source.get("head_sha") != os.environ["REPLAY_SOURCE_SHA"]:
+              raise SystemExit("Replay must originate from the reviewed successful native host run")
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.REPLAY_SOURCE_RUN }}
+          name: hospital-native-lift-replay
+          path: replay
+      - uses: actions/checkout@v4
+        with:
+          repository: chromealex/AIVERSE
+          ref: ${{ env.ENGINE_REVISION }}
+          path: engine
+          submodules: recursive
+      - name: Native dependencies
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libx11-dev libegl-dev libgles-dev
+      - name: Configure focused replay checker with existing CPU capture
+        run: >
+          cmake -S engine -B build/replay -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug -DAIVERSE_BUILD_TESTS=ON
+          -DAIVERSE_ENABLE_PHYSICS=ON -DAIVERSE_BUILD_PHYSICS_DEMO=OFF
+          -DAIVERSE_BUILD_EDITOR=OFF -DAIVERSE_BUILD_STUDIO_HTML5=OFF
+          -DAIVERSE_BUILD_TOOLS=ON -DAIVERSE_BUILD_CLIENT=OFF
+          -DAIVERSE_BUILD_HEADLESS=OFF -DAIVERSE_BUILD_SERVER=OFF
+          -DAIVERSE_FETCH_TEMPLATES=OFF
+      - name: Build canonical loader and sampler test
+        run: cmake --build build/replay --parallel 4 --target aiverse_bim_lift_replay_check
+      - name: Validate published trace and capture sampled poses
+        run: |
+          build/replay/aiverse_bim_lift_replay_check replay/lift-trip.glb replay/lift-trace.json captures
+          test -s captures/start.png
+          test -s captures/ride.png
+          test -s captures/arrived.png
+          sha256sum replay/lift-trip.glb replay/lift-trace.json > captures/replay-inputs.sha256
+          printf 'engine=%s\nsource_run=%s\nsource_sha=%s\nbackend=cpu\n' "$ENGINE_REVISION" "$REPLAY_SOURCE_RUN" "$REPLAY_SOURCE_SHA" > captures/provenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hospital-native-replay-cpu-captures
+          path: captures
+          if-no-files-found: error
+
+  studio-web:
+    name: Studio TypeScript, tests and Vite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: chromealex/AIVERSE
+          ref: ${{ env.ENGINE_REVISION }}
+          path: engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing Studio frontend dependencies
+        working-directory: engine/apps/studio-web
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and existing graph regression suite
+        working-directory: engine/apps/studio-web
+        run: |
+          npm run typecheck
+          npm run test:graphs
+          npm run build
