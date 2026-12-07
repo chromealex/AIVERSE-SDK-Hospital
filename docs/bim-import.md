@@ -193,3 +193,11 @@ python3 tools/bim_lift_motion_preview.py examples/bim-lift-doors.json "$BUILD_RO
 AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_motion_preview.py
 ```
 ZIP содержит reference GLB, immutable collision layout и manifest с SHA-256, размерами и идентификаторами узлов. Один общий anchor, локальный Y-up. Импортёр обязан извлекать node-local меши без запечённой reference translation; native committed pose заменяет исходный translation, а не прибавляется к нему. AIVERSE feature/bim-ifc-h15 implementation e7d4f65e07ae899171f92bbc5117b1f484819214: BuildingWorldRuntime native registration, passenger policies, occupied checkpoint, prepareAuthoredGraphics и verified graph collision readback. SDK пока не загружает комплект в Studio или runtime автоматически, нет готовой GPU/nav/PHYSIS приёмки. engine.lock.json и plugin release не изменены: новая ветка движка не прошла подтверждённый CI. Тест ZIP добавлен, но выполнение не подтверждено. Только синтетика, не медицинское устройство и не сертификат доступности.
+
+## H15c.8 — проверенный intake комплекта
+
+```sh
+python3 tools/bim_lift_runtime_bundle.py "$BUILD_ROOT/lift-runtime.zip" --extract-dir "$BUILD_ROOT/lift-runtime-verified"
+AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_motion_preview.py
+```
+Intake проверяет точный набор из трёх файлов, ограничение размеров, ZIP_STORED, отсутствие сторонних путей и ссылок, SHA-256 и соответствие nodeIds, anchor и исходных трансформаций в GLB и collision layout. Распаковывает только проверенные файлы в новую директорию; контрольные суммы проверяют согласованность, но не подлинность издателя. Engine feature implementation 49e65924b58317603e64068638c5797a2cf011a8 предоставляет loadAuthoredLiftModels/prepareAuthoredGraphicsFromGlb для строгого синтетического reference GLB через общий glTF loader и configureAuthoredNavigation для явно заданных статических опорных поверхностей. Навигация внутри этажа использует существующий nav::Mesh, лифт не создаёт фиктивный вертикальный портал. Автоматический маршрут через лифт, native Studio plugin loader, реальные IFC и GPU-приёмка остаются открытыми. Engine lock и release не изменены. Новые тесты добавлены, результаты ещё не подтверждены.
