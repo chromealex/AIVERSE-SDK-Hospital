@@ -1,0 +1,41 @@
+import React,{useState,useRef} from 'react'
+import {StudioButton as B} from 'studio-ui'
+import {importBimPreview} from './bimImport.js'
+
+export function BimImport({api,role,adopt}) {
+  const [preview,setPreview]=useState(null),[issues,setIssues]=useState([]),[error,setError]=useState('')
+  const [pending,setPending]=useState(false),[confirmed,setConfirmed]=useState(false)
+  const input=useRef(null)
+  const allowed=role==='tester'||role==='coordinator'
+  async function load(file) {
+    if(!file||pending)return
+    setPending(true);setError('');setPreview(null);setIssues([]);setConfirmed(false)
+    try {
+      if(file.size>8*1024*1024)throw new Error('BIM JSON больше 8 МиБ')
+      const next=importBimPreview(JSON.parse(await file.text()))
+      if(new TextEncoder().encode(JSON.stringify(next.plan)).length>3*1024*1024)throw new Error('План больше 3 МиБ')
+      const validated=await api({action:'validate',role,source:'demo',plan:next.plan})
+      if(!Array.isArray(validated.issues))throw new Error('Не получена диагностика плана')
+      setIssues(validated.issues);setPreview(next)
+    } catch(e){setError(e.message)}
+    finally{setPending(false)}
+  }
+  if(!allowed)return null
+  return <section aria-label="Импорт BIM">
+    <h3>Импорт IFC / BIM</h3>
+    <p>Выберите нейтральный AIVERSE BIM JSON, полученный офлайн-конвертером IFC. Только вымышленные данные. Исходный IFC напрямую пока не читается.</p>
+    <input ref={input} type="file" accept=".json,application/json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';load(f)}}/>
+    <B disabled={pending} onClick={()=>input.current?.click()}>{pending?'Проверка…':'Выбрать BIM JSON'}</B>
+    {error&&<p role="alert">{error}</p>}
+    {preview&&<div className="hf-revision-delta">
+      <p>Этажей: {preview.levelCount} · помещений: {preview.roomCount} · дверей: {preview.doorCount}</p>
+      <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
+      {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
+      {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}
+      {(preview.diagnostics.length>100||issues.length>100)&&<small>Показаны первые 100 записей каждого типа.</small>}
+      <small>Все комнаты требуют назначения. Высоты этажей сохранены в метаданных, но текущая 3D-модель использует свои межэтажные расстояния. Стены произвольной формы, лифты, лестницы, оборудование и проходы через зазоры не создаются автоматически.</small>
+      <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Заменить только текущий несохранённый план, включая возможные несохранённые правки. Сохранённая и опубликованная планировки пока не изменятся.</label>
+      <B disabled={!confirmed||pending} onClick={()=>{if(!adopt(preview.plan))setError('Импорт отклонён: проверьте занятые койки и состояние проекта')}}>Открыть черновик</B>
+    </div>}
+  </section>
+}

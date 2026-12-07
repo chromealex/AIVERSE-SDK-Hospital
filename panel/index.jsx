@@ -73,6 +73,7 @@ import { Devices } from './Devices.jsx'
 import { Work } from './Work.jsx'
 import { Flow } from './Flow.jsx'
 import { History } from './History.jsx'
+import { BimImport } from './BimImport.jsx'
 import { CommandCenter } from './CommandCenter.jsx'
 import { canOpenCommandCenter } from './commandCenter.js'
 import { Stock } from './Stock.jsx'
@@ -395,7 +396,7 @@ function Library({ tool, activate, openPresets, repair }) {
 function floorOf(plan, level = 1, building = mainBuilding) {
   return { ...plan, items: plan.items.filter((o) => buildingOf(o)===building && (o.level ?? 1) === level) }
 }
-function Presets({ choose, close, doc }) {
+function Presets({ choose, close, doc, api, role, adoptBim }) {
   const samples = React.useMemo(() => [valley(), ocean(), hospital100()], [])
   return (
     <div className="hf-backdrop" onClick={close}>
@@ -407,6 +408,7 @@ function Presets({ choose, close, doc }) {
           </B>
         </div>
         <p>Откроется редактируемая копия. Сохранённый проект останется доступен до следующей записи.</p>
+        <BimImport api={api} role={role} adopt={adoptBim}/>
         <div className="hf-options">
           {[
             [empty(), 'С нуля'],
@@ -848,6 +850,13 @@ function App({ api, invoke }) {
     future.current = []
     errors([])
     rate(0)
+  }
+  function adoptBim(next) {
+    if(busy.current || shift || (role!=='tester'&&role!=='coordinator'))return false
+    if(!changeMetadata(next))return false
+    setBuilding(mainBuilding);setLevel(1);setSiteMode(false);pan(null);show(false);errors([])
+    flash('BIM загружен в несохранённый черновик. Назначьте помещения и проверьте план.')
+    return true
   }
   function adoptRevision(remote,merged) {
     if (doc.draft && occupiedConflict(doc.draft.plan,merged,occupancy?.beds)) {
@@ -1489,7 +1498,7 @@ function App({ api, invoke }) {
           {workOpen && !shift && <Work api={api} role={role} plan={whole} close={()=>{setWorkOpen(false);refreshOccupancy()}}/>}
           {devicesOpen && !shift && <Devices api={api} role={role} plan={whole} close={()=>setDevicesOpen(false)}/>}
           {searchOpen && <ObjectSearch plan={whole} close={()=>setSearchOpen(false)} choose={focusObject}/>}
-          {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} />}
+          {chooser && <Presets close={() => show(false)} choose={choose} doc={doc} api={api} role={role} adoptBim={adoptBim} />}
         </div>
         {inspect && (
           <aside className="medical-fields">
