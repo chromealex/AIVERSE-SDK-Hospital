@@ -229,3 +229,15 @@ python3 native/run_smoke.py --engine "$AIVERSE_ROOT" --binary "$BUILD_ROOT/hospi
 ```
 
 This is the first native-linked SDK integration, not installed Studio plugin runtime. Existing aiverse-studio-1 ABI is JSON request/reply only; it exposes no Simulation/SpatialWorld or render owner. Production ABI, engine lock, version and release are unchanged. Need native SDK CI evidence before claiming success, then explicit shared Studio host scene registration bridge, actual visual demonstration and Mac/Metal acceptance. All data synthetic; no production hospital or accessibility claims.
+
+## H15c.13 — synthetic native scheduled agent and view-only replay
+
+H15c.11 native SDK host CI 47826936915 passed: 6 Python tests, C++ configure/build and actual vacant-lift trip/unload. H15c.12 engine diagnostics CI 47827422475 also passed the focused native suite. Experimental engine pin remains the validated 72ac77765f650ac49a5ceb75524795be06e95161, production lock unchanged.
+
+Native host smoke now registers two actual landing slabs and regional nav, one small synthetic equipment marker (0.2 × 0.3 × 0.2 m, not a medical body model), persistent ECS route scheduler and bounded swept SpatialWorld motor. It first moves the empty cabin upstairs, then schedules a real lower-to-upper actor trip: approach, call from another floor, board, ride, exit, reach goal, retire the actor and unload. Only actual fixed-tick transforms and authored poses are sampled. Optional recording output (paths must be new):
+
+```sh
+python3 native/run_smoke.py --engine "$AIVERSE_ROOT" --binary "$BUILD_ROOT/hospital_lift_host_smoke" --work-dir "$BUILD_ROOT" --trace-output "$BUILD_ROOT/lift-trace.json" --replay-output "$BUILD_ROOT/lift-trip.glb"
+```
+
+native/lift_replay.py appends standard glTF STEP translation channels at 20 Hz from the committed native samples, reuses reference cabin-floor geometry for two illustrative slab instances and the equipment marker, and verifies all encoded keyframes against the trace. The GLB is marked viewOnlyNativeReplay and is not an authoritative runtime asset or a full Studio project. CI exports the JSON and GLB as an artifact only after the actual run and binary replay comparison succeed. Implementation through acabadf1a531d4092e04371f4128cfcc830fd7aa; new CI result not yet confirmed. No new production plugin ABI, actual live Studio host registration, visual screenshot, Metal acceptance, real IFC or hospital-grade clearance claims.
