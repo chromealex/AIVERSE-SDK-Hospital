@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from bim_lift_motion_preview import runtime_bundle
 from bim_lift_runtime_bundle import verify_runtime_bundle
 from bim_mesh_preview import load_kernel
-from lift_replay import build_replay
+from lift_replay import build_replay, verify_replay
 
 
 def main():
@@ -50,6 +50,7 @@ def main():
                 raise ValueError("Expected one native committed trace")
             trace = json.loads(reports[0])
             replay = build_replay(files["lift-reference.glb"], trace)
+            verify_replay(files["lift-reference.glb"], replay, trace)
             # Never overwrite the immutable source or a prior recording.
             paths = [p for p in (args.trace_output, args.replay_output) if p is not None]
             if len({p.resolve() for p in paths}) != len(paths) or any(p.exists() or p.is_symlink() for p in paths):
