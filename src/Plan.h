@@ -133,6 +133,10 @@ inline std::vector<const J*> portalPair(const J& p,const std::vector<const J*>& 
     const Box a(*lower),b(*upper);
     check(a.building==face.building&&b.building==face.building&&a.level==face.level&&b.level==face.level,"Portal crosses floor or building");
     const auto depth=portalDepth(p);
+    if(p.has("portalHeightCm")||p.has("portalWallHeightCm")) {
+        const int opening=integer(p,"portalHeightCm",1,999),wall=integer(p,"portalWallHeightCm",2,1000);
+        check(opening<wall,"Invalid portal height");
+    }
     check(portal_geometry::fits(portalRect(face),depth,portalRect(a),portalRect(b)),"Portal does not fit opposing room faces");
     const auto throat=portal_geometry::strip(portalRect(face),depth);
     for(auto r:rooms) {
@@ -227,7 +231,7 @@ inline void shape(const J &plan) {
         const auto kind=p.getStr("kind");
         if(kind=="room")rooms.push_back(&p);
         if(kind=="door"||kind=="window"||kind=="entrance")openings.push_back(&p);
-        if(hasPortal(p))check(kind=="door","Portal metadata requires a door");
+        if(hasPortal(p)||p.has("portalHeightCm")||p.has("portalWallHeightCm"))check(kind=="door"&&hasPortal(p),"Portal metadata requires a door");
     }
     for(auto p:openings) if(hasPortal(*p)) {
         (void)portalPair(*p,rooms);

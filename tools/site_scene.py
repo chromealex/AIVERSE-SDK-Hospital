@@ -24,7 +24,7 @@ import sync_scene
 from floor_elevation import anchors_for, base_cm
 from scene_ids import entity_id
 
-SITE_EXPORTER_VERSION = 2
+SITE_EXPORTER_VERSION = 3
 
 
 def glb(quads, color, *, name='Site', uvs=None, texture=None, mask=False):
@@ -419,8 +419,6 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     project = project.resolve()
     snapshot = sync_scene.read_snapshot(project, revision, published)
     plan, rev = snapshot['plan'], snapshot['revision']
-    if any('portalDepthCm' in o or 'portalRooms' in o for o in plan['items']):
-        raise ValueError('Thick-wall portal geometry is not yet supported by the native campus exporter')
     placed = [b['id'] for b in plan.get('buildings', []) if 'site' in b]
     floors, skipped = {}, []
     for b in plan.get('buildings', []):
@@ -434,6 +432,8 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
             try:
                 sync_scene.floor_items(plan, building, level)
             except ValueError as e:
+                if any(('portalDepthCm' in o or 'portalRooms' in o) and o.get('building','main')==building and o.get('level',1)==level for o in plan['items']):
+                    raise ValueError('Invalid thick-wall floor; campus export stopped') from e
                 skipped.append(dict(building=building, level=level, reason=str(e)))
                 continue
             _, folder, _ = sync_scene.sync(project, building, level, rev, runner=runner)

@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as scratch:
     bed=next(o for o in plan['items'] if o['kind']=='bed')
     eid=entity_id(bed['id'],'bed')
     (native/'hospital-scene-bindings.json').write_text(json.dumps(dict(schema=2,entities=[dict(planId=bed['id'],entityId=eid)])))
-    marker=dict(schema=2,exporterVersion=2,revision=1,building='main',level=1,entities=1,projectFile='Foundation/Foundation.aiverse',files=export_hashes(target))
+    marker=dict(schema=2,exporterVersion=3,revision=1,building='main',level=1,entities=1,projectFile='Foundation/Foundation.aiverse',files=export_hashes(target))
     (target/'ready.json').write_text(json.dumps(marker))
     assert status()['ready'] and not status()['integrityChecked']
     checked=call('layout_scene_status',building='main',level=1,verify=True,id=bed['id'])

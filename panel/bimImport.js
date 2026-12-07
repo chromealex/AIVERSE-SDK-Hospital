@@ -87,7 +87,12 @@ export function importBimPreview(data) {
     const depth=o.w?farBox[1]-o.y:farBox[0]-o.x
     if(!validBox(o)||(o.w===0)===(o.d===0)){skip(r,'Проём не представим после округления');continue}
     if(!near(candidate.gap,0)) {
+      const floor=candidate.rooms[0].bounds[4]
+      if(candidate.rooms.some(p=>Math.abs(p.bounds[4]-floor)>.005)||Math.abs(r.bounds[4]-floor)>.005){skip(r,'Проход с перепадом высоты не поддерживается');continue}
       o.portalDepthCm=depth;o.portalRooms=candidate.rooms.map(p=>p.item.id)
+      o.portalHeightCm=Math.floor((r.bounds[5]-floor)*100+1e-6)
+      o.portalWallHeightCm=Math.floor((Math.min(...candidate.rooms.map(p=>p.bounds[5]))-floor)*100+1e-6)
+      if(o.portalHeightCm<1||o.portalHeightCm>=o.portalWallHeightCm||o.portalWallHeightCm>1000){skip(r,'Некорректная высота прохода или стены');continue}
       if(!validPortal(o,peers.map(p=>p.item))){skip(r,'Проход пересекает помещение или не совпадает с гранями');continue}
     }else if(peers.filter(p=>touches(p.item,o)).length!==2){skip(r,'Проём не представим после округления');continue}
     const doors=doorsByLevel.get(level)||[]

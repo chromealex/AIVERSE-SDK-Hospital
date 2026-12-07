@@ -195,7 +195,7 @@ def main(headless=None):
         raised_out = raised_target / 'Foundation'
         raised_info = json.loads((raised_out / 'hospital-site.json').read_text())
         raised_map = json.loads((raised_out / 'maps/site.json').read_text())
-        assert raised_info['exporterVersion'] == 2
+        assert raised_info['exporterVersion'] == 3
         assert {(r['building'], r['level']): r['elevationCm'] for r in raised_info['floorElevations']} == {
             (b,l): e for b, levels in anchors.items() for l,e in levels.items()}
         for row in raised_info['entities']:
