@@ -73,6 +73,8 @@ import { Devices } from './Devices.jsx'
 import { Work } from './Work.jsx'
 import { Flow } from './Flow.jsx'
 import { History } from './History.jsx'
+import { CommandCenter } from './CommandCenter.jsx'
+import { canOpenCommandCenter } from './commandCenter.js'
 import { Stock } from './Stock.jsx'
 import { Modules } from './Modules.jsx'
 import { displayName } from './registry.js'
@@ -541,6 +543,7 @@ function App({ api, invoke }) {
     [workOpen,setWorkOpen]=useState(false),
     [flowOpen,setFlowOpen]=useState(false),
     [historyDayOpen,setHistoryDayOpen]=useState(false),
+    [commandCenterOpen,setCommandCenterOpen]=useState(false),
     [stockOpen,setStockOpen]=useState(false),
     [modulesOpen,setModulesOpen]=useState(false),
     [siteMode,setSiteMode]=useState(false),
@@ -1480,6 +1483,7 @@ function App({ api, invoke }) {
           {modulesOpen && !shift && <Modules api={api} role={role} plan={whole} close={()=>setModulesOpen(false)}/>}
           {stockOpen && !shift && <Stock api={api} invoke={invoke} role={role} close={()=>setStockOpen(false)}/>}
           {historyDayOpen && !shift && <History api={api} role={role} close={()=>setHistoryDayOpen(false)}/>}
+          {commandCenterOpen && !shift && canOpenCommandCenter(role) && <CommandCenter key={role} api={api} role={role} close={()=>setCommandCenterOpen(false)} openHistory={()=>{setCommandCenterOpen(false);setHistoryDayOpen(true)}}/>}
           {flowOpen && !shift && <Flow api={api} role={role} plan={whole} close={()=>setFlowOpen(false)}/>}
           {workOpen && !shift && <Work api={api} role={role} plan={whole} close={()=>{setWorkOpen(false);refreshOccupancy()}}/>}
           {devicesOpen && !shift && <Devices api={api} role={role} plan={whole} close={()=>setDevicesOpen(false)}/>}
@@ -1581,6 +1585,7 @@ function App({ api, invoke }) {
                     <B disabled={pending} onClick={()=>{activate('select');setDevicesOpen(true)}}>Устройства</B>
                     <B disabled={pending} onClick={()=>{activate('select');setWorkOpen(true)}}>Задачи и смены</B>
                     <B disabled={pending} onClick={()=>{activate('select');setFlowOpen(true)}}>Маршруты и резервы</B>
+                    {canOpenCommandCenter(role) && <B disabled={pending} onClick={()=>{activate('select');setCommandCenterOpen(true)}}>Command Center</B>}
                     <B disabled={pending} onClick={()=>{activate('select');setHistoryDayOpen(true)}}>История и прогноз</B>
                     <B disabled={pending} onClick={()=>{activate('select');setStockOpen(true)}}>Склад и очередь</B>
                     <B disabled={pending} onClick={()=>{activate('select');setModulesOpen(true)}}>Модули больницы</B>
