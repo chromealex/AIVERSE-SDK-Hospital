@@ -10,7 +10,7 @@ MAX_PORTALS = 4096
 
 
 def has_portal(o):
-    return 'portalDepthCm' in o or 'portalRooms' in o
+    return any(k in o for k in ('portalDepthCm','portalRooms','portalHeightCm','portalWallHeightCm'))
 
 
 def integer(o, key, lo, hi):
@@ -66,8 +66,10 @@ def build_portal_walls(items):
         # Keep legacy perpendicular wall return outside clear opening.
         if lo<start+14 or hi>end-14:
             raise ValueError('Portal too near shared wall end')
+        if ('portalHeightCm' in p)!=('portalWallHeightCm' in p):
+            raise ValueError('Portal height pair required')
         opening=p.get('portalHeightCm',200)
-        wall=p.get('portalWallHeightCm',max(240,opening+20) if type(opening) is int else 240)
+        wall=p.get('portalWallHeightCm',240)
         if type(opening) is not int or type(wall) is not int or not 1<=opening<wall<=1000:
             raise ValueError('Invalid portal height')
         if a.get('shell') or b.get('shell'):

@@ -22,6 +22,7 @@ import tempfile
 import signs
 import sync_scene
 from floor_elevation import anchors_for, base_cm
+from portal_mesh import has_portal, build_portal_walls
 from scene_ids import entity_id
 
 SITE_EXPORTER_VERSION = 3
@@ -238,6 +239,14 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
                     corners.append(((tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz))
                 base = elevation(building, level)
                 prisms.append((corners, base, elevation(building, level+1) - .12))
+            floor_items = [o for o in plan['items'] if o.get('building','main')==building and o.get('level',1)==level]
+            for g in build_portal_walls(floor_items):
+                x,y,w,d=g['strip']
+                corners=[]
+                for px,py in ((x,y),(x+w,y),(x+w,y+d),(x,y+d)):
+                    tx,ty=turn(degrees(at),px,py)
+                    corners.append(((tx+at['x'])/100+ox,(ty+at['y'])/100+oz))
+                prisms.append((corners,elevation(building,level),elevation(building,level+1)-.12))
             if prisms:
                 key = 'b' + building.encode('utf-8').hex() + f'-l{level}'
                 add('floor', f'{building}-{level}', 'massing', solid(f'massing-{key}', prisms, MUTED), (0, 0), dict(y=0),
@@ -432,7 +441,7 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
             try:
                 sync_scene.floor_items(plan, building, level)
             except ValueError as e:
-                if any(('portalDepthCm' in o or 'portalRooms' in o) and o.get('building','main')==building and o.get('level',1)==level for o in plan['items']):
+                if any(has_portal(o) and o.get('building','main')==building and o.get('level',1)==level for o in plan['items']):
                     raise ValueError('Invalid thick-wall floor; campus export stopped') from e
                 skipped.append(dict(building=building, level=level, reason=str(e)))
                 continue

@@ -32,6 +32,8 @@ class Mesh(unittest.TestCase):
             lambda p:p[2].update(portalDepthCm=24),
             lambda p:p[2].update(x=1),
             lambda p:p[2].update(portalHeightCm=300),
+            lambda p:p[2].pop('portalHeightCm'),
+            lambda p:p[2].pop('portalRooms'),
             lambda p:p.append(room('c',10,405,20,10)),
             lambda p:p.append(door('e',150,400,100,0)),
             lambda p:p.append(dict(id='w',code='w',kind='window',x=250,y=425,w=60,d=0)),

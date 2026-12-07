@@ -117,7 +117,7 @@ inline S underlayId(const J &o) {
 inline void siteShape(const J &plan, const std::set<S> &buildings);
 inline void siteIssues(const J &plan, J &issues);
 inline portal_geometry::Rect portalRect(const Box& b) {return {b.x,b.y,b.w,b.d};}
-inline bool hasPortal(const J& p) {return p.has("portalDepthCm")||p.has("portalRooms");}
+inline bool hasPortal(const J& p) {return p.has("portalDepthCm")||p.has("portalRooms")||p.has("portalHeightCm")||p.has("portalWallHeightCm");}
 inline int portalDepth(const J& p) {return hasPortal(p)?integer(p,"portalDepthCm",1,portal_geometry::maxDepthCm):0;}
 inline std::vector<const J*> portalPair(const J& p,const std::vector<const J*>& rooms) {
     check(p.getStr("kind")=="door" && p["portalRooms"].isArray() && p["portalRooms"].size()==2,"Invalid portal room references");
@@ -231,7 +231,7 @@ inline void shape(const J &plan) {
         const auto kind=p.getStr("kind");
         if(kind=="room")rooms.push_back(&p);
         if(kind=="door"||kind=="window"||kind=="entrance")openings.push_back(&p);
-        if(hasPortal(p)||p.has("portalHeightCm")||p.has("portalWallHeightCm"))check(kind=="door"&&hasPortal(p),"Portal metadata requires a door");
+        if(hasPortal(p))check(kind=="door","Portal metadata requires a door");
     }
     for(auto p:openings) if(hasPortal(*p)) {
         (void)portalPair(*p,rooms);

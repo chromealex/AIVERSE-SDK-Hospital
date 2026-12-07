@@ -14,6 +14,7 @@ test('explicit 25 cm throat preserves both rooms and creates one stable door',()
   assert.deepEqual(rooms.map(o=>[o.x,o.y,o.w,o.d]),[[0,0,400,400],[0,425,400,400]])
   assert.deepEqual([p.x,p.y,p.w,p.d,p.portalDepthCm],[100,400,100,0,25])
   assert.deepEqual(p.portalRooms,['ifc-'+id(3),'ifc-'+id(4)])
+  assert.equal(p.portalHeightCm,200);assert.equal(p.portalWallHeightCm,300)
   assert.equal(validPortal(p,rooms),true)
   assert.equal(portalFar(p).y,425);assert.equal(portalStrip(p).d,25)
   const cuts=portalFaceCuts(r.plan.items).filter(o=>o.kind==='door')
@@ -30,7 +31,7 @@ test('editing endpoint, removing room, or overlapping far opening rejected',()=>
   const p=importBimPreview(model).plan.items,d=p.find(o=>o.kind==='door')
   assert.equal(allPortalsValid(p.filter(o=>o.id!==d.portalRooms[1])),false)
   assert.equal(allPortalsValid(p.map(o=>o.id===d.portalRooms[1]?{...o,y:426}:o)),false)
-  const far={...portalFar(d),id:'window',kind:'window',portalDepthCm:undefined,portalRooms:undefined}
+  const far={...portalFar(d),id:'window',kind:'window',portalDepthCm:undefined,portalRooms:undefined,portalHeightCm:undefined,portalWallHeightCm:undefined}
   assert.equal(openingConflict(d,far),true);assert.equal(allPortalsValid([...p,far]),false)
 })
 test('vertical portal and third room intersection',()=>{
@@ -40,4 +41,12 @@ test('vertical portal and third room intersection',()=>{
   assert.equal(validPortal(p,[a,b,{kind:'room',id:'c',x:405,y:120,w:10,d:20}]),false)
   assert.equal(validPortal({...p,portalDepthCm:101},[a,b]),false)
   assert.equal(validPortal(p,[a,{...b,level:2}]),false)
+})
+
+test('height pair and coplanar threshold validation',()=>{
+  const d=model.doors[0],r=importBimPreview({...model,doors:[{...d,bounds:[1,3.98,2,4.27,.02,2]}]})
+  assert.equal(r.doorCount,0)
+  const p=importBimPreview(model).plan.items,portal=p.find(o=>o.kind==='door')
+  assert.equal(allPortalsValid(p.map(o=>o===portal?{...o,portalHeightCm:301}:o)),false)
+  assert.equal(allPortalsValid(p.map(o=>o===portal?{...o,portalWallHeightCm:undefined}:o)),false)
 })
