@@ -148,7 +148,7 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
     profiles = plan.get('site', {}).get('profiles', {})
     nominal_cm = profiles.get('levelHeightCm', 360)
     level_height = nominal_cm / 100
-    anchors = {building: anchors_for(plan, building) for building, _ in floors}
+    anchors = {b['id']: anchors_for(plan, b['id']) for b in plan.get('buildings', []) if 'site' in b}
 
     def elevation(building, level):
         return base_cm(anchors[building], level, nominal_cm) / 100

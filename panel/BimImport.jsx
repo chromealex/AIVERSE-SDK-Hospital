@@ -29,6 +29,11 @@ export function BimImport({api,role,adopt}) {
     {error&&<p role="alert">{error}</p>}
     {preview&&<div className="hf-revision-delta">
       <p>Корпусов: {preview.buildingCount} · этажей: {preview.levelCount} · помещений: {preview.roomCount} · дверей: {preview.doorCount}</p>
+      <details><summary>Корпуса и отметки этажей</summary>
+        {preview.plan.buildings.map(b=><div key={b.id}><strong>{b.name}</strong>
+          {preview.plan.levels.filter(l=>l.building===b.id).map(l=><p key={l.level}>{l.ifcName} · {(l.elevationCm/100).toFixed(2)} м от начала кампуса</p>)}
+        </div>)}
+      </details>
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
       {preview.diagnostics.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.reason}</small>)}
       {issues.slice(0,100).map((d,i)=><small key={i}>{d.id}: {d.message}</small>)}

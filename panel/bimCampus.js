@@ -18,14 +18,21 @@ export function importBimCampus(data) {
   const storeys=new Map(data.storeys.map(s=>[s.id,s]))
   require(data.storeys.every(s=>buildingIds.has(s.building)&&Number.isFinite(s.elevation)),'Неизвестный корпус или отметка этажа')
   require([...data.spaces,...data.doors].every(r=>storeys.has(r.storey)),'Объект не связан с известным этажом')
+  const offLevel=[]
+  const alignedSpaces=data.spaces.filter(r=>{
+    if(!Array.isArray(r.bounds)||r.bounds.length!==6||!r.bounds.every(Number.isFinite))return true
+    if(Math.abs(r.bounds[4]-storeys.get(r.storey).elevation)<=.005)return true
+    offLevel.push({id:r.id,reason:'Отметка пола помещения отличается от отметки этажа'});return false
+  })
   const parts=buildings.map(b=>{
     const levels=data.storeys.filter(s=>s.building===b.id)
     const levelIds=new Set(levels.map(s=>s.id))
-    return importBimPreview({...data,buildings:[b],storeys:levels,spaces:data.spaces.filter(s=>levelIds.has(s.storey)),doors:data.doors.filter(d=>levelIds.has(d.storey)),diagnostics:[]})
+    return importBimPreview({...data,buildings:[b],storeys:levels,spaces:alignedSpaces.filter(s=>levelIds.has(s.storey)),doors:data.doors.filter(d=>levelIds.has(d.storey)),diagnostics:[]})
   })
   const datum=[Math.min(...parts.map(p=>p.plan.bimSource.originM[0])),Math.min(...parts.map(p=>p.plan.bimSource.originM[1])),Math.min(...data.storeys.map(s=>s.elevation))]
   const plan={schema:1,seed:204,buildings:[],levels:[],items:[],bimSource:{schema:1,ifcSchema:data.ifcSchema,originM:datum.slice(0,2),verticalDatumM:datum[2]}}
   const diagnostics=data.diagnostics.map(d=>({id:String(d?.id??'IFC').slice(0,96),reason:String(d?.reason??'Неподдерживаемый элемент').slice(0,256)}))
+  diagnostics.push(...offLevel.sort(order))
   for(const [index,part] of parts.entries()) {
     const p=part.plan,id=index===0?'main':'ifc-building-'+buildings[index].id
     const [ox,oy]=p.bimSource.originM

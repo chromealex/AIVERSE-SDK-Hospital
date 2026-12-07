@@ -25,6 +25,11 @@ test('reject broken ancestry, duplicate global IDs and empty building',()=>{
   for(const changed of [{...model,spaces:[...model.spaces,r(8,3,150,200,0)]},{...model,spaces:[...model.spaces,r(9,99,150,200,0)]},{...model,buildings:[...model.buildings,b(9)]}])assert.throws(()=>importBimCampus(changed))
 })
 test('reject levels too close to represent or out-of-range placement',()=>{
-  assert.throws(()=>importBimCampus({...model,storeys:[s(3,1,-1.2),s(4,1,0),s(5,2,.3)]}))
+  assert.throws(()=>importBimCampus({...model,storeys:[s(3,1,-1.2),s(4,1,0),s(5,2,.3)],spaces:[model.spaces[0],r(7,4,100,200,0),model.spaces[2]]}))
   assert.throws(()=>importBimCampus({...model,spaces:[...model.spaces.slice(0,2),r(8,5,6000,230,.3)]}))
+})
+
+test('split-level spaces are diagnosed instead of moved to the storey base',()=>{
+  const out=importBimCampus({...model,spaces:[...model.spaces,r(9,3,106,200,-.7)]})
+  assert.equal(out.roomCount,3);assert.equal(out.diagnostics[0].id,id(9))
 })
