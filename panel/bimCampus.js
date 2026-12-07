@@ -68,7 +68,7 @@ export function importBimCampus(data) {
   diagnostics.push(...voids.diagnostics)
   const stairVoids=inspectStairVoids(data.stairVoidCandidates===undefined?[]:data.stairVoidCandidates,vertical,data.slabOpenings??[],geometry.evidence,voids.evidence,plan.items,alignedSpaces)
   diagnostics.push(...stairVoids.diagnostics)
-  const stairParts=inspectStairParts(data.stairParts===undefined?[]:data.stairParts,plan.items,new Set([...ids,...data.doors.map(d=>d.openingId),...(data.slabOpenings??[]).flatMap(v=>[v?.id,v?.slabId])]))
+  const stairParts=inspectStairParts(data.stairParts===undefined?[]:data.stairParts,plan.items,new Set([...ids,...data.doors.map(d=>d.openingId),...(data.slabOpenings??[]).flatMap(v=>[v?.id,v?.slabId])]),vertical)
   diagnostics.push(...stairParts.diagnostics)
   return {plan,diagnostics,stairPartEvidence:stairParts.evidence,stairVoidEvidence:stairVoids.evidence,slabOpeningEvidence:voids.evidence,stairGeometryEvidence:geometry.evidence,stairDimensionEvidence:dimensions.evidence,verticalConnectorCount:attached.verticalConnectorCount,buildingCount:plan.buildings.length,levelCount:plan.levels.length,roomCount:parts.reduce((n,p)=>n+p.roomCount,0),doorCount:parts.reduce((n,p)=>n+p.doorCount,0)}
 }

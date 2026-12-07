@@ -60,8 +60,8 @@ export function BimImport({api,role,adopt}) {
         {preview.stairVoidEvidence.length>100&&<small>Показаны первые 100 совпадений.</small>}
       </details>}
       {preview.stairPartEvidence.length>0&&<details><summary>Явные детали лестниц IFC ({preview.stairPartEvidence.length})</summary>
-        <p>Прямоугольные исходные детали, не полная сборка лестницы. Не подтверждают безопасность и не разрешают экспорт.</p>
-        {preview.stairPartEvidence.slice(0,100).map(d=><p key={d.id}>{({landing:'Площадка',handrail:'Поручень',guardrail:'Ограждение',balustrade:'Балюстрада'})[d.kind]} {d.id} · лестница {d.connectorId}: {d.widthM.toFixed(2)} × {d.depthM.toFixed(2)} × {d.heightM.toFixed(2)} м</p>)}
+        <p>Прямоугольные и ориентированные исходные детали, не полная сборка лестницы. Не подтверждают безопасность и не разрешают экспорт.</p>
+        {preview.stairPartEvidence.slice(0,100).map(d=><p key={d.id}>{({landing:'Площадка',handrail:'Поручень',guardrail:'Ограждение',balustrade:'Балюстрада',post:'Стойка'})[d.kind]} {d.id} · лестница {d.connectorId}{d.flightId?` · марш ${d.flightId}`:''}{d.railId?` · ограждение ${d.railId}`:''}: {d.widthM.toFixed(2)} × {d.depthM.toFixed(2)} × {d.heightM.toFixed(2)} м{d.oriented?' (локальные размеры)':''}{Number.isFinite(d.inclinationDeg)?` · наклон ${d.inclinationDeg.toFixed(1)}°`:''}</p>)}
         {preview.stairPartEvidence.length>100&&<small>Показаны первые 100 деталей.</small>}
       </details>}
       <p>Пропущено/диагностика IFC: {preview.diagnostics.length} · замечания Hospital: {issues.length}</p>
