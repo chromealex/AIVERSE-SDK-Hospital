@@ -117,7 +117,7 @@ inline S underlayId(const J &o) {
 inline void siteShape(const J &plan, const std::set<S> &buildings);
 inline void siteIssues(const J &plan, J &issues);
 inline portal_geometry::Rect portalRect(const Box& b) {return {b.x,b.y,b.w,b.d};}
-inline bool hasPortal(const J& p) {return p.has("portalDepthCm")||p.has("portalRooms");}
+inline bool hasPortal(const J& p) {return p.has("portalDepthCm")||p.has("portalRooms")||p.has("portalHeightCm")||p.has("portalWallHeightCm");}
 inline int portalDepth(const J& p) {return hasPortal(p)?integer(p,"portalDepthCm",1,portal_geometry::maxDepthCm):0;}
 inline std::vector<const J*> portalPair(const J& p,const std::vector<const J*>& rooms) {
     check(p.getStr("kind")=="door" && p["portalRooms"].isArray() && p["portalRooms"].size()==2,"Invalid portal room references");
@@ -133,6 +133,10 @@ inline std::vector<const J*> portalPair(const J& p,const std::vector<const J*>& 
     const Box a(*lower),b(*upper);
     check(a.building==face.building&&b.building==face.building&&a.level==face.level&&b.level==face.level,"Portal crosses floor or building");
     const auto depth=portalDepth(p);
+    if(p.has("portalHeightCm")||p.has("portalWallHeightCm")) {
+        const int opening=integer(p,"portalHeightCm",1,999),wall=integer(p,"portalWallHeightCm",2,1000);
+        check(opening<wall,"Invalid portal height");
+    }
     check(portal_geometry::fits(portalRect(face),depth,portalRect(a),portalRect(b)),"Portal does not fit opposing room faces");
     const auto throat=portal_geometry::strip(portalRect(face),depth);
     for(auto r:rooms) {

@@ -957,6 +957,8 @@ function App({ api, invoke }) {
     delete o.passageId
     delete o.portalDepthCm
     delete o.portalRooms
+    delete o.portalHeightCm
+    delete o.portalWallHeightCm
     delete o.ifcGlobalId
     delete o.ifcOpeningId
     clear()

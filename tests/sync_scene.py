@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 import sync_scene
 from scene_ids import entity_id
+from portal_mesh import build_portal_walls, solid_boxes
 
 class SyncSceneTest(unittest.TestCase):
     def setUp(self):
@@ -44,11 +45,17 @@ class SyncSceneTest(unittest.TestCase):
         (project/'content/a.glb').write_bytes(b'glTF')
         (project/'Foundation.aiverse').write_text('{}')
         rows=[]; entities=[]; types={}
-        for i,o in enumerate(items):
+        parts=[dict(o,part='floor' if o['kind']=='room' else o['kind']) for o in items]
+        for g in build_portal_walls(items):
+            for p in solid_boxes(g):
+                if not p['primary']:
+                    x,y,_,w,d,_=p['boxes'][0]
+                    parts.append(dict(id=p['id'],kind='room',part=p['part'],x=x+w/2,y=y+d/2))
+        for i,o in enumerate(parts):
             key=f'part{i:03}'
             pos=[o['x']/100,o['y']/100]
             asset='content/a.glb'
-            part='floor' if o['kind']=='room' else o['kind']
+            part=o['part']
             native_id=entity_id(o['id'],part)
             rows.append(dict(planId=o['id'],part=part,entityId=native_id,entityIndex=i,type=key,asset=asset,pos=pos))
             entities.append(dict(id=native_id,type=key,pos=pos,components=dict(StaticModel=dict(asset=asset))))
@@ -94,6 +101,33 @@ class SyncSceneTest(unittest.TestCase):
         def fail(*a,**kw): raise RuntimeError('failed renderer')
         with self.assertRaises(RuntimeError): sync_scene.sync(self.project,runner=fail)
         self.assertFalse(sync_scene.target_dir(self.project,1,'main',1).exists())
+
+    def test_portal_export_requires_full_wall_bindings(self):
+        plan=dict(schema=1,seed=204,items=[
+            dict(id='a',code='A',kind='room',x=0,y=0,w=400,d=400,angle=0,use='other'),
+            dict(id='b',code='B',kind='room',x=0,y=425,w=400,d=400,angle=0,use='other'),
+            dict(id='d',code='D',kind='door',x=100,y=400,w=100,d=0,angle=0,
+                 portalDepthCm=25,portalRooms=['a','b'],portalHeightCm=210,portalWallHeightCm=300)])
+        self.save(2,plan)
+        marker,target,built=sync_scene.sync(self.project,runner=self.fake_export)
+        self.assertTrue(built)
+        self.assertEqual(marker['exporterVersion'],3)
+        self.assertEqual(marker['entities'],5)
+        self.assertEqual(sync_scene.sync(self.project,runner=self.fake_export)[2],False)
+        # A runner that emits only the legacy primary parts must not publish.
+        def incomplete(command,check):
+            self.fake_export(command,check)
+            native=Path(command[3])/'Foundation'
+            manifest=json.loads((native/'hospital-scene-bindings.json').read_text())
+            scene=json.loads((native/'maps/floor.json').read_text())
+            manifest['entities']=manifest['entities'][:3]
+            scene['entities']=scene['entities'][:3]
+            (native/'hospital-scene-bindings.json').write_text(json.dumps(manifest))
+            (native/'maps/floor.json').write_text(json.dumps(scene))
+        self.save(3,plan)
+        with self.assertRaisesRegex(ValueError,'portal wall assembly'):
+            sync_scene.sync(self.project,runner=incomplete)
+        self.assertFalse(sync_scene.target_dir(self.project,3,'main',1).exists())
 
     def test_building_path_and_floor_filter(self):
         plan=json.loads(json.dumps(self.plan))

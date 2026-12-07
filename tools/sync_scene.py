@@ -16,7 +16,8 @@ import time
 
 ROOT=Path(__file__).resolve().parents[1]
 from scene_ids import entity_id
-EXPORTER_VERSION=2
+from portal_mesh import build_portal_walls, solid_boxes
+EXPORTER_VERSION=3
 
 def read_snapshot(project,revision=None,published=False):
     db=project/'.hospital-demo/foundation.sqlite'
@@ -51,8 +52,7 @@ def floor_items(plan,building,level):
     known={'main'}|{b['id'] for b in plan.get('buildings',[])}
     if building not in known: raise ValueError('Unknown building')
     items=[o for o in plan['items'] if o.get('building','main')==building and o.get('level',1)==level]
-    if any('portalDepthCm' in o or 'portalRooms' in o for o in items):
-        raise ValueError('Thick-wall portal geometry is not yet supported by the native floor exporter')
+    build_portal_walls(items)
     if len({o['id'] for o in items})!=len(items) or len({o['code'] for o in items})!=len(items):
         raise ValueError('Fix duplicate object identifiers and codes before export')
     if sum(o['kind']=='room' for o in items)<2:
@@ -103,6 +103,8 @@ def verify_export(folder,items):
     checked=set()
     native_ids=set()
     primary=set()
+    expected_walls={(p['id'],p['part']) for g in build_portal_walls(items) for p in solid_boxes(g) if not p['primary']}
+    actual_walls=set()
     kinds={o['id']:o['kind'] for o in items}
     for r in rows:
         entity=actual[r['entityIndex']]
@@ -111,6 +113,8 @@ def verify_export(folder,items):
         if r['entityId']!=native_id or entity.get('id')!=native_id or native_id in native_ids:
             raise ValueError('Invalid native entity ID')
         native_ids.add(native_id)
+        if r['part'].startswith('portal-wall:'):
+            actual_walls.add((r['planId'],r['part']))
         if r['part']==('floor' if kinds[r['planId']]=='room' else kinds[r['planId']]):
             if r['planId'] in primary: raise ValueError('Duplicate primary assembly')
             primary.add(r['planId'])
@@ -124,6 +128,7 @@ def verify_export(folder,items):
                 if f.read(4)!=b'glTF': raise ValueError('Invalid GLB asset')
             checked.add(asset)
     if primary!=expected: raise ValueError('Missing primary native assembly')
+    if actual_walls!=expected_walls: raise ValueError('Missing or unexpected portal wall assembly')
     if not (project/'Foundation.aiverse').is_file() or game['maps'][0]['file']!='maps/floor.json':
         raise ValueError('Invalid native project')
     return len(rows)

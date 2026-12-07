@@ -8,6 +8,7 @@ from math import radians
 import bpy
 import furniture as kit
 import signs as signage
+from portal_mesh import build_portal_walls, face_cuts, solid_boxes, has_portal
 
 source=Path(sys.argv[1]).resolve()
 if source.suffix=='.sqlite':
@@ -20,7 +21,6 @@ if source.suffix=='.sqlite':
 else:
     plan=json.loads(source.read_text())
 out=Path(sys.argv[2]).resolve()
-out.mkdir(exist_ok=True,parents=True)
 sc=bpy.context.scene
 sc.unit_settings.system='METRIC'
 sc.unit_settings.scale_length=1
@@ -28,8 +28,8 @@ level=int(sys.argv[3]) if len(sys.argv)>3 else 1
 building=sys.argv[4] if len(sys.argv)>4 else 'main'
 items=[o for o in plan['items'] if o.get('level',1)==level and o.get('building','main')==building]
 rooms=[r for r in items if r['kind']=='room']
-if any('portalDepthCm' in o or 'portalRooms' in o for o in items):
-    raise ValueError('Thick-wall portal geometry is not yet supported by the native floor exporter')
+portal_walls=build_portal_walls(items)
+out.mkdir(exist_ok=True,parents=True)
 
 if not rooms: raise ValueError('A floor needs at least one room')
 # Massing floors (shell rooms) and large floors build in bulk: plain meshes, no per-piece graph updates.
@@ -135,7 +135,7 @@ def entrance_sign():
 
 def furnish(q):
     k=q['kind']
-    if k=='room':return
+    if k=='room' or has_portal(q):return
     x=q['x']+q['w']/2;y=q['y']+q['d']/2
     if k in ['wall','window','door','entrance']:
         size=q['w'] or q['d']
@@ -165,7 +165,7 @@ if len(items)>75:
 
 # Split the perimeter at every shared corner and opening. One span owns each wall.
 accents={r['code']:{'teal':'54696a','ochre':'ba9e6e'}.get(r.get('accent'),r.get('facade','c8bcaf')) for r in rooms}
-openings=[q for q in items if q['kind'] in ('door','window','entrance')]
+openings=[q for q in items if q['kind'] in ('door','window','entrance') and not has_portal(q)]
 spans={}
 for r in rooms:
     x,y,w,d=(r[k] for k in ['x','y','w','d'])
@@ -187,7 +187,7 @@ runs=[]
 junctions={}
 for (vertical,constant),seg in spans.items():
     along,across,length=('y','x','d') if vertical else ('x','y','w')
-    cuts=[(q[along],q[along]+q[length]) for q in items if q['kind'] in ('door','window','entrance') and q[across]==constant and q[length]]
+    cuts=[(q[along],q[along]+q[length]) for q in openings if q[across]==constant and q[length]]+face_cuts(portal_walls,vertical,constant)
     ticks=sorted({t for a,b,*_ in seg+cuts for t in [a,b]})
     for a,b in zip(ticks,ticks[1:]):
         owners=[entry for entry in seg if entry[0]<=a and entry[1]>=b]
@@ -218,6 +218,11 @@ def corner_return(point,vertical):
             continue
         if q['x']<=point[0]<=q['x']+q['w'] and q['y']<=point[1]<=q['y']+q['d']:
             return 0
+    # Do not extend a legacy wall into a replaced thick-wall strip.
+    for g in portal_walls:
+        x,y,w,d=g['strip']
+        if x<=point[0]<=x+w and y<=point[1]<=y+d:
+            return 0
     return WALL_WIDTH/2
 
 room_ids={r['code']:r['id'] for r in rooms}
@@ -239,6 +244,20 @@ for vertical,constant,a,b,owner,ends in runs:
                 for k in range(int((length-40)//600)+1):
                     block(-(length-40)/2+k*600,side*(WALL_WIDTH/2+1.6),195,10,1.6,154,'e7e2d9')
         place(owner[3]+'.Glazing',x,y,0,glazing,-90 if vertical else 0,source_id=room_ids[owner[3]],part=wall_part+':glazing')
+# Portal walls are single full-depth solids, not two overlapping face walls.
+# Each door keeps its primary stable native assembly (threshold and lintel).
+# The existing block/kit and place helpers already convert plan y to Blender -y.
+for g in portal_walls:
+    for part in solid_boxes(g):
+        boxes=part['boxes']
+        x,y,z,w,d,h=boxes[0]
+        cx,cy=x+w/2,y+d/2
+        def build(boxes=boxes,cx=cx,cy=cy,primary=part['primary']):
+            for i,(x,y,z,w,d,h) in enumerate(boxes):
+                color='c6bcae' if primary and i==0 else 'c8bcaf'
+                block(x+w/2-cx,y+d/2-cy,z+h/2,w,d,h,color)
+        place(part.get('code',part['id'])+'.'+part['part'],cx,cy,0,build,
+              source_id=part['id'],part=part['part'])
 if len(items)<=75:
     for obj in items:furnish(obj)
 

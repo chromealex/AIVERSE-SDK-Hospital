@@ -22,9 +22,10 @@ import tempfile
 import signs
 import sync_scene
 from floor_elevation import anchors_for, base_cm
+from portal_mesh import has_portal, build_portal_walls
 from scene_ids import entity_id
 
-SITE_EXPORTER_VERSION = 2
+SITE_EXPORTER_VERSION = 3
 
 
 def glb(quads, color, *, name='Site', uvs=None, texture=None, mask=False):
@@ -238,6 +239,14 @@ def compose(plan, revision, floors, out, *, skipped=(), render_signs=signs.rende
                     corners.append(((tx + at['x']) / 100 + ox, (ty + at['y']) / 100 + oz))
                 base = elevation(building, level)
                 prisms.append((corners, base, elevation(building, level+1) - .12))
+            floor_items = [o for o in plan['items'] if o.get('building','main')==building and o.get('level',1)==level]
+            for g in build_portal_walls(floor_items):
+                x,y,w,d=g['strip']
+                corners=[]
+                for px,py in ((x,y),(x+w,y),(x+w,y+d),(x,y+d)):
+                    tx,ty=turn(degrees(at),px,py)
+                    corners.append(((tx+at['x'])/100+ox,(ty+at['y'])/100+oz))
+                prisms.append((corners,elevation(building,level),elevation(building,level+1)-.12))
             if prisms:
                 key = 'b' + building.encode('utf-8').hex() + f'-l{level}'
                 add('floor', f'{building}-{level}', 'massing', solid(f'massing-{key}', prisms, MUTED), (0, 0), dict(y=0),
@@ -419,13 +428,20 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     project = project.resolve()
     snapshot = sync_scene.read_snapshot(project, revision, published)
     plan, rev = snapshot['plan'], snapshot['revision']
-    if any('portalDepthCm' in o or 'portalRooms' in o for o in plan['items']):
-        raise ValueError('Thick-wall portal geometry is not yet supported by the native campus exporter')
     placed = [b['id'] for b in plan.get('buildings', []) if 'site' in b]
     floors, skipped = {}, []
     for b in plan.get('buildings', []):
         if 'site' not in b:
             skipped.append(dict(building=b['id'], reason='not placed on the site'))
+    # Validate all portal geometry before starting any expensive floor export.
+    for building in placed:
+        for level in sorted({o.get('level',1) for o in plan['items'] if o.get('building','main')==building and has_portal(o)}):
+            items=sync_scene.floor_items(plan,building,level)
+            anchors=anchors_for(plan,building)
+            nominal=plan.get('site',{}).get('profiles',{}).get('levelHeightCm',360)
+            available=base_cm(anchors,level+1,nominal)-base_cm(anchors,level,nominal)
+            if any(g['wallHeight']>available for g in build_portal_walls(items)):
+                raise ValueError('Thick wall exceeds the available storey height')
     for building in placed:
         levels = sorted({o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == building})
         for level in levels:
@@ -434,6 +450,8 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
             try:
                 sync_scene.floor_items(plan, building, level)
             except ValueError as e:
+                if any(has_portal(o) and o.get('building','main')==building and o.get('level',1)==level for o in plan['items']):
+                    raise ValueError('Invalid thick-wall floor; campus export stopped') from e
                 skipped.append(dict(building=building, level=level, reason=str(e)))
                 continue
             _, folder, _ = sync_scene.sync(project, building, level, rev, runner=runner)

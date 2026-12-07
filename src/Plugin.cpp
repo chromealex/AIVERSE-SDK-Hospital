@@ -340,7 +340,7 @@ J sceneStatus(const S &project, const J &args, const J &draft) {
         encoded+="0123456789abcdef"[c&15];
     }
     const fs::path root=fs::path(project);
-    const fs::path relative=fs::path(".hospital-demo")/"scene-cache"/"v2"/("r"+std::to_string(revision))/encoded/("f"+std::to_string(level));
+    const fs::path relative=fs::path(".hospital-demo")/"scene-cache"/"v3"/("r"+std::to_string(revision))/encoded/("f"+std::to_string(level));
     auto dir=root;
     for(const auto &part:relative) {
         dir/=part;
@@ -350,7 +350,7 @@ J sceneStatus(const S &project, const J &args, const J &draft) {
     try {
         check(!fs::is_symlink(native)&&fs::is_directory(native),"Invalid native project");
         auto marker=J::parse(readSceneFile(file,1024*1024));
-        if(marker.getInt("schema")!=2||marker.getInt("exporterVersion")!=2||
+        if(marker.getInt("schema")!=2||marker.getInt("exporterVersion")!=3||
            marker.getInt("revision")!=revision||marker.getStr("building")!=building||
            marker.getInt("level")!=level||marker.getInt("entities")<=0||
            marker.getStr("projectFile")!="Foundation/Foundation.aiverse") return result;
