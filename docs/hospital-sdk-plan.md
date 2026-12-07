@@ -424,3 +424,5 @@ H04 и метрик H06. W4 и W5 — после H05; W6–W8 — после W1 
 ### H15c.4f · разреженная публикация и ECS scene owner
 
 Предыдущий CI 47803676311 подтверждён: 13/13 CTest и 19/19 Python. В BIM-ветке движка добавлены sparse box batch, exclusive authored mode в существующем ECS scene/host и тесты с 10000 посторонних коллайдеров. Новый CI 47806365828 пока не подтверждён. Hospital SDK: документация интерфейса и границ; runtime, dependency, экспорт не изменены. Далее — геометрические датчики препятствий, проверка посадки и перевозки, content-bound checkpoint, подключение BuildingWorldRuntime/SDK и производительность.
+
+Подтверждён результат CI 47806365828 на 2f0af92f43deb1c39712b918ef2da580f3f862c9: 15/15 различных CTest (14 нативных тестов и подготовка Python fixture), 19/19 Python unit tests. Проверены sparse SpatialWorld batch и существующий ECS scene с 10000 посторонних коллайдеров, поездкой пустой кабины, callback препятствия, checkpoint и отказом при потере владения. Engine evidence HEAD 45a32a0135cebf7cde88670b16472f8fbae7aa09. Это ещё не Hospital runtime acceptance; SDK код и зависимость не изменены, живые датчики и перевозка пассажиров не реализованы.
