@@ -1,6 +1,7 @@
 #pragma once
 #include "apps/editor/core/StudioPlugin.h"
 #include "FloorElevation.h"
+#include "PortalGeometry.h"
 #include "engine/core/ECS.h"
 #include <algorithm>
 #include <array>
@@ -115,6 +116,33 @@ inline S underlayId(const J &o) {
 }
 inline void siteShape(const J &plan, const std::set<S> &buildings);
 inline void siteIssues(const J &plan, J &issues);
+inline portal_geometry::Rect portalRect(const Box& b) {return {b.x,b.y,b.w,b.d};}
+inline bool hasPortal(const J& p) {return p.has("portalDepthCm")||p.has("portalRooms");}
+inline int portalDepth(const J& p) {return hasPortal(p)?integer(p,"portalDepthCm",1,portal_geometry::maxDepthCm):0;}
+inline std::vector<const J*> portalPair(const J& p,const std::vector<const J*>& rooms) {
+    check(p.getStr("kind")=="door" && p["portalRooms"].isArray() && p["portalRooms"].size()==2,"Invalid portal room references");
+    const auto& ids=p["portalRooms"].items();
+    check(ids[0].isString()&&ids[1].isString()&&ids[0].str()!=ids[1].str(),"Invalid portal room references");
+    const J *lower=nullptr,*upper=nullptr;
+    Box face(p);
+    for(auto r:rooms) {
+        if(r->getStr("id")==ids[0].str()) lower=r;
+        if(r->getStr("id")==ids[1].str()) upper=r;
+    }
+    check(lower&&upper,"Missing portal room");
+    const Box a(*lower),b(*upper);
+    check(a.building==face.building&&b.building==face.building&&a.level==face.level&&b.level==face.level,"Portal crosses floor or building");
+    const auto depth=portalDepth(p);
+    check(portal_geometry::fits(portalRect(face),depth,portalRect(a),portalRect(b)),"Portal does not fit opposing room faces");
+    const auto throat=portal_geometry::strip(portalRect(face),depth);
+    for(auto r:rooms) {
+        if(r==lower||r==upper)continue;
+        const Box other(*r);
+        if(other.building==face.building&&other.level==face.level)
+            check(!portal_geometry::overlap(throat,portalRect(other)),"Portal intersects another room");
+    }
+    return {lower,upper};
+}
 inline void shape(const J &plan) {
     integer(plan, "schema", 1, 1);
     integer(plan, "seed", 1, 999999);
@@ -193,6 +221,23 @@ inline void shape(const J &plan) {
         if (k == "room")
             check(p.getStr("use") == "ward" || p.getStr("use") == "hall" || p.getStr("use") == "other",
                   "Invalid room purpose");
+    }
+    std::vector<const J*> rooms,openings;
+    for(const auto& p:plan["items"].items()) {
+        const auto kind=p.getStr("kind");
+        if(kind=="room")rooms.push_back(&p);
+        if(kind=="door"||kind=="window"||kind=="entrance")openings.push_back(&p);
+        if(hasPortal(p))check(kind=="door","Portal metadata requires a door");
+    }
+    for(auto p:openings) if(hasPortal(*p)) {
+        (void)portalPair(*p,rooms);
+        const Box face(*p);
+        for(auto q:openings) {
+            if(p==q)continue;
+            const Box other(*q);
+            if(face.building==other.building&&face.level==other.level)
+                check(!portal_geometry::conflicts(portalRect(face),portalDepth(*p),portalRect(other),portalDepth(*q)),"Portal overlaps an opening");
+        }
     }
     siteShape(plan, buildings);
 }
@@ -296,7 +341,8 @@ struct Floor {
                     error(*p, "Проёмы пересекаются");
             }
             std::vector<const J *> pair;
-            for (auto r : rooms)
+            if(hasPortal(*p)) pair=portalPair(*p,rooms);
+            else for (auto r : rooms)
                 if (Box(*r).touches(b))
                     pair.push_back(r);
             if (p->getStr("kind") == "entrance") {
@@ -319,7 +365,9 @@ struct Floor {
                 error(*p, "Medical SDK · проход недоступен");
                 continue;
             }
-            links.push(put(J::object(), "from", a["code"], "to", c["code"], "door", (*p)["code"]));
+            auto link=put(J::object(), "from", a["code"], "to", c["code"], "door", (*p)["code"]);
+            if(hasPortal(*p))link.set("portalDepthCm",n(portalDepth(*p)));
+            links.push(std::move(link));
         }
         // A named shaft has one landing per served level. Legacy unnamed pairs
         // retain their original ordering and link representation for replay.
