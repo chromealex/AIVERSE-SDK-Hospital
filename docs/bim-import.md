@@ -151,3 +151,13 @@ AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_cabin
 ```
 
 Доверенные ядра движка lift_cabin.py (implementation 0b4e83e7dedab31278a1ead4d7c23bb626388caf), lift_shaft.py и orthogonal_mesh.py. Синтетическая сцена из десяти деталей: четыре стены шахты и шесть панелей кабины в исходном положении. Отдельный JSON сохраняет ID, группы shaft/cabin, movingIds, общий anchor, локальные коллайдеры, диапазон отметок пола Y-up и совмещения проёмов. Перемещение в следующий этаж задаётся геометрическим offsetM, а не физическим управлением. Сами GLB-узлы не анимируются и не являются нативной кинематической сборкой. Отчёт не создаёт створки, направляющие, мостик/порог, контроллер движения, реальные IFC-связи или сертификат доступности. Штатный runtime и экспорт не изменены.
+
+## H15c.4c — раздвижные двери кабины и этажей
+
+```sh
+python3 tools/bim_lift_doors_preview.py examples/bim-lift-doors.json "$BUILD_ROOT/lift-open.glb" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim" --stop-id stop-1 --open-fraction 1
+python3 tools/bim_lift_doors_preview.py examples/bim-lift-doors.json "$BUILD_ROOT/lift-open.json" --engine-bim-dir "$AIVERSE_ROOT/tools/importers/bim" --stop-id stop-1 --open-fraction 1 --report
+AIVERSE_BIM_DIR="$AIVERSE_ROOT/tools/importers/bim" python3 tests/bim_lift_doors_preview.py
+```
+
+Доверенные ядра движка lift_doors.py (implementation dcb802861eadd1ed664c6189fdd42b39e1e61099), lift_cabin.py, lift_shaft.py, orthogonal_mesh.py. Для явно выбранной остановки можно получить статическое положение с коэффициентом раскрытия 0..1. Два GLB закрытого/открытого положения и JSON согласованы с геометрией. 16 деталей примера (четыре стены шахты, шесть панелей кабины, шесть створок); отдельные группы cabin-door/landing-door, slideM в Y-up, per-leaf openFraction, ID остановки и movingIds. Anchor общий для GLB и отчёта одного положения; для произвольных fixtures не предполагается неизменность anchor между положениями. В синтетическом примере отверстие 0.7 м выбрано для явного свободного хода двух створок. Это не нормативный размер или модель больничного лифта, не доступность каталок. Открытие только геометрическое; не реализованы анимационные клипы, моторы, направляющие, реальные карманы, датчики, блокировки движения, мостик/порог, runtime ECS, реальные IFC связи и штатный экспорт.
