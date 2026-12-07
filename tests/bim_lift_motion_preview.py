@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from bim_mesh_preview import load_kernel
 from bim_lift_motion_preview import preview, runtime_bundle
+from bim_lift_runtime_bundle import verify_runtime_bundle
 
 KERNELS=[load_kernel(Path(os.environ['AIVERSE_BIM_DIR'])/name) for name in ('lift_motion_layout.py','lift_doors.py','lift_cabin.py','lift_shaft.py','orthogonal_mesh.py')]
 DOC=json.loads((ROOT/'examples/bim-lift-doors.json').read_text())
@@ -50,6 +51,36 @@ class Preview(unittest.TestCase):
             self.assertEqual(json.loads(archive.read('lift-collision-layout.json'))['motion'],motion)
         with self.assertRaises(ValueError):
             runtime_bundle({**DOC,'synthetic':False},*KERNELS)
+
+    def test_runtime_bundle_intake(self):
+        manifest, payloads = verify_runtime_bundle(runtime_bundle(DOC,*KERNELS))
+        self.assertEqual(len(manifest['nodeIds']),16)
+        self.assertEqual(set(payloads),{'manifest.json','lift-reference.glb','lift-collision-layout.json'})
+
+        def repack(files):
+            out=io.BytesIO()
+            with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as archive:
+                for name,payload in sorted(files.items()):archive.writestr(name,payload)
+            return out.getvalue()
+
+        bad=dict(payloads)
+        bad['lift-reference.glb']=b'X'+bad['lift-reference.glb'][1:]
+        with self.assertRaises(ValueError):verify_runtime_bundle(repack(bad))
+        bad=dict(payloads)
+        bad['../unexpected']=b'x'
+        with self.assertRaises(ValueError):verify_runtime_bundle(repack(bad))
+        # Even with a recomputed digest, a changed motion binding must
+        # not be accepted against the unchanged reference GLB.
+        bad=dict(payloads)
+        changed=json.loads(bad['lift-collision-layout.json'])
+        changed['motion']['nodes'][0]['closedMm'][0]+=10
+        raw=json.dumps(changed,sort_keys=True).encode()
+        bad['lift-collision-layout.json']=raw
+        altered=json.loads(bad['manifest.json'])
+        altered['files']['lift-collision-layout.json']={
+            'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+        bad['manifest.json']=json.dumps(altered,sort_keys=True).encode()
+        with self.assertRaises(ValueError):verify_runtime_bundle(repack(bad))
 
     def test_reject_real(self):
         with self.assertRaises(ValueError):preview({**DOC,'synthetic':False},*KERNELS)
