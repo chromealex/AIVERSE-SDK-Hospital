@@ -1390,6 +1390,7 @@ function App({ api, invoke }) {
               {offline ? 'Нет связи · данные устарели' : '● Автономно'}
             </span>
           )}
+          {!shift && canOpenCommandCenter(role) && <B disabled={pending} aria-label="Command Center" title="Hospital Command Center" onClick={()=>{activate('select');setCommandCenterOpen(true)}}><LayoutGrid /> Обзор</B>}
           <B aria-label="Поиск по больнице" onClick={()=>{activate('select');setSearchOpen(true)}}><Search /></B>
           <B aria-label="Инспектор" aria-expanded={inspect} onClick={() => display(!inspect)}>
             <PanelRight />
@@ -1585,7 +1586,6 @@ function App({ api, invoke }) {
                     <B disabled={pending} onClick={()=>{activate('select');setDevicesOpen(true)}}>Устройства</B>
                     <B disabled={pending} onClick={()=>{activate('select');setWorkOpen(true)}}>Задачи и смены</B>
                     <B disabled={pending} onClick={()=>{activate('select');setFlowOpen(true)}}>Маршруты и резервы</B>
-                    {canOpenCommandCenter(role) && <B disabled={pending} onClick={()=>{activate('select');setCommandCenterOpen(true)}}>Command Center</B>}
                     <B disabled={pending} onClick={()=>{activate('select');setHistoryDayOpen(true)}}>История и прогноз</B>
                     <B disabled={pending} onClick={()=>{activate('select');setStockOpen(true)}}>Склад и очередь</B>
                     <B disabled={pending} onClick={()=>{activate('select');setModulesOpen(true)}}>Модули больницы</B>
