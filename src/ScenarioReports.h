@@ -7,6 +7,9 @@ using process_scenario::n;
 using process_scenario::keys;
 using process_scenario::require;
 using S=std::string;
+#ifndef AIVERSE_HOSPITAL_MODEL_FINGERPRINT
+#define AIVERSE_HOSPITAL_MODEL_FINGERPRINT "unversioned"
+#endif
 inline constexpr std::size_t maxReports=32, maxEntryBytes=1024*1024, maxArchiveBytes=8*1024*1024;
 inline bool actionAllowed(const S& op) {
     return op=="process_scenario_compare" || op=="process_layout_compare" ||
@@ -50,6 +53,7 @@ inline J entry(const S& id,const J& request,const J& result,const S& savedAt) {
     auto row=J::object(); row.set("id",J::string(id)); row.set("savedAt",J::string(savedAt));
     row.set("action",request["action"]); row.set("request",request); row.set("result",result);
     row.set("reportSchema",n(1)); row.set("synthetic",J::fromBool(true));
+    row.set("modelFingerprint",J::string(AIVERSE_HOSPITAL_MODEL_FINGERPRINT));
     require(row.dump(-1).size()<=maxEntryBytes,"Report too large");
     return row;
 }
@@ -65,7 +69,7 @@ inline J list(const J& archive) {
     const auto& reports=archive["reports"].items();
     for(auto it=reports.rbegin();it!=reports.rend();++it) {
         auto row=J::object();
-        for(auto key:{"id","savedAt","action","reportSchema","synthetic"}) row.set(key,(*it)[key]);
+        for(auto key:{"id","savedAt","action","reportSchema","synthetic","modelFingerprint"}) row.set(key,(*it)[key]);
         const auto& result=(*it)["result"];
         for(auto key:{"publishedRevision","flowRevision","horizonMs","repeats","objective","feasible","combinations"})
             if(result.has(key)) row.set(key,result[key]);

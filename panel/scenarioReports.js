@@ -18,6 +18,7 @@ export function reportKind(action) {
 }
 export function reportComparable(a,b) {
   if(!a||!b||a.reportSchema!==b.reportSchema||a.action!==b.action||!actions.has(a.action)) return false
+  if(!a.modelFingerprint||a.modelFingerprint==='unversioned'||a.modelFingerprint!==b.modelFingerprint) return false
   const x=a.request,y=b.request
   if(!x||!y) return false
   if(x.publishedRevision!==y.publishedRevision||x.flowRevision!==y.flowRevision||x.mode!==y.mode) return false

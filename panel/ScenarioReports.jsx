@@ -50,7 +50,7 @@ export function ScenarioReports({api,role,completed,visible}) {
       <label>Отчёт B<Select disabled={pending} value={rightId} onChange={e=>select(e.target.value,'right')}><option value="">Выбрать…</option>{options}</Select></label>
     </div>
     {[left,right].map((r,i)=>r&&<div key={i} className="hf-cc-section"><h4>Отчёт {i?'B':'A'} · {names[r.action]}</h4>
-      <small>{r.savedAt} · {r.result.publishedRevision!=null?'План '+r.result.publishedRevision+' / маршруты '+r.result.flowRevision:'Абстрактный сценарий'}</small>
+      <small>{r.savedAt} · модель {r.modelFingerprint?.slice(0,12)||'не указана'} · {r.result.publishedRevision!=null?'План '+r.result.publishedRevision+' / маршруты '+r.result.flowRevision:'Абстрактный сценарий'}</small>
       {reportMetrics(r).map(m=><p key={m.key}>{m.label}: {fmt(m.value,m.unit)}</p>)}
       <div className="hf-row"><B disabled={pending} onClick={()=>exportReport(r)}>JSON-экспорт</B>
         <B disabled={pending} onClick={()=>setDeleteId(r.id)}>Удалить…</B></div>
@@ -62,7 +62,7 @@ export function ScenarioReports({api,role,completed,visible}) {
       })}>Подтвердить</B><B onClick={()=>setDeleteId('')}>Отмена</B></div>}
     </div>)}
     {left&&right&&<div><h4>Сравнение A → B</h4>
-      {!reportComparable(left,right)&&<p role="status">Разные исходные условия, ограничения или ревизии. Показаны значения отдельно; разница не рассчитывается.</p>}
+      {!reportComparable(left,right)&&<p role="status">Разные исходные условия, ограничения, ревизии или версия модели. Показаны значения отдельно; разница не рассчитывается.</p>}
       <table><thead><tr><th>Показатель</th><th>A</th><th>B</th><th>B − A</th></tr></thead><tbody>
         {reportDiff(left,right).map(m=><tr key={m.key}><td>{m.label}</td><td>{fmt(m.value,m.unit)}</td><td>{fmt(m.right,m.unit)}</td><td>{fmt(m.delta,m.unit)}</td></tr>)}
       </tbody></table>

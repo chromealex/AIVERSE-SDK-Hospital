@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {archiveRequest,canArchive,reportComparable,reportDiff,reportMetrics,createRefreshGate} from '../panel/scenarioReports.js'
 const request={action:'process_optimize',scenario:{jobs:[{id:1}],horizonMs:100},limits:{seed:3,objective:'lowestCost'}}
 const result={schema:1,synthetic:true,writesToWorkingJournal:0,feasible:2,ranked:[{cost:10,meanWaitMs:60000,meanElapsedMs:120000,worstCompleted:1,holdout:{nominal:{passed:3,repeats:4},peak:{passed:1,repeats:4}}}]}
-const a={reportSchema:1,action:request.action,request,result}
+const a={reportSchema:1,modelFingerprint:'test-model',action:request.action,request,result}
 test('archive accepts only successful allowlisted synthetic calculations and stable IDs',()=>{
   const completed={id:'run-1',request,result}
   assert.deepEqual(archiveRequest('tester',completed),{action:'scenario_report_save',role:'tester',source:'demo',reportId:'run-1',request})
@@ -15,6 +15,8 @@ test('archive accepts only successful allowlisted synthetic calculations and sta
 test('comparison only calculates deltas for same model, limits and revisions',()=>{
   const b={...a,request:{limits:{objective:'lowestCost',seed:3},scenario:request.scenario,action:request.action},result:{...result,ranked:[{...result.ranked[0],cost:15}]}}
   assert.equal(reportComparable(a,b),true)
+  assert.equal(reportComparable(a,{...b,modelFingerprint:'other-model'}),false)
+  assert.equal(reportComparable({...a,modelFingerprint:'unversioned'},{...b,modelFingerprint:'unversioned'}),false)
   assert.equal(reportDiff(a,b).find(x=>x.key==='cost').delta,5)
   assert.equal(reportComparable(a,{...b,request:{...b.request,flowRevision:2}}),false)
   assert.equal(reportDiff(a,{...b,request:{...b.request,limits:{...request.limits,seed:4}}}).find(x=>x.key==='cost').delta,null)
