@@ -759,13 +759,15 @@ J execute(const S &project, const J &args) {
         Db db(project,true);
         check(db.query("PRAGMA user_version")=="1","Save the working layout first");
         db.open(true);
+        J sourcePresent=J::object();
         auto load=[&](const S& id,J fallback) {
             const auto bytes=db.query("SELECT data FROM documents WHERE id=?",{id});
+            sourcePresent.set(id,flag(!bytes.empty()));
             return bytes.empty()?std::move(fallback):J::parse(bytes);
         };
         auto draft=load("draft",J::object());
-        auto occupancy=loadOccupancy(db);
-        auto registry=loadRegistry(db);
+        auto occupancy=load("occupancy",initialOccupancy());
+        auto registry=load("registry",registry::empty());
         auto w=load("work",work::empty());
         auto stock=load("stock",stock::empty());
         auto flow=load("flow",flow::empty());
@@ -773,7 +775,10 @@ J execute(const S &project, const J &args) {
         auto history=load("history",history::empty());
         const int published=publishedRevision(db);
         db.query("COMMIT");
-        return command_center::snapshot(draft,published,occupancy,registry,w,stock,flow,services,history,window);
+        auto out=command_center::snapshot(draft,published,occupancy,registry,w,stock,flow,services,history,window);
+        out.set("sourcePresent",std::move(sourcePresent));
+        out.set("requestedWindowMinutes",n(window));
+        return out;
     }
     // Check admission before touching project storage. The existing read transaction
     // captures both layout and flow revisions together; no model writes are allowed.

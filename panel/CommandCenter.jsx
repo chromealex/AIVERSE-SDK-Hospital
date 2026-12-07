@@ -7,6 +7,7 @@ import {canOpenCommandCenter,occupancyPercent,bedSegments,attentionItems,command
 const num=x=>Number.isFinite(x)?x.toLocaleString('ru-RU'):'—'
 const money=x=>Number.isFinite(x)?(x/100).toLocaleString('ru-RU',{style:'currency',currency:'USD'}):'—'
 const pct=b=>occupancyPercent(b)==null?'—':occupancyPercent(b).toFixed(1)+' %'
+const sourceNames={occupancy:'занятость',registry:'реестр',work:'смены и задачи',stock:'запасы и очереди',flow:'маршруты',services:'оборудование и расходы',history:'история'}
 function BedBar({beds}) {
   const segments=bedSegments(beds)
   return segments.length?<div className="hf-cc-bedbar" aria-label={segments.map(s=>s.label+' '+s.count).join(', ')}>
@@ -18,7 +19,9 @@ function Metric({label,value,detail}) {
 }
 export function CommandCenterOverview({snapshot:s}) {
   const attention=attentionItems(s)
+  const absent=Object.entries(s.sourcePresent||{}).filter(([k,v])=>k!=='draft'&&!v).map(([k])=>sourceNames[k]||k)
   return <div className="hf-cc-overview">
+    {absent.length>0&&<p role="status">Не инициализированы источники: {absent.join(", ")}. Нулевые счётчики для них означают отсутствие записей, а не подтверждённое отсутствие проблем.</p>}
     <div className="hf-cc-grid">
       <Metric label="Занятость коек" value={pct(s.beds)} detail={num(s.beds.occupied)+' занято / '+num(s.beds.capacity)+' не закрыто'}/>
       <Metric label="Свободно коек" value={num(s.beds.free)} detail={num(s.beds.unknown)+' неизвестно · '+num(s.beds.closed)+' закрыто'}/>
@@ -68,8 +71,8 @@ export function CommandCenter({api,role,close,openHistory,initial}) {
     setPending(true);setError('')
     try {
       const r=await api(commandCenterRequest(role,window))
-      if(r.schema!==1 || r.synthetic!==true) throw new Error('Неизвестная схема снимка')
-      if(current===generation.current) setSnapshot({...r,requestedWindowMinutes:Number(window)})
+      if(r.schema!==1 || r.synthetic!==true || r.requestedWindowMinutes!==Number(window)) throw new Error('Неизвестная схема снимка')
+      if(current===generation.current) setSnapshot(r)
     } catch(e) {if(current===generation.current) setError(e.message)}
     finally {if(current===generation.current) setPending(false)}
   }
