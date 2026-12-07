@@ -1,0 +1,36 @@
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import unittest
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
+from bim_mesh_preview import load_kernel
+from bim_lift_motion_preview import preview
+
+KERNELS=[load_kernel(Path(os.environ['AIVERSE_BIM_DIR'])/name) for name in ('lift_motion_layout.py','lift_doors.py','lift_cabin.py','lift_shaft.py','orthogonal_mesh.py')]
+DOC=json.loads((ROOT/'examples/bim-lift-doors.json').read_text())
+
+class Preview(unittest.TestCase):
+    def test_reference_glb(self):
+        data,l=preview(DOC,*KERNELS)
+        n=struct.unpack_from('<I',data,12)[0];g=json.loads(data[20:20+n])
+        self.assertEqual(struct.unpack_from('<4sII',data),(b'glTF',2,len(data)))
+        self.assertEqual(l['sourceAnchorM'],g['extras']['sourceAnchorM'])
+        self.assertEqual(len(l['nodes']),16);self.assertEqual(len(g['nodes']),16)
+        for binding,node in zip(l['nodes'],g['nodes'],strict=True):
+            self.assertEqual(binding['id'],node['name'])
+            for x,y in zip(binding['closedMm'],node['translation']):self.assertAlmostEqual(x/1000,y,places=7)
+        self.assertEqual(l['referencePlatformYmm'],900);self.assertEqual(l['floorThicknessMm'],100)
+        self.assertEqual([x['platformYmm'] for x in l['floors']],[900,3900])
+        self.assertEqual(preview({**DOC,'doors':DOC['doors'][::-1]},*KERNELS),(data,l))
+    def test_masks_and_slides(self):
+        _,l=preview(DOC,*KERNELS);n={r['id']:r for r in l['nodes']}
+        self.assertEqual(n['c-opening-left']['stopMask'],3);self.assertEqual(n['opening-0-left']['stopMask'],1)
+        self.assertEqual(n['opening-1-right']['stopMask'],2);self.assertEqual(n['c-opening-left']['slideMm'],[-350,0,0])
+        self.assertEqual(n['c-floor']['stopMask'],0);self.assertEqual(n['s']['slideMm'],[0,0,0])
+    def test_reject_real(self):
+        with self.assertRaises(ValueError):preview({**DOC,'synthetic':False},*KERNELS)
+
+if __name__=='__main__':unittest.main()

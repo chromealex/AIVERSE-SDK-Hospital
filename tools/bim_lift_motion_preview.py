@@ -1,0 +1,26 @@
+"""Synthetic reference lift GLB and immutable native pose-binding layout."""
+import argparse
+import json
+from pathlib import Path
+from bim_mesh_preview import encode_glb, load_kernel
+
+
+def preview(doc,layout,doors,cabin,shaft,orthogonal):
+    meshes,binding=layout.motion_layout(doc,doors,cabin,shaft,orthogonal)
+    return encode_glb(meshes),binding
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('fixture',type=Path);p.add_argument('output',type=Path)
+    p.add_argument('--engine-bim-dir',required=True,type=Path,help='trusted local engine BIM kernels directory')
+    p.add_argument('--layout',action='store_true',help='write immutable native pose-binding JSON instead of reference GLB')
+    args=p.parse_args()
+    if args.fixture.stat().st_size>1024*1024:p.error('fixture size budget')
+    kernels=[load_kernel(args.engine_bim_dir/name) for name in ('lift_motion_layout.py','lift_doors.py','lift_cabin.py','lift_shaft.py','orthogonal_mesh.py')]
+    glb,binding=preview(json.loads(args.fixture.read_text()),*kernels)
+    data=(json.dumps(binding,indent=2,allow_nan=False)+'\n').encode() if args.layout else glb
+    with args.output.open('xb') as f:f.write(data)
+
+
+if __name__=='__main__':main()
