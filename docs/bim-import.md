@@ -68,3 +68,12 @@ AIVERSE_ORTHOGONAL_MESH=../AIVERSE/tools/importers/bim/orthogonal_mesh.py python
 ```
 
 Синтетический отдельный формат aiverse-bim-mesh-fixture; плиты требуют явно полного набора отверстий, не принимают частичный IFC slabOpenings. GLB 2.0 с локальными координатами, переводом Z-up в Y-up, плоскими нормалями, UV и простыми материалами. Файл создаётся исключительно в указанном новом пути, без записи в проект/кеш. Fixture иллюстрирует примитивы, не является пригодной для ходьбы лестницей или проверенной конструкцией. Не подключено к Studio, штатному экспорту кампуса или коллизиям. Engine lock не меняется.
+
+## H15c.2f — отдельный JSON preview составных коллайдеров
+
+```sh
+python3 tools/bim_collision_preview.py examples/bim-mesh-preview.json /tmp/bim-collision.json --engine-kernel ../AIVERSE/tools/importers/bim/orthogonal_mesh.py
+AIVERSE_ORTHOGONAL_MESH=../AIVERSE/tools/importers/bim/orthogonal_mesh.py python3 tests/bim_collision_preview.py
+```
+
+Требуется проверенное ядро движка c83a4d7f83dbf761f3d7e3129d162c281b634fc3 или совместимая более новая версия. Тот же синтетический fixture, общий anchor с GLB, ось Y-up, метры, локальные centerM/halfExtentsM и translationM для каждой группы. Детерминированные идентификаторы; лимит 8192 боксов на fixture. Отдельный JSON, без записи в план, ECS, физический мир или кеш. Полнота отверстий по-прежнему явно задаётся только для синтетической плиты; штатный IFC-экспорт не включён. Швы составных тел и поведение native physics ещё не проверены.

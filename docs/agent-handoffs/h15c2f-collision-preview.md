@@ -1,0 +1,5 @@
+# H15c.2f — synthetic compound collision preview
+
+Hospital base 48651ab0487e5a417c31339a9b3deeae68e124df; engine feature c83a4d7f83dbf761f3d7e3129d162c281b634fc3. New independent JSON CLI for the existing synthetic mesh fixture. GLB-shared anchor and right-handed Y-up transform; local centre and half extents, per-object translation, stable IDs and bounded box count. No native registration, runtime state, project/cache writes, access-policy changes or engine lock change. Partial IFC evidence remains insufficient.
+
+Actual isolated Linux: AIVERSE_ORTHOGONAL_MESH=/tmp/bim4f/orthogonal_mesh.py python3 hospital/tests/bim_collision_preview.py -v, 3/3 PASS. Tested new blobs 3b38d0979c305321a17163cbea6ab53b2ff393ba and 8cd491ac0a170b78578217564cdbd6805027dfb8; original GLB writer matched a4f053232950f009dd9f07248d33f1a369041341; new kernel b3b5f6b3d36f149849cb3735b4cb1938fc8f4d61. Tests compare GLB node transforms and bounds and check hole/step point occupancy and rejection. Engine focused 4/4 PASS. Full checkout DNS blocked; IFC parser, ECS/native physics contacts, actual rendering, original regression suite, Studio, catalog and Mac NOT RUN. No release claim.
