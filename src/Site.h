@@ -825,7 +825,11 @@ struct Router {
                 auto [ax, ay] = centre(a);
                 auto [bx, by] = centre(b);
                 auto [dx, dy] = centre(via);
-                const double walked = dist(ax, ay, dx, dy) + dist(dx, dy, bx, by);
+                const auto depth=e.getInt("portalDepthCm");
+                const Box face(*byCode.at(via));
+                // Portal endpoints are ordered lower -> upper by Floor.
+                const double fx=dx+(face.d?depth:0),fy=dy+(face.w?depth:0);
+                const double walked = dist(ax, ay, dx, dy) + depth + dist(fx, fy, bx, by);
                 cm = std::llround(walked);
                 t = seconds(walked, speed);
             } else if (e.getStr("kind") == "lift" || e.getStr("kind") == "stairs") {

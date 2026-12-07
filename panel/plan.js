@@ -1,3 +1,5 @@
+import {hasPortal,validPortal,openingConflict} from './portalGeometry.js'
+
 export const names = {
   wall: 'Стена',
   room: 'Комната',
@@ -279,6 +281,11 @@ export function preset(mini) {
 export function position(p, items) {
   const rest = items.filter((o) => o.id !== p.id && sameFloor(o,p)),
     rooms = rest.filter((o) => o.kind === 'room')
+  if(hasPortal(p)) {
+    if(!validPortal(p,rooms))return 'Проход должен совпадать с двумя исходными гранями'
+    if(rest.filter(o=>line(o)&&o.kind!=='wall').some(o=>openingConflict(p,o)))return 'Проёмы пересекаются'
+    return ''
+  }
   if (p.kind === 'room') {
     if (Math.min(p.w, p.d) < 80) return 'Минимальный размер — 0,8 м'
     if (rooms.some((r) => overlaps(r, p))) return 'Комнаты пересекаются'
@@ -290,6 +297,7 @@ export function position(p, items) {
       return 'Кровать должна стоять в палате'
     if (rest.some((q) => solid(q) && overlaps(placementBox(q), box))) return 'Место занято · переместите предмет'
   } else if (p.kind !== 'wall') {
+    if(rest.filter(o=>hasPortal(o)).some(o=>openingConflict(p,o)))return 'Проёмы пересекаются'
     if (rooms.filter((r) => boundary(r, p)).length !== (p.kind === 'door' ? 2 : 1))
       return p.kind === 'door' ? 'Выберите общую стену двух комнат' : 'Нужна внешняя стена'
     if (
@@ -305,6 +313,8 @@ export function position(p, items) {
   return ''
 }
 export function nearestWall(p, items, x, y) {
+  // Imported two-face openings retain the original coordinate relationship.
+  if(hasPortal(p))return p
   let distance = 36,
     best
   for (const r of items.filter((o) => o.kind === 'room' && sameFloor(o,p))) {

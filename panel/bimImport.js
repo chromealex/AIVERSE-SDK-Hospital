@@ -1,4 +1,5 @@
 // H15: convert a neutral BIM preview, never write working or published data.
+import {validPortal,openingConflict} from './portalGeometry.js'
 const EPS=1e-6, GUID=/^[0-3][0-9A-Za-z_$]{21}$/
 const fail=message=>{throw new Error(message)}
 const name=(value,fallback)=>{
@@ -21,7 +22,7 @@ function item(record,kind,level,box) {
   return {id:'ifc-'+record.id,code:'IFC-'+record.id,kind,name:name(record.name,record.id),level,x,y,w:x2-x,d:y2-y,angle:0,ifcGlobalId:record.id}
 }
 function validBox(o) {return Math.abs(o.x)<=50000&&Math.abs(o.y)<=50000&&o.w>=0&&o.d>=0&&o.w<=5000&&o.d<=5000}
-function edges(door,rooms) {
+function edges(door,rooms,spaceIds) {
   const [x,y,x2,y2]=door
   const candidates=[]
   for(const axis of [0,1]) {
@@ -29,9 +30,14 @@ function edges(door,rooms) {
     const vertical=r=>Math.abs(door[4]-r.bounds[4])<=0.05&&door[5]<=r.bounds[5]+EPS
     const lower=rooms.filter(r=>vertical(r)&&within(door[along],door[along+2],r.bounds[along],r.bounds[along+2])&&r.bounds[axis+2]>=door[axis]-EPS&&r.bounds[axis+2]<=door[axis+2]+EPS)
     const upper=rooms.filter(r=>vertical(r)&&within(door[along],door[along+2],r.bounds[along],r.bounds[along+2])&&r.bounds[axis]>=door[axis]-EPS&&r.bounds[axis]<=door[axis+2]+EPS)
-    for(const a of lower)for(const b of upper)if(a!==b&&near(a.bounds[axis+2],b.bounds[axis])) {
-      const at=a.bounds[axis+2], line=axis===0?[at,y,at,y2]:[x,at,x2,at]
-      candidates.push({line,rooms:[a,b]})
+    for(const a of lower)for(const b of upper)if(a!==b) {
+      const at=a.bounds[axis+2], gap=b.bounds[axis]-at
+      if(gap < -EPS || gap>1+EPS) continue
+      if(spaceIds && ![a,b].every(p=>spaceIds.includes(p.item.ifcGlobalId)))continue
+      if(!near(gap,0) && (!spaceIds || gap<.01-EPS))continue
+      const line=axis===0?[at,y,at,y2]:[x,at,x2,at]
+      const far=axis===0?[at+gap,y,at+gap,y2]:[x,at+gap,x2,at+gap]
+      candidates.push({line,far,gap,rooms:[a,b]})
     }
   }
   return candidates
@@ -72,12 +78,20 @@ export function importBimPreview(data) {
   for(const r of ordered(data.doors)) {
     if(!rect(r.bounds)||!levels.has(r.storey)||typeof r.openingId!=='string'||r.openingId.length!==22||!GUID.test(r.openingId)){skip(r,'Нет корректного проёма или этажа');continue}
     const level=levels.get(r.storey),peers=roomsByLevel.get(level)||[]
-    const possible=edges(r.bounds,peers)
+    const explicit=r.spaceIds
+    if(explicit!==undefined&&(!Array.isArray(explicit)||explicit.length!==2||new Set(explicit).size!==2||!explicit.every(id=>typeof id==="string"&&id.length===22&&GUID.test(id)))){skip(r,"Некорректная связь IFC-пространств");continue}
+    const possible=edges(r.bounds,peers,explicit)
     if(possible.length!==1){skip(r,'Проём не на единственной общей границе двух комнат');continue}
     const o=item(r,'door',level,boundsCm(possible[0].line,origin))
-    if(!validBox(o)||(o.w===0)===(o.d===0)||peers.filter(p=>touches(p.item,o)).length!==2){skip(r,'Проём не представим после округления');continue}
+    const candidate=possible[0], farBox=boundsCm(candidate.far,origin)
+    const depth=o.w?farBox[1]-o.y:farBox[0]-o.x
+    if(!validBox(o)||(o.w===0)===(o.d===0)){skip(r,'Проём не представим после округления');continue}
+    if(!near(candidate.gap,0)) {
+      o.portalDepthCm=depth;o.portalRooms=candidate.rooms.map(p=>p.item.id)
+      if(!validPortal(o,peers.map(p=>p.item))){skip(r,'Проход пересекает помещение или не совпадает с гранями');continue}
+    }else if(peers.filter(p=>touches(p.item,o)).length!==2){skip(r,'Проём не представим после округления');continue}
     const doors=doorsByLevel.get(level)||[]
-    if(doors.some(d=>(o.w&&d.w&&o.y===d.y&&o.x<d.x+d.w&&d.x<o.x+o.w)||(o.d&&d.d&&o.x===d.x&&o.y<d.y+d.d&&d.y<o.y+o.d))){skip(r,'Пересечение проёмов');continue}
+    if(doors.some(d=>openingConflict(o,d))){skip(r,'Пересечение проёмов');continue}
     o.ifcOpeningId=r.openingId;items.push(o);doors.push(o);doorsByLevel.set(level,doors)
   }
   const plan={schema:1,seed:204,buildings:[{id:'main',name:name(building.name,'IFC'),ifcGlobalId:building.id}],

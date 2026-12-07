@@ -1,4 +1,5 @@
 import React from 'react'
+import {hasPortal,portalStrip,portalFaceCuts,validPortal} from './portalGeometry.js'
 import { boundary, line, solid, metres, names, placementBox, doorwayLight, roomLayers } from './plan'
 import { heightCm } from './underlay.js'
 import art from './art'
@@ -287,7 +288,7 @@ function perimeter(r, edge, items) {
     end = s[a] + s[b],
     back = edge === 0,
     baseHeight = back ? 196 : edge === 2 ? (r.use === 'hall' ? 32 : 130) : 146
-  const cuts = items
+  const cuts = portalFaceCuts(items)
     .filter(
       (q) =>
         ['window', 'door', 'entrance'].includes(q.kind) &&
@@ -337,7 +338,7 @@ function perimeter(r, edge, items) {
         />,
       )
     }
-    if (q.opening && !covered.some((c) => c.start <= q.start && c.end >= q.end))
+    if (q.opening && !q.opening.portalFarCut && !covered.some((c) => c.start <= q.start && c.end >= q.end))
       parts.push(
         <g key={q.opening.id} data-id={q.opening.id}>
           <Opening o={q.opening} h={h} />
@@ -735,6 +736,10 @@ export function Scene({
           )}
         </g>
       ))}
+      {items.filter(o=>hasPortal(o)&&validPortal(o,rooms)).map(o=>{
+        const p=portalStrip(o)
+        return <g key={'portal-'+o.id} data-id={o.id} transform={matrix}><rect x={p.x} y={p.y} width={p.w} height={p.d} fill="#c6bcae" stroke="#948776" strokeWidth="1"/></g>
+      })}
       {!mini && underlay && raster && (
         <g transform={matrix} pointerEvents="none">
           <image data-underlay={underlay.assetId} href={raster} x={underlay.x} y={underlay.y}
