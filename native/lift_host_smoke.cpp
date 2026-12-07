@@ -145,8 +145,11 @@ public:
         const auto frame=runtime->authoredLiftFrame(1);CHECK(frame);
         Json out=Json::object(),nodes=Json::array();
         out.set("tick",Json::number(int64_t(sim.tick())));
-        out.set("actorM",point(sim.world().get<Transform>(actor).pos));
-        const auto& route=sim.world().get<BuildingAuthoredAgentRoute>(actor);
+        const auto* body=sim.world().tryGetConst<Transform>(actor);
+        const auto* intent=sim.world().tryGetConst<BuildingAuthoredAgentRoute>(actor);
+        CHECK(body&&intent);
+        out.set("actorM",point(body->pos));
+        const auto& route=*intent;
         out.set("agentPhase",Json::number(int64_t(route.phase)));
         out.set("riding",Json::fromBool(runtime->authoredActorRiding(1,actor)));
         out.set("queuedTrips",Json::number(int64_t(runtime->authoredTripCount(1))));
