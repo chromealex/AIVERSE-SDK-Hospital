@@ -433,6 +433,10 @@ def export(project, revision=None, published=False, *, runner=subprocess.run, re
     for b in plan.get('buildings', []):
         if 'site' not in b:
             skipped.append(dict(building=b['id'], reason='not placed on the site'))
+    # Validate all portal geometry before starting any expensive floor export.
+    for building in placed:
+        for level in sorted({o.get('level',1) for o in plan['items'] if o.get('building','main')==building and has_portal(o)}):
+            sync_scene.floor_items(plan,building,level)
     for building in placed:
         levels = sorted({o.get('level', 1) for o in plan['items'] if o.get('building', 'main') == building})
         for level in levels:
