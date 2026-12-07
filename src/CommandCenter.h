@@ -27,6 +27,9 @@ struct Department {
     S name;
     Beds beds;
     int64_t staff=0,onDuty=0,episodes=0,openTasks=0,escalated=0;
+    std::map<S,int64_t> openByKind;
+    std::vector<int64_t> waits;
+    int64_t unanswered=0;
 };
 inline J snapshot(const J& draft,int published,const J& occupancy,const J& reg,const J& workDoc,
                   const J& stockDoc,const J& flowDoc,const J& servicesDoc,const J& historyDoc,int windowMinutes) {
@@ -71,17 +74,26 @@ inline J snapshot(const J& draft,int published,const J& occupancy,const J& reg,c
     for(const auto& [id,episode]:reg["episodes"].members())
         if(episode.getStr("status")=="active") {++episodes;++department(episode.getStr("departmentId")).episodes;}
     for(const auto& [id,task]:workDoc["tasks"].members()) {
-        if(!work::openStatus(task.getStr("status"))) continue;
         auto& d=department(task.getStr("departmentId"));
+        if(task.has("offeredMs")&&task.getInt("offeredMs")>=from&&task.getInt("offeredMs")<to) {
+            if(task.has("acceptedMs")) d.waits.push_back(task.getInt("acceptedMs")-task.getInt("offeredMs"));
+            else ++d.unanswered;
+        }
+        if(!work::openStatus(task.getStr("status"))) continue;
+        ++d.openByKind[task.getStr("kind")];
         ++open;++d.openTasks;
         if(task.has("escalatedMs")) {++escalated;++d.escalated;}
     }
     auto rows=J::array();
-    for(const auto& [id,d]:departments) {
-        if(id.empty() && !d.beds.total && !d.staff && !d.episodes && !d.openTasks) continue;
+    for(auto& [id,d]:departments) {
+        if(id.empty() && !d.beds.total && !d.staff && !d.episodes && !d.openTasks && d.waits.empty() && !d.unanswered) continue;
+        auto byKind=J::object();for(const auto& [kind,count]:d.openByKind) byKind.set(kind,n(count));
+        std::sort(d.waits.begin(),d.waits.end());
+        auto response=put(J::object(),"offers",n(int64_t(d.waits.size())+d.unanswered),"answered",n(int64_t(d.waits.size())),"unanswered",n(d.unanswered));
+        if(!d.waits.empty()) {const auto k=d.waits.size()/2;response.set("medianMs",n(d.waits.size()%2?d.waits[k]:(d.waits[k-1]+d.waits[k])/2));}
         rows.push(put(J::object(),"id",str(id),"name",str(d.name),"beds",d.beds.view(),
                       "staff",n(d.staff),"onDuty",n(d.onDuty),"activeEpisodes",n(d.episodes),
-                      "openTasks",n(d.openTasks),"escalatedOpenTasks",n(d.escalated)));
+                      "openTasks",n(d.openTasks),"escalatedOpenTasks",n(d.escalated),"openTasksByKind",byKind,"response",response));
     }
     int64_t waiting=0,low=0,requests=0,reserved=0,issued=0;
     auto queues=J::array();
