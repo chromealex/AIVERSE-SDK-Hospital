@@ -16,12 +16,15 @@ Focused native adapter verification (no full plugin or Studio build required):
 
 ```sh
 mkdir -p "$BUILD_ROOT"
-${CXX:-c++} -std=c++20 -Wall -Wextra -Werror -pedantic -O2 -I. -I"$ENGINE" -I"$ENGINE/libraries/include" \\
+SIMULATION_INCLUDE="$(python3 tools/simulation_sdk.py "$BUILD_ROOT")"
+${CXX:-c++} -std=c++20 -Wall -Wextra -Werror -pedantic -O2 -I. -I"$ENGINE" -I"$ENGINE/libraries/include" -I"$SIMULATION_INCLUDE" \\
   tests/process_scenario_native.cpp "$ENGINE/engine/data/Json.cpp" "$ENGINE/engine/core/Fixed.cpp" \\
   -o "$BUILD_ROOT/process_scenario_native"
 "$BUILD_ROOT/process_scenario_native"
 node --test tests/process_scenario.mjs
 ```
+
+Scenario parsing and reports (schema 1) come from the [AIVERSE Simulation SDK](https://github.com/chromealex/AIVERSE-Simulation-SDK) through its `aiverse::Json` adapter; `src/ProcessScenario.h` keeps only Hospital roles, the demo source and the envelope. `simulation-sdk.lock.json` pins the SDK revision and header checksums. `build.py` and `tools/simulation_sdk.py` download the pinned headers into `build/` and verify them, or use a checkout from `--simulation-sdk` / `AIVERSE_SIMULATION_SDK`. The headers are part of the model fingerprint.
 
 This test exercises the actual engine JSON adapter, not the plugin host; the headless profile and Studio tests remain mandatory. Unknown or repeated keys, wrong role/source, and non-integer numeric literals are refused. Roles are still not production authentication.
 

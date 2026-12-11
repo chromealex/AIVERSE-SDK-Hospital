@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/chromealex/AIVERSE-Simulation-SDK",
+  "revision": "5bb0f2620e119d41a75dccec78092cb71d689833",
+  "headers": [
+    { "path": "include/aiverse/simulation/scenario.hpp", "sha256": "93db9ad20ef71701c490409cdffa214fe14d1d39248e5bebb5f2b036af4f303b" },
+    { "path": "include/aiverse/simulation/json_aiverse.hpp", "sha256": "ba408ea3517f04bf08226483281434fd711df52ebb04c0c630e184e1b5cf8208" }
+  ]
+}
