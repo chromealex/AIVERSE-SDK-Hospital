@@ -11,7 +11,7 @@
 
 Цифровой двойник больницы для моделирования вызовов, перемещения оборудования и передачи смены.
 
-**Предварительная версия 0.1.0** для macOS · Apple Silicon — [скачать](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0). Только вымышленные данные, не медицинское изделие. Сначала установите [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3), закройте Studio и MCP, распакуйте архив и запустите `install.command` (или `python3 package.py install`), затем перезапустите Studio. Нужна сборка Studio с поддержкой зависимых плагинов, см. [engine.lock.json](engine.lock.json). Удаляйте Hospital раньше Medical.
+**Предварительная версия 0.2.0** для macOS · Apple Silicon — [скачать](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.2.0). Только вымышленные данные, не медицинское изделие. Сначала установите [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3), закройте Studio и MCP, распакуйте архив и запустите `install.command` (или `python3 package.py install`), затем перезапустите Studio. Нужна сборка Studio с поддержкой зависимых плагинов, см. [engine.lock.json](engine.lock.json). Удаляйте Hospital раньше Medical.
 
 **[Зависимость](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 

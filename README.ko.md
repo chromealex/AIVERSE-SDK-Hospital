@@ -9,7 +9,7 @@
 
 병동 호출, 장비 이동, 근무 인수인계를 시뮬레이션하는 병원 디지털 트윈입니다.
 
-macOS · Apple Silicon용 **프리뷰 0.1.0** — [다운로드](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0). 가상 데이터 전용이며 의료기기가 아닙니다. 먼저 [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3)을 설치하고 Studio와 MCP를 종료한 뒤 압축을 풀어 `install.command`(또는 `python3 package.py install`)를 실행하고 다시 시작하세요. 종속 플러그인을 지원하는 Studio 빌드가 필요합니다([engine.lock.json](engine.lock.json) 참고). 제거할 때는 Hospital을 먼저 제거하세요.
+macOS · Apple Silicon용 **프리뷰 0.2.0** — [다운로드](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.2.0). 가상 데이터 전용이며 의료기기가 아닙니다. 먼저 [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3)을 설치하고 Studio와 MCP를 종료한 뒤 압축을 풀어 `install.command`(또는 `python3 package.py install`)를 실행하고 다시 시작하세요. 종속 플러그인을 지원하는 Studio 빌드가 필요합니다([engine.lock.json](engine.lock.json) 참고). 제거할 때는 Hospital을 먼저 제거하세요.
 
 **[의존성](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 

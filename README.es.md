@@ -9,7 +9,7 @@
 
 Gemelo digital de un hospital para simular llamadas de pacientes, movimientos de equipos y cambios de turno.
 
-**Vista previa 0.1.0** para macOS · Apple Silicon — [descargar](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0). Solo datos ficticios, no es un producto sanitario. Instala primero [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3), cierra Studio y MCP, descomprime el archivo y ejecuta `install.command` (o `python3 package.py install`); luego reinicia. Requiere una versión de Studio con soporte de plugins dependientes, consulta [engine.lock.json](engine.lock.json). Desinstala Hospital antes que Medical.
+**Vista previa 0.2.0** para macOS · Apple Silicon — [descargar](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.2.0). Solo datos ficticios, no es un producto sanitario. Instala primero [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3), cierra Studio y MCP, descomprime el archivo y ejecuta `install.command` (o `python3 package.py install`); luego reinicia. Requiere una versión de Studio con soporte de plugins dependientes, consulta [engine.lock.json](engine.lock.json). Desinstala Hospital antes que Medical.
 
 **[Dependencia](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 

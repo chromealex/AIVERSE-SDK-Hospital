@@ -9,7 +9,7 @@
 
 病棟での呼び出し、機器の移動、勤務の引き継ぎをシミュレーションする病院のデジタルツインです。
 
-macOS · Apple Silicon 向け **プレビュー 0.1.0** — [ダウンロード](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.1.0)。架空のデータ専用で、医療機器ではありません。先に [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) をインストールし、Studio と MCP を終了してからアーカイブを展開し、`install.command`（または `python3 package.py install`）を実行して再起動してください。依存プラグインに対応した Studio ビルドが必要です（[engine.lock.json](engine.lock.json) 参照）。削除は Hospital を先に行ってください。
+macOS · Apple Silicon 向け **プレビュー 0.2.0** — [ダウンロード](https://github.com/chromealex/AIVERSE-SDK-Hospital/releases/tag/v0.2.0)。架空のデータ専用で、医療機器ではありません。先に [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) をインストールし、Studio と MCP を終了してからアーカイブを展開し、`install.command`（または `python3 package.py install`）を実行して再起動してください。依存プラグインに対応した Studio ビルドが必要です（[engine.lock.json](engine.lock.json) 参照）。削除は Hospital を先に行ってください。
 
 **[依存関係](dependencies.json)** · [Medical SDK 1.5.3](https://github.com/chromealex/AIVERSE-SDK-Medical/releases/tag/v1.5.3) · [AIVERSE](https://github.com/chromealex/AIVERSE)
 
