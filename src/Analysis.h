@@ -15,7 +15,7 @@ inline J empty() {
 inline J compare(const J &base, const J &variant, const J &trips, const J &flowDoc) {
     auto distance = [&](const J &plan, const S &from, const S &to) -> std::optional<int64_t> {
         Floor floor(plan, {});
-        auto r = flow::route(plan, floor.links, flowDoc, from, to, false, "");
+        auto r = flow::route(plan, floor.graph.links, flowDoc, from, to, false, "");
         if (!r.getBool("reachable")) return std::nullopt;
         return r.getInt("distanceCm");
     };

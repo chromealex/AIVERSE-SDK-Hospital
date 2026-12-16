@@ -4,6 +4,8 @@
   "owner": "Hospital SDK",
   "status": "owner-review",
   "project": 1,
+  "projectFormat": 5,
+  "ecsTest": "tests/ecs_e91.cpp",
   "seed": 204,
   "entry": "hospital_foundation",
   "requires": {

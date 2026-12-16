@@ -7,6 +7,7 @@
 // receiver bound to a plan room makes that room a zone; a badge or band then has a current room. Vital values are
 // shown only to roles that see the assignee (H03 access); the journal never stores names or vitals.
 #include "Registry.h"
+#include "HospitalRecords.h"
 #include "aiverselib/devices/DeviceLink.h"
 
 namespace ward::devices {
@@ -34,29 +35,56 @@ inline J empty() {
                              "lowBatteryPercent", n(15), "acceptDemo", flag(true)));
 }
 
-inline dl::ProfileSet profileSet(const J &doc) {
+struct Registered {};
+struct Discovery {};
+struct Ledger { J fields; };
+// DeviceLink measurement timestamps are observations, never a second
+// simulation clock. A late packet cannot move this watermark backwards.
+struct Watermark { int64_t lastIngestMs; };
+struct State {
+    Entity root;
+    J &data;
+    Watermark &seen;
+    records::Table<Registered> devices;
+    records::Table<Discovery> discovered;
+    State(World &world, J input)
+        : root(world.create()), data(world.add<Ledger>(root, Ledger{std::move(input)}).fields),
+          seen(world.add<Watermark>(root, Watermark{data.getInt("lastIngestMs")})),
+          devices(world, root, data.member("devices")), discovered(world, root, data.member("discovered")) {
+        if (data.has("lastIngestMs")) data.set("lastIngestMs", J{});
+    }
+    J snapshot() const {
+        J out = data;
+        if (seen.lastIngestMs || data.has("lastIngestMs")) out.set("lastIngestMs", n(seen.lastIngestMs));
+        out.set("devices", devices.save());
+        out.set("discovered", discovered.save());
+        return out;
+    }
+};
+
+inline dl::ProfileSet profileSet(const State &doc) {
     dl::ProfileSet set;
-    for (auto &p : doc["profiles"].items()) set.load(p);
+    for (auto &p : doc.data["profiles"].items()) set.load(p);
     return set;
 }
 
-inline void journal(J &doc, J entry) {
-    const auto seq = doc.getInt("journalSeq") + 1;
-    doc.set("journalSeq", n(seq));
+inline void journal(State &doc, J entry) {
+    const auto seq = doc.data.getInt("journalSeq") + 1;
+    doc.data.set("journalSeq", n(seq));
     entry.set("seq", n(seq));
-    entry.set("revision", n(doc.getInt("revision")));
-    doc.member("journal").push(std::move(entry));
-    while (doc["journal"].size() > 2000) doc.member("journal").eraseAt(0);
+    entry.set("revision", n(doc.data.getInt("revision")));
+    doc.data.member("journal").push(std::move(entry));
+    while (doc.data["journal"].size() > 2000) doc.data.member("journal").eraseAt(0);
 }
-inline void bump(J &doc) { doc.set("revision", n(doc.getInt("revision") + 1)); }
+inline void bump(State &doc) { doc.data.set("revision", n(doc.data.getInt("revision") + 1)); }
 
-inline S activeByIdentity(const J &doc, const S &identity) {
-    for (auto &[id, d] : doc["devices"].members())
+inline S activeByIdentity(const State &doc, const S &identity) {
+    for (auto [id, d] : doc.devices.rows())
         if (d.getStr("status") == "active" && d.getStr("identity") == identity) return id;
     return {};
 }
-inline S receiverRoom(const J &doc, const S &receiver) {
-    for (auto &[id, d] : doc["devices"].members())
+inline S receiverRoom(const State &doc, const S &receiver) {
+    for (auto [id, d] : doc.devices.rows())
         if (d.getStr("status") == "active" && d.getStr("kind") == "receiver" && d.getStr("receiverId") == receiver)
             return d.getStr("room");
     return {};
@@ -102,31 +130,31 @@ inline bool visible(const J &d, const registry::Access &a, const J &reg, const J
     return a.sees(assigneeDepartment(d, reg, plan));
 }
 
-inline J view(const J &doc, const registry::Access &a, const J &reg, const J &plan) {
+inline J view(const State &doc, const registry::Access &a, const J &reg, const J &plan) {
     auto list = J::array(), alerts = J::array(), found = J::array();
     std::set<S> shown;
-    for (auto &[id, d] : doc["devices"].members())
+    for (auto [id, d] : doc.devices.rows())
         if (visible(d, a, reg, plan)) { list.push(deviceView(d, a, reg, plan)); shown.insert(id); }
-    for (auto &al : doc["alerts"].items())
+    for (auto &al : doc.data["alerts"].items())
         if (shown.count(al.getStr("deviceId"))) alerts.push(al);
     if (a.full())
-        for (auto &[k, v] : doc["discovered"].members()) found.push(v);
+        for (auto [k, v] : doc.discovered.rows()) found.push(v);
     auto profiles = J::array();
-    for (auto &p : doc["profiles"].items())
+    for (auto &p : doc.data["profiles"].items())
         profiles.push(put(J::object(), "id", p["id"], "kind", p["kind"], "vendor", p["vendor"], "model", p["model"], "notes", p["notes"]));
-    return put(J::object(), "devicesRevision", doc["revision"], "role", str(a.role), "devices", list, "alerts", alerts,
-               "discovered", found, "profiles", profiles, "config", doc["config"]);
+    return put(J::object(), "devicesRevision", doc.data["revision"], "role", str(a.role), "devices", list, "alerts", alerts,
+               "discovered", found, "profiles", profiles, "config", doc.data["config"]);
 }
 
-inline dl::ZoneTracker tracker(const J &doc) {
-    const auto &c = doc["config"];
+inline dl::ZoneTracker tracker(const State &doc) {
+    const auto &c = doc.data["config"];
     dl::ZoneTracker z({int(c.getInt("minRssi", -95)), 300, int(c.getInt("hysteresisDb", 6)), c.getInt("dwellMs", 3000),
                        c.getInt("staleMs", 15000)});
-    for (auto &[id, d] : doc["devices"].members())
+    for (auto [id, d] : doc.devices.rows())
         if (d.getStr("status") == "active" && d.getStr("kind") == "receiver" && !d.getStr("room").empty())
             z.setReceiverZone(d.getStr("receiverId"), d.getStr("room"));
     std::vector<dl::ZoneDeviceState> states;
-    for (auto &s : doc["zones"].items()) {
+    for (auto &s : doc.data["zones"].items()) {
         dl::ZoneDeviceState st{s.getStr("device"), s.getStr("zone"), s.getStr("candidate"), s.getInt("candidateSince"), {}};
         for (auto &r : s["receivers"].items()) st.receivers.push_back({r.getStr("receiver"), r.getInt("smoothed"), r.getInt("lastMs")});
         states.push_back(std::move(st));
@@ -134,7 +162,7 @@ inline dl::ZoneTracker tracker(const J &doc) {
     z.restore(states);
     return z;
 }
-inline void storeTracker(J &doc, const dl::ZoneTracker &z) {
+inline void storeTracker(State &doc, const dl::ZoneTracker &z) {
     auto list = J::array();
     for (auto &s : z.snapshot()) {
         auto rx = J::array();
@@ -143,34 +171,34 @@ inline void storeTracker(J &doc, const dl::ZoneTracker &z) {
         list.push(put(J::object(), "device", str(s.device), "zone", str(s.zone), "candidate", str(s.candidate),
                       "candidateSince", n(s.candidateSince), "receivers", rx));
     }
-    doc.set("zones", list);
+    doc.data.set("zones", list);
 }
 
-inline void alert(J &doc, const S &deviceId, const char *kind, int64_t value, int64_t timeMs, J &out) {
-    const auto seq = doc.getInt("alertSeq") + 1;
-    doc.set("alertSeq", n(seq));
+inline void alert(State &doc, const S &deviceId, const char *kind, int64_t value, int64_t timeMs, J &out) {
+    const auto seq = doc.data.getInt("alertSeq") + 1;
+    doc.data.set("alertSeq", n(seq));
     auto a = put(J::object(), "seq", n(seq), "deviceId", str(deviceId), "kind", str(kind), "value", n(value), "timeMs", n(timeMs),
                  "acknowledged", flag(false));
-    doc.member("alerts").push(a);
-    while (doc["alerts"].size() > 500) doc.member("alerts").eraseAt(0);
+    doc.data.member("alerts").push(a);
+    while (doc.data["alerts"].size() > 500) doc.data.member("alerts").eraseAt(0);
     out.push(a);
 }
 
 // W7/W6: room stays per person (assignee), closed when the person leaves; bounded.
-inline void logPresence(J &doc, const J &d, const dl::ZoneChange &c) {
+inline void logPresence(State &doc, const J &d, const dl::ZoneChange &c) {
     if (!d.has("assignedTo")) return;
     const auto type = d["assignedTo"].getStr("type"), who = d["assignedTo"].getStr("id");
     if (type != "staff" && type != "episode") return;
-    auto &log = doc.member("presenceLog");
-    if (!log.isArray()) doc.set("presenceLog", J::array());
-    for (auto &p : doc.member("presenceLog").itemsMut())
+    auto &log = doc.data.member("presenceLog");
+    if (!log.isArray()) doc.data.set("presenceLog", J::array());
+    for (auto &p : doc.data.member("presenceLog").itemsMut())
         if (p.getStr("type") == type && p.getStr("id") == who && !p.has("toMs")) p.set("toMs", n(c.timeMs));
     if (!c.to.empty())
-        doc.member("presenceLog").push(put(J::object(), "type", str(type), "id", str(who), "room", str(c.to), "fromMs", n(c.timeMs)));
-    while (doc["presenceLog"].size() > 20000) doc.member("presenceLog").eraseAt(0);
+        doc.data.member("presenceLog").push(put(J::object(), "type", str(type), "id", str(who), "room", str(c.to), "fromMs", n(c.timeMs)));
+    while (doc.data["presenceLog"].size() > 20000) doc.data.member("presenceLog").eraseAt(0);
 }
-inline void applyZone(J &doc, const dl::ZoneChange &c, J &changes) {
-    for (auto &[id, d] : doc.member("devices").membersMut())
+inline void applyZone(State &doc, const dl::ZoneChange &c, J &changes) {
+    for (auto [id, d] : doc.devices.writable())
         if (d.getStr("identity") == c.device && d.getStr("status") == "active") {
             if (c.to.empty()) d.erase("presence");
             else d.set("presence", put(J::object(), "zone", str(c.to), "sinceMs", n(c.timeMs)));
@@ -182,8 +210,8 @@ inline void applyZone(J &doc, const dl::ZoneChange &c, J &changes) {
 // D04: room climate from sensors assigned to a room. Humidity above 100 % is an invalid reading (counted, not stored);
 // a value beyond the room rule for 2 minutes raises nothing, from the 3rd minute exactly one request per episode of
 // exceedance. History keeps the room the sensor served at measurement time.
-inline void climate(J &doc, const S &deviceId, const S &room, dl::Kind kind, int64_t value, int64_t at, J &requests) {
-    auto &c = doc.member("climate");
+inline void climate(State &doc, const S &deviceId, const S &room, dl::Kind kind, int64_t value, int64_t at, J &requests) {
+    auto &c = doc.data.member("climate");
     if (kind == dl::Kind::HumidityCenti && (value > 10000 || value < 0)) {
         c.set("invalid", n(c.getInt("invalid") + 1));
         return;
@@ -215,15 +243,14 @@ inline void climate(J &doc, const S &deviceId, const S &room, dl::Kind kind, int
 
 // One upload. Registered devices update their last signal, battery, environment, vitals and room; button and fall
 // readings raise alerts; unknown identities are listed as discovered. Returns counts, zone changes and alerts.
-inline J ingest(J &doc, const J &args) {
+inline J ingest(State &doc, const J &args, int64_t now) {
     const auto envelope = label(args, "envelope");
     const auto receiver = args.getStr("receiver", "bridge");
     check(receiver.size() <= 96, "Invalid receiver");
-    const int64_t now = args.has("timeMs") ? args.getInt("timeMs") : int64_t(std::time(nullptr)) * 1000;
     // H05/C6: a pilot project refuses demo events; bench hardware declares origin "bench".
     const auto origin = args.getStr("origin", "demo");
     check(origin == "demo" || origin == "bench", "Invalid origin");
-    check(origin != "demo" || doc["config"].getBool("acceptDemo", true), "Demo events are not accepted in pilot mode");
+    check(origin != "demo" || doc.data["config"].getBool("acceptDemo", true), "Demo events are not accepted in pilot mode");
     const auto set = profileSet(doc);
     int rejected = 0;
     std::vector<dl::Reading> readings;
@@ -235,23 +262,23 @@ inline J ingest(J &doc, const J &args) {
     auto z = tracker(doc);
     auto changes = J::array(), alerts = J::array(), climateRequests = J::array();
     int matched = 0, discovered = 0, blocked = 0;
-    const auto low = doc["config"].getInt("lowBatteryPercent", 15);
+    const auto low = doc.data["config"].getInt("lowBatteryPercent", 15);
     for (auto &r : readings) {
         const auto id = activeByIdentity(doc, r.device);
         if (id.empty()) {
-            auto &found = doc.member("discovered");
+            auto &found = doc.discovered;
             auto entry = put(J::object(), "identity", str(r.device), "format", str(r.format), "profile", str(r.profile),
                              "receiver", str(r.receiver), "rssi", n(r.rssi), "timeMs", n(r.timeMs));
             found.set(r.device, entry);
-            while (found.size() > 200) found.membersMut().erase(found.membersMut().begin());
+            while (found.size() > 200) found.eraseFirst();
             ++discovered;
             continue;
         }
-        auto &d = doc.member("devices").member(id);
+        auto &d = doc.devices.edit(id);
         // H05/C6: packets measured before the current assignment belong to the previous owner and are not applied.
         if (d.has("assignedTo") && r.timeMs < d["assignedTo"].getInt("sinceMs")) { ++blocked; continue; }
         ++matched;
-        if (r.timeMs > doc.getInt("lastIngestMs")) doc.set("lastIngestMs", n(r.timeMs));
+        doc.seen.lastIngestMs = std::max<int64_t>(doc.seen.lastIngestMs, r.timeMs);
         d.set("last", put(J::object(), "timeMs", n(r.timeMs), "receiver", str(r.receiver), "rssi", n(r.rssi), "format", str(r.format)));
         for (auto &v : r.values) {
             switch (v.kind) {
@@ -286,8 +313,8 @@ inline J ingest(J &doc, const J &args) {
                 if (!v.value) break;
                 if (d.getStr("kind") == "dispenser") { // W6: a press is a hand-hygiene use in the dispenser's room
                     if (d["assignedTo"].getStr("type") == "room") {
-                        doc.member("dispenserUses").push(put(J::object(), "room", d["assignedTo"]["id"], "atMs", n(r.timeMs)));
-                        while (doc["dispenserUses"].size() > 20000) doc.member("dispenserUses").eraseAt(0);
+                        doc.data.member("dispenserUses").push(put(J::object(), "room", d["assignedTo"]["id"], "atMs", n(r.timeMs)));
+                        while (doc.data["dispenserUses"].size() > 20000) doc.data.member("dispenserUses").eraseAt(0);
                     }
                     break;
                 }
@@ -303,18 +330,18 @@ inline J ingest(J &doc, const J &args) {
         }
     }
     // Silent devices drop out of their room after the configured stale time.
-    for (auto &[id, d] : doc["devices"].members())
+    for (auto [id, d] : doc.devices.rows())
         if (d.has("presence"))
             if (auto c = z.expire(d.getStr("identity"), now)) applyZone(doc, *c, changes);
     storeTracker(doc, z);
     bump(doc);
     return put(J::object(), "readings", n(int64_t(readings.size())), "matched", n(matched), "discovered", n(discovered),
-               "rejected", n(rejected), "blockedOldOwner", n(blocked), "climateRequests", climateRequests, "zoneChanges", changes, "alerts", alerts, "devicesRevision", doc["revision"]);
+               "rejected", n(rejected), "blockedOldOwner", n(blocked), "climateRequests", climateRequests, "zoneChanges", changes, "alerts", alerts, "devicesRevision", doc.data["revision"]);
 }
 
 // Management commands (coordinator or tester), optimistic on devicesRevision.
-inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &plan) {
-    check(integer(args, "devicesRevision", 0, 1000000000) == doc.getInt("revision"), "Devices changed. Refresh.");
+inline void manage(State &doc, const S &op, const J &args, const J &reg, const J &plan) {
+    check(integer(args, "devicesRevision", 0, 1000000000) == doc.data.getInt("revision"), "Devices changed. Refresh.");
     auto roomExists = [&](const S &room) {
         for (auto &o : plan["items"].items())
             if (o.getStr("kind") == "room" && o.getStr("id") == room) return true;
@@ -325,7 +352,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         // merge (default for Studio uploads): add or replace by ID; replace: the list becomes the whole set.
         const auto mode = args.getStr("profileMode", "replace");
         check(mode == "replace" || mode == "merge", "Invalid profile mode");
-        J list = mode == "replace" ? args["profiles"] : doc["profiles"];
+        J list = mode == "replace" ? args["profiles"] : doc.data["profiles"];
         if (mode == "merge")
             for (auto &p : args["profiles"].items()) {
                 bool replaced = false;
@@ -340,13 +367,13 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         } catch (const dl::ProfileError &e) {
             throw std::invalid_argument(S("Profile rejected: ") + e.what());
         }
-        doc.set("profiles", list);
+        doc.data.set("profiles", list);
         bump(doc);
         journal(doc, put(J::object(), "kind", str("profiles"), "count", n(int64_t(list.size()))));
         return;
     }
     if (op == "device_config_set") {
-        auto &c = doc.member("config");
+        auto &c = doc.data.member("config");
         c.set("minRssi", n(integer(args, "minRssi", -127, -20)));
         c.set("hysteresisDb", n(integer(args, "hysteresisDb", 0, 40)));
         c.set("dwellMs", n(integer(args, "dwellMs", 0, 600000)));
@@ -363,7 +390,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         auto r = put(J::object(), "minutes", n(integer(args, "minutes", 1, 1440)));
         if (args.has("maxTemperatureCenti")) r.set("maxTemperatureCenti", n(integer(args, "maxTemperatureCenti", -5000, 10000)));
         if (args.has("maxHumidityCenti")) r.set("maxHumidityCenti", n(integer(args, "maxHumidityCenti", 0, 10000)));
-        doc.member("climate").member("rules").set(room, r);
+        doc.data.member("climate").member("rules").set(room, r);
         bump(doc);
         journal(doc, put(J::object(), "kind", str("climate-rule"), "room", str(room)));
         return;
@@ -371,7 +398,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
     if (op == "device_climate_close") {
         const auto id = label(args, "requestId");
         bool found = false;
-        for (auto &r : doc.member("climate").member("requests").itemsMut())
+        for (auto &r : doc.data.member("climate").member("requests").itemsMut())
             if (r.getStr("id") == id && r.getStr("status") == "open") { r.set("status", str("closed")); found = true; }
         check(found, "Unknown or closed climate request");
         bump(doc);
@@ -381,7 +408,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
     if (op == "device_alert_ack") {
         const auto seq = integer(args, "alertSeq", 1, 1000000000);
         bool found = false;
-        for (auto &a : doc.member("alerts").itemsMut())
+        for (auto &a : doc.data.member("alerts").itemsMut())
             if (a.getInt("seq") == seq) { a.set("acknowledged", flag(true)); found = true; }
         check(found, "Unknown alert");
         bump(doc);
@@ -392,8 +419,8 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         const auto identity = label(args, "identity"), kind = label(args, "kind");
         check(kinds().count(kind), "Invalid device kind");
         check(activeByIdentity(doc, identity).empty(), "Device already registered: " + identity);
-        const auto id = "DEV" + std::to_string(doc.getInt("nextId"));
-        doc.set("nextId", n(doc.getInt("nextId") + 1));
+        const auto id = "DEV" + std::to_string(doc.data.getInt("nextId"));
+        doc.data.set("nextId", n(doc.data.getInt("nextId") + 1));
         auto d = put(J::object(), "id", str(id), "identity", str(identity), "kind", str(kind),
                      "label", str(args.has("label") ? label(args, "label") : id), "status", str("active"));
         for (auto key : {"vendor", "model"})
@@ -405,15 +432,15 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
                 d.set("room", str(label(args, "room")));
             }
         }
-        doc.member("devices").set(id, d);
-        doc.member("discovered").erase(identity);
+        doc.devices.set(id, d);
+        doc.discovered.erase(identity);
         bump(doc);
         journal(doc, put(J::object(), "kind", str("add"), "deviceId", str(id), "deviceKind", str(kind)));
         return;
     }
     const auto id = label(args, "id");
-    check(doc["devices"].has(id), "Unknown device");
-    auto &d = doc.member("devices").member(id);
+    check(doc.devices.has(id), "Unknown device");
+    auto &d = doc.devices.edit(id);
     check(d.getStr("status") == "active", "Device is retired");
     if (op == "device_update") {
         if (args.has("label")) d.set("label", str(label(args, "label")));
@@ -439,7 +466,7 @@ inline void manage(J &doc, const S &op, const J &args, const J &reg, const J &pl
         if (type == "episode") check(reg["episodes"].has(target) && reg["episodes"][target].getStr("status") == "active", "Unknown or discharged episode");
         if (type == "room") check(roomExists(target), "Unknown room");
         // Readings older than the assignment stay with the previous owner (see ingest).
-        const int64_t since = args.has("timeMs") ? args.getInt("timeMs") : doc.getInt("lastIngestMs");
+        const int64_t since = args.has("timeMs") ? args.getInt("timeMs") : doc.seen.lastIngestMs;
         d.set("assignedTo", put(J::object(), "type", str(type), "id", str(target), "sinceMs", n(since)));
         d.erase("vitals");
         bump(doc);

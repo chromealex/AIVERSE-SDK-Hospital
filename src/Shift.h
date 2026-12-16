@@ -63,7 +63,7 @@ struct Shift {
     int now() const { return int(info.getInt("tick")); }
     static J start(const J &plan, const S &project) {
         Floor f(plan, project);
-        check(!f.issues.size(), f.issues.size() ? f.issues[0].getStr("message") : "");
+        check(!f.graph.issues.size(), f.graph.issues.size() ? f.graph.issues[0].getStr("message") : "");
         J s = J::object(), ds = J::object();
         auto add = [&](S id, S kind, S owner, S room) {
             check(!ds.has(id), "Device code reserved");
@@ -71,13 +71,13 @@ struct Shift {
                            str(room), "last", n(0), "battery", n(100), "online", flag(true), "sent", n(0),
                            "bound", n(0), "expires", n(86400)));
         };
-        for (auto &[id, z] : f.hubs.members())
+        for (auto &[id, z] : f.graph.hubs.members())
             add(id, "Hub", z.str(), z.str());
-        add("Band", "Band", "episode-204", f.ward);
-        add("Badge", "Badge", "staff-01", f.hall);
-        add("Tag", "Tag", f.seat, f.zones.getStr(f.seat));
-        return put(s, "plan", plan, "devices", ds, "tasks", J::object(), "tick", n(0), "ward", str(f.ward),
-                   "hall", str(f.hall), "links", f.links, "onDuty", flag(true), "versions", J::object(),
+        add("Band", "Band", "episode-204", f.graph.ward);
+        add("Badge", "Badge", "staff-01", f.graph.hall);
+        add("Tag", "Tag", f.graph.seat, f.graph.zones.getStr(f.graph.seat));
+        return put(s, "plan", plan, "devices", ds, "tasks", J::object(), "tick", n(0), "ward", str(f.graph.ward),
+                   "hall", str(f.graph.hall), "links", f.graph.links, "onDuty", flag(true), "versions", J::object(),
                    "gaps", J::object(), "presses", J::object(), "serial", n(0));
     }
     bool available(const J &d) const {
