@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <type_traits>
 using namespace hospital::native_bim;
 #define CHECK(x) do{if(!(x))throw std::runtime_error(std::string("Native Hospital lift check failed: ")+#x);}while(false)
 
@@ -21,10 +22,14 @@ static std::string readBounded(const char* path,size_t limit){
     if(!in.eof()||in.bad())throw std::runtime_error("Fixture read failed");
     return result;
 }
-class Host final:public GameModule{
+// The pinned engine requires a virtual GameModule. Typed registrations
+// own the concrete host directly, so they need no module base.
+struct StandaloneLiftHost {};
+using LiftHostBase = std::conditional_t<std::is_abstract_v<GameModule>, GameModule, StandaloneLiftHost>;
+class Host final : public LiftHostBase {
 public:
     explicit Host(LiftAssets input):assets(std::move(input)){}
-    std::string name()const override{return "hospital-synthetic-lift-native";}
+    std::string name()const {return "hospital-synthetic-lift-native";}
     // Synthetic equipment marker, not a medical clearance model.
     static world::Bounds bodyBounds(const Transform& t){
         const auto radius=Fixed::fromRatio(1,10),skin=Fixed::fromRatio(5,1000);
@@ -39,7 +44,7 @@ public:
         const auto& xz=assets.collision()["motion"]["platformXZMm"];
         return {start().x,start().y,Fixed::fromRatio(xz[1].integer()+xz[3].integer(),2000)};
     }
-    void setup(Simulation& sim,const Json&,const Json&)override{
+    void setup(Simulation& sim,const Json&,const Json&) {
         CHECK(namespaces.define("instances/buildings/hospital-synthetic",1)&&namespaces.seal());
         runtime=BuildingWorldRuntime::install(sim,spatial,namespaces,0x6b4d,
             BuildingWorldRuntime::commonOwnerPolicy());
@@ -129,12 +134,12 @@ public:
         };
         CHECK(installAuthoredBuildingAgentNavigation(sim,runtime,std::move(motor),std::move(lease)));
     }
-    void applyCommand(Simulation&,const Command&)override{}
-    void hashState(Simulation& sim,Hasher& h)override{
+    void applyCommand(Simulation&,const Command&) {}
+    void hashState(Simulation& sim,Hasher& h) {
         if(sim.world().alive(actor))h.v3(sim.world().get<Transform>(actor).pos);
     }
-    int result(Simulation&)override{return 0;}
-    bool serializeState(Simulation& sim,Archive& ar)override{
+    int result(Simulation&) {return 0;}
+    bool serializeState(Simulation& sim,Archive& ar) {
         if(!sim.world().alive(actor))return false;
         auto& t=sim.world().get<Transform>(actor);ar(t.pos,t.prevPos,t.yaw);return ar.ok();
     }
