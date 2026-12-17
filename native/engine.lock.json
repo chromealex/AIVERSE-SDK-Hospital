@@ -1,7 +1,6 @@
 {
   "repository": "https://github.com/chromealex/AIVERSE",
-  "revision": "72ac77765f650ac49a5ceb75524795be06e95161",
-  "acceptanceRun": "47824094348",
+  "revision": "78c8b660945627e04f0d2ea17ec678a91e88b6ba",
   "experimental": true,
   "scope": "native authored lift host adapter only"
 }

@@ -245,3 +245,18 @@ native/lift_replay.py appends standard glTF STEP translation channels at 20 Hz f
 ## H15c.14b — cross-repository replay acceptance
 
 Hospital native demo run [47829280776](https://github.com/chromealex/AIVERSE-SDK-Hospital/actions/runs/47829280776) passed all steps, including native scheduled NPC trip and replay verification; published artifact 16064661789 contains the GLB and trace. The independent workflow native-bim-replay-acceptance.yml (943899e0a6d516e9a9795bfda05ffcb8d2bca9e8) requires that successful source run and exact SDK SHA acabadf1a531d4092e04371f4128cfcc830fd7aa, downloads its existing artifact, checks out engine 3fceb0da0e1c9671b4b66c6ab8ad949ac621e3b6, builds the native replay checker with existing CPU capture enabled, checks committed frames and publishes three CPU PNGs plus input checksums/provenance if successful. Parallel job runs existing Studio TypeScript, graph tests and Vite build on the same engine SHA. No production pin changes. Workflow source run/artifact is a fixed acceptance specimen, subject to GitHub retention; select a newly reviewed successful run for subsequent acceptance. No new visual/Metal PASS or interactive Studio scene registration is claimed. Engine focused CI 47830418259 is independently queued at inspection; no engine push in this stage.
+
+### Studio 5.0 compatibility branch
+
+The 0.2.1 plugin and the separate native host now pin AIVERSE
+`78c8b660945627e04f0d2ea17ec678a91e88b6ba`. Link
+`engine/roads/RoadNetworkData.cpp` with the road geometry and types.
+The native host remains experimental. The previous CI run above covers
+only its original pin.
+
+The local arm64 plugin built against the public pin and the integrated
+5.0 candidate. Both ran the synthetic ward acceptance with the updated
+Medical module. The 89-command traces matched, including replay,
+rollback and restart. The independent lift smoke used BIM kernels from
+the pin with the integrated Mac engine libraries and passed the
+scheduled trip. No new hosted CI or production deployment is claimed.
