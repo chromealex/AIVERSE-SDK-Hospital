@@ -287,7 +287,7 @@ J layoutOperation(Db &db,const S &project,const S &op,const J &args,const J &dra
     check(op=="layout_publish","Unknown layout operation");
     check(integer(args,"publishedRevision",0,10000000)==published,"Published layout changed. Refresh.");
     Floor floor(draft["plan"],project);
-    check(!floor.issues.size(),floor.issues.size()?floor.issues[0].getStr("message"):"");
+    check(!floor.graph.issues.size(),floor.graph.issues.size()?floor.graph.issues[0].getStr("message"):"");
     checkUnderlays(db,draft["plan"]);
     archiveDraft(db,draft);
     db.query("INSERT OR REPLACE INTO documents VALUES('layout:published',?)",{std::to_string(current)});
@@ -617,7 +617,7 @@ J flowOperation(Db &db,const S &op,const J &args,const J &draft) {
     if(op=="flow_read") return flow::view(f,who);
     if(op=="guest_route") {
         Floor floor(plan,{});
-        auto r=flow::route(plan,floor.links,f,label(args,"from"),label(args,"to"),false,"visitor",flow::guestAvoid(plan,f));
+        auto r=flow::route(plan,floor.graph.links,f,label(args,"from"),label(args,"to"),false,"visitor",flow::guestAvoid(plan,f));
         r.set("flowRevision",f["revision"]);
         return r;
     }
@@ -625,7 +625,7 @@ J flowOperation(Db &db,const S &op,const J &args,const J &draft) {
         Floor floor(plan,{});
         const auto mode=args.getStr("mode","trolley");
         check(mode=="trolley"||mode=="walk","Invalid route mode");
-        auto r=flow::route(plan,floor.links,f,label(args,"from"),label(args,"to"),mode=="trolley",args.getStr("flow"));
+        auto r=flow::route(plan,floor.graph.links,f,label(args,"from"),label(args,"to"),mode=="trolley",args.getStr("flow"));
         r.set("flowRevision",f["revision"]);
         return r;
     }
@@ -647,13 +647,14 @@ J flowOperation(Db &db,const S &op,const J &args,const J &draft) {
 // H04 work: tasks, shifts, handover, transfers and cleaning in one transaction with the registry and occupancy.
 J workOperation(Db &db,const S &op,const J &args,const J &draft) {
     auto bytes=db.query("SELECT data FROM documents WHERE id='work'");
-    auto w=bytes.empty()?work::empty():J::parse(bytes);
+    World world;
+    work::State w(world, bytes.empty()?work::empty():J::parse(bytes));
     auto reg=loadRegistry(db);
     const auto who=registry::access(args,reg);
     const J &plan=draft["plan"];
     if(op=="work_read") {
-        if(args.has("sinceWorkRevision") && integer(args,"sinceWorkRevision",0,1000000000)==w.getInt("revision"))
-            return put(J::object(),"unchanged",flag(true),"workRevision",w["revision"]);
+        if(args.has("sinceWorkRevision") && integer(args,"sinceWorkRevision",0,1000000000)==w.data.getInt("revision"))
+            return put(J::object(),"unchanged",flag(true),"workRevision",w.data["revision"]);
         return work::view(w,who,reg);
     }
     if(op=="work_board") {
@@ -663,17 +664,18 @@ J workOperation(Db &db,const S &op,const J &args,const J &draft) {
     check(who.role!="observer","Read-only role");
     auto occupancy=loadOccupancy(db);
     const auto regBefore=reg.getInt("revision");
-    const auto clockBefore=w.getInt("nowMs");
+    const auto clockBefore=w.clock.nowMs;
     work::command(w,op,args,who,reg,occupancy,plan);
-    if(w.getInt("nowMs")!=clockBefore) {
+    const auto saved=w.snapshot();
+    if(w.clock.nowMs!=clockBefore) {
         // H06: anonymized snapshot at every 5-minute boundary the clock crossed.
         auto hb=db.query("SELECT data FROM documents WHERE id='history'");
         auto h=hb.empty()?history::empty():J::parse(hb);
         auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
-        history::onStep(h,w,occupancy,plan,devBytes.empty()?devices::empty():J::parse(devBytes),clockBefore,w.getInt("nowMs"));
+        history::onStep(h,saved,occupancy,plan,devBytes.empty()?devices::empty():J::parse(devBytes),clockBefore,w.clock.nowMs);
         db.query("INSERT OR REPLACE INTO documents VALUES('history',?)",{h.dump(-1)});
     }
-    db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{w.dump(-1)});
+    db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{saved.dump(-1)});
     if(reg.getInt("revision")!=regBefore) saveRegistry(db,reg);
     saveOccupancy(db,occupancy);
     return work::view(w,who,reg);
@@ -681,66 +683,70 @@ J workOperation(Db &db,const S &op,const J &args,const J &draft) {
 // Device registry over DeviceLink. Reads are role-filtered like the registry; changes need coordinator or tester.
 J deviceOperation(Db &db,const S &op,const J &args,const J &draft) {
     auto bytes=db.query("SELECT data FROM documents WHERE id='devices'");
-    auto doc=bytes.empty()?devices::empty():J::parse(bytes);
+    World world;
+    devices::State doc(world, bytes.empty()?devices::empty():J::parse(bytes));
     const auto reg=loadRegistry(db);
     const auto who=registry::access(args,reg);
     const J &plan=draft["plan"];
     if(op=="device_list") {
-        if(args.has("sinceDevicesRevision") && integer(args,"sinceDevicesRevision",0,1000000000)==doc.getInt("revision"))
-            return put(J::object(),"unchanged",flag(true),"devicesRevision",doc["revision"]);
+        if(args.has("sinceDevicesRevision") && integer(args,"sinceDevicesRevision",0,1000000000)==doc.data.getInt("revision"))
+            return put(J::object(),"unchanged",flag(true),"devicesRevision",doc.data["revision"]);
         return devices::view(doc,who,reg,plan);
     }
     check(who.full(),"Coordinator required");
     if(op=="device_journal") {
         auto list=J::array();
-        const auto &j=doc["journal"].items();
+        const auto &j=doc.data["journal"].items();
         for(auto it=j.rbegin();it!=j.rend() && list.size()<200;++it) list.push(*it);
-        return put(J::object(),"devicesRevision",doc["revision"],"entries",list);
+        return put(J::object(),"devicesRevision",doc.data["revision"],"entries",list);
     }
     J result;
     if(op=="device_ingest") {
-        result=devices::ingest(doc,args);
+        // Preserve the host reception time for legacy gateways. The model
+        // itself only consumes explicit inputs, including the replay clock.
+        const int64_t received = args.has("timeMs") ? args.getInt("timeMs") : int64_t(std::time(nullptr)) * 1000;
+        result=devices::ingest(doc,args,received);
         // W4: every SOS or fall alert becomes an SOS task offered to the nearest free on-duty staff.
         if(result["alerts"].size()) {
             auto wb=db.query("SELECT data FROM documents WHERE id='work'");
-            auto w=wb.empty()?work::empty():J::parse(wb);
+            work::State w(world, wb.empty()?work::empty():J::parse(wb));
             auto fb=db.query("SELECT data FROM documents WHERE id='flow'");
             const auto f=fb.empty()?flow::empty():J::parse(fb);
             std::set<S> onDuty, busy;
-            for(auto &[sid,sh]:w["shifts"].members()) if(sh.getStr("status")!="closed") for(auto &m:sh["staff"].items()) onDuty.insert(m.str());
-            for(auto &[tid,t]:w["tasks"].members()) if(t.getStr("status")=="started") busy.insert(t.getStr("assignee"));
+            for(auto [sid,sh]:w.shifts.rows()) if(sh.getStr("status")!="closed") for(auto &m:sh["staff"].items()) onDuty.insert(m.str());
+            for(auto [tid,t]:w.tasks.rows()) if(t.getStr("status")=="started") busy.insert(t.getStr("assignee"));
             std::map<S,S> codeOf;
             for(auto &o:plan["items"].items()) if(o.getStr("kind")=="room") codeOf[o.getStr("id")]=o.getStr("code");
             Floor floor(plan,{});
             auto sosTasks=J::array();
             for(auto &al:result["alerts"].items()) {
                 if(al.getStr("kind")!="button" && al.getStr("kind")!="fall") continue;
-                const auto &dev=doc["devices"][al.getStr("deviceId")];
+                const auto &dev=doc.devices.at(al.getStr("deviceId"));
                 S room=dev["presence"].getStr("zone");
                 if(room.empty() && dev["assignedTo"].getStr("type")=="room") room=dev["assignedTo"].getStr("id");
                 S dept;
                 for(auto &o:plan["items"].items()) if(o.getStr("id")==room) dept=o.getStr("departmentId");
                 std::vector<std::pair<int,S>> nearest;
-                for(auto &[did,d]:doc["devices"].members()) {
+                for(auto [did,d]:doc.devices.rows()) {
                     if(d["assignedTo"].getStr("type")!="staff" || !d.has("presence")) continue;
                     const auto staff=d["assignedTo"].getStr("id");
                     if(!onDuty.count(staff) || busy.count(staff) || room.empty()) continue;
                     const auto from=codeOf[d["presence"].getStr("zone")], to=codeOf[room];
                     if(from.empty()||to.empty()) continue;
-                    auto r=flow::route(plan,floor.links,f,from,to,false,"staff");
+                    auto r=flow::route(plan,floor.graph.links,f,from,to,false,"staff");
                     if(r.getBool("reachable")) nearest.push_back({int(r.getInt("seconds")),staff});
                 }
                 std::sort(nearest.begin(),nearest.end());
                 sosTasks.push(str(work::dispatchSos(w,al.getStr("deviceId"),room,dept,nearest)));
             }
-            if(sosTasks.size()) { db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{w.dump(-1)}); result.set("sosTasks",sosTasks); }
+            if(sosTasks.size()) { db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{w.snapshot().dump(-1)}); result.set("sosTasks",sosTasks); }
         }
     }
     else {
         devices::manage(doc,op,args,reg,plan);
         result=devices::view(doc,who,reg,plan);
     }
-    db.query("INSERT OR REPLACE INTO documents VALUES('devices',?)",{doc.dump(-1)});
+    db.query("INSERT OR REPLACE INTO documents VALUES('devices',?)",{doc.snapshot().dump(-1)});
     return result;
 }
 J execute(const S &project, const J &args) {
@@ -863,10 +869,10 @@ J execute(const S &project, const J &args) {
         Floor floor(plan,{});
         if (op == "process_layout_optimize")
             return process_spatial_optimization::execute(args,plan,published,rev,[&](const S& from,const S& to,bool trolley) {
-                return flow::route(plan,floor.links,f,from,to,trolley,"patient");
+                return flow::route(plan,floor.graph.links,f,from,to,trolley,"patient");
             });
         return process_layout::compare(args,plan,published,rev,[&](const S& from,const S& to,bool trolley) {
-            return flow::route(plan,floor.links,f,from,to,trolley,"patient");
+            return flow::route(plan,floor.graph.links,f,from,to,trolley,"patient");
         });
     }
     const bool tester = role == "tester";
@@ -890,8 +896,8 @@ J execute(const S &project, const J &args) {
     check(reading || role != "nurse" || nurseWrites.count(op), "Read-only role");
     if (op == "validate") {
         Floor floor(args["plan"], {});
-        auto result = put(J::object(), "issues", floor.issues, "links", floor.links);
-        site::Site campus(args["plan"]);
+        auto result = put(J::object(), "issues", floor.graph.issues, "links", floor.graph.links);
+        const auto &campus = *floor.campus;
         if (campus.any) result.set("site", campus.summary);
         return result;
     }
@@ -970,12 +976,11 @@ J execute(const S &project, const J &args) {
             const auto mode=args.getStr("mode","trolley");
             check(mode=="trolley" || mode=="walk","Invalid route mode");
             if (op=="site_route") {
-                site::Site campus(plan);
-                site::Router router(plan,campus,floor.links,mode=="trolley");
+                site::Router router(plan,*floor.campus,floor.graph.links,mode=="trolley");
                 result=router.route(label(args,"from"),label(args,"to"));
                 result.set("mode",str(mode));
             } else
-                result=site::arrival(plan,floor.links,label(args,"source"),label(args,"code"),label(args,"to"),mode=="trolley");
+                result=site::arrival(*floor.campus,floor.graph.links,label(args,"source"),label(args,"code"),label(args,"to"),mode=="trolley");
             result.set("draftRevision",draft["revision"]);
         }
         db.query("COMMIT");

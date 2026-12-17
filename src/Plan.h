@@ -7,6 +7,8 @@
 #include <array>
 #include <chrono>
 #include <map>
+#include <memory>
+#include <ranges>
 #include <set>
 #include <string_view>
 #include <tuple>
@@ -116,7 +118,9 @@ inline S underlayId(const J &o) {
     return id;
 }
 inline void siteShape(const J &plan, const std::set<S> &buildings);
-inline void siteIssues(const J &plan, J &issues);
+struct Layout;
+namespace site { struct Site; }
+inline std::unique_ptr<site::Site> siteIssues(Layout &layout, J &issues);
 inline portal_geometry::Rect portalRect(const Box& b) {return {b.x,b.y,b.w,b.d};}
 inline bool hasPortal(const J& p) {return p.has("portalDepthCm")||p.has("portalRooms")||p.has("portalHeightCm")||p.has("portalWallHeightCm");}
 inline int portalDepth(const J& p) {return hasPortal(p)?integer(p,"portalDepthCm",1,portal_geometry::maxDepthCm):0;}
@@ -261,11 +265,66 @@ inline void shape(const J &plan) {
     }
     siteShape(plan, buildings);
 }
-struct Floor {
+// Derived from one immutable draft or published revision. Only external IDs
+// cross the document boundary. Building and level numbers are scoped to a site.
+struct Campus { };
+struct BuildingKey { Entity campus; S id; };
+struct Storey { Entity building; int level; };
+struct PlanItem { Entity storey; J fields; };
+struct Layout {
+    World world;
+    Entity root;
+    const J &plan;
+    std::map<S, Entity> buildings;
+    std::map<std::pair<S, int>, Entity> levels;
+    std::vector<Entity> items;
+
+    Entity building(const S &id) {
+        auto [it, added] = buildings.try_emplace(id);
+        if (added) {
+            it->second = world.create();
+            world.add<BuildingKey>(it->second, BuildingKey{root, id});
+        }
+        return it->second;
+    }
+    Entity level(const S &id, int number) {
+        auto [it, added] = levels.try_emplace({id, number});
+        if (added) {
+            it->second = world.create();
+            world.add<Storey>(it->second, Storey{building(id), number});
+        }
+        return it->second;
+    }
+    explicit Layout(const J &input) : root(world.create()), plan(input) {
+        world.add<Campus>(root);
+        building("main");
+        for (auto &entry : plan["buildings"].items()) building(entry.getStr("id"));
+        for (auto &entry : plan["levels"].items()) level(buildingOf(entry), integer(entry,"level",0,31));
+        for (auto &o : plan["items"].items()) {
+            auto floor = level(buildingOf(o), o.has("level") ? integer(o, "level", 0, 31) : 1);
+            auto e = world.create();
+            world.add<PlanItem>(e, PlanItem{floor, o});
+            items.push_back(e);
+        }
+    }
+    auto objects() const {
+        return items | std::views::transform([this](Entity e) -> const J & {
+            return world.tryGetConst<PlanItem>(e)->fields;
+        });
+    }
+};
+struct FloorGraph {
     J issues = J::array(), links = J::array(), zones = J::object(), hubs = J::object();
     S ward, hall, seat;
-    explicit Floor(const J &plan, const S &project) {
-        shape(plan);
+};
+struct Floor {
+    Layout layout;
+    FloorGraph &graph;
+    std::unique_ptr<site::Site> campus;
+    Floor(const Floor &) = delete;
+    explicit Floor(const J &plan, const S &project)
+        : layout((shape(plan), plan)), graph(layout.world.add<FloorGraph>(layout.root)) {
+        auto &[issues, links, zones, hubs, ward, hall, seat] = graph;
         auto error = [&](const J &p, S msg, const S &tool = {}) {
             auto issue = put(J::object(), "id", p["id"], "message", str(msg));
             if (!tool.empty())
@@ -274,7 +333,7 @@ struct Floor {
         };
         std::vector<const J *> rooms, solids, openings;
         std::set<S> codes;
-        for (auto &p : plan["items"].items()) {
+        for (auto &p : layout.objects()) {
             auto k = p.getStr("kind"), c = p.getStr("code");
             if (c.empty() || c.size() > 48 || !codes.insert(c).second)
                 error(p, "Нужен уникальный код");
@@ -465,7 +524,7 @@ struct Floor {
         for (auto r : rooms)
             if (!seen.count(r->getStr("code")))
                 error(*r, "Нет прохода из коридора");
-        siteIssues(plan, issues);
+        campus = siteIssues(layout, issues);
     }
 };
 } // namespace ward

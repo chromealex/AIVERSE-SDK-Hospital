@@ -12,6 +12,7 @@
 #include <cmath>
 #include <functional>
 #include <queue>
+#include <memory>
 
 namespace ward {
 namespace site {
@@ -280,18 +281,40 @@ struct Road {
     double length = 0, half = 0, lane = 0;
     std::vector<std::array<double, 4>> pts; // x, y (cm), elevation metres, along (cm)
 };
-struct Site {
-    const J &plan;
-    Profiles prof;
+struct Junction { double x, y; };
+struct SiteReport {
     J issues = J::array(), summary = J::object();
-    std::map<S, Building> buildings;
-    std::map<S, const J *> rooms; // by code
-    std::map<int32_t, std::pair<double, double>> nodes;
-    std::vector<Road> roads;
-    std::vector<std::pair<S, Rect>> pads, lots; // ground helipad safety squares, parking lots
     bool any = false;
+};
+struct Site {
+    std::unique_ptr<Layout> owned;
+    Layout &layout;
+    const J &plan;
+    World &world;
+    const std::map<S, Entity> &buildings;
+    const Profiles &prof;
+    SiteReport &report;
+    J &issues = report.issues, &summary = report.summary;
+    bool &any = report.any;
+    std::map<S, const J *> rooms; // transient code index into the read-only PlanItem pool
+    std::map<int32_t, Entity> nodes;
+    std::vector<Entity> roads;
+    std::vector<std::pair<S, Rect>> pads, lots; // derived clearance rectangles
     std::vector<std::string> roadTypesNames;
 
+    const Building &building(const S &id) const {
+        return *world.tryGetConst<Building>(buildings.at(id));
+    }
+    auto structures() const {
+        return buildings | std::views::transform([this](const auto &entry) {
+            return std::pair<const S &, const Building &>{entry.first, *world.tryGetConst<Building>(entry.second)};
+        });
+    }
+    auto edges() const {
+        return roads | std::views::transform([this](Entity e) -> const Road & {
+            return *world.tryGetConst<Road>(e);
+        });
+    }
     void issue(const S &id, const S &message, const S &tool = {}) {
         auto e = put(J::object(), "id", str(id), "message", str(message), "site", flag(true));
         if (!tool.empty()) e.set("tool", str(tool));
@@ -299,19 +322,19 @@ struct Site {
     }
     std::pair<double, double> centre(const J &room) const {
         Box b(room);
-        const auto &bd = buildings.at(b.building);
+        const auto &bd = building(b.building);
         auto [x, y] = bd.at.map(2 * int64_t(b.x) + b.w, 2 * int64_t(b.y) + b.d);
         return {(x + bd.at.x) / 2.0, (y + bd.at.y) / 2.0};
     }
     // Midpoint of the room's entrance on the ground floor, in site centimetres.
     const J *entranceOf(const J &room) const {
         Box r(room);
-        for (auto &o : plan["items"].items())
+        for (auto &o : layout.objects())
             if (o.getStr("kind") == "entrance" && r.touches(Box(o))) return &o;
         return nullptr;
     }
     std::pair<double, double> point(const S &building, double lx, double ly) const {
-        const auto &bd = buildings.at(building);
+        const auto &bd = this->building(building);
         auto [x, y] = bd.at.map(int64_t(std::llround(lx * 2)), int64_t(std::llround(ly * 2)));
         return {(x + bd.at.x) / 2.0, (y + bd.at.y) / 2.0};
     }
@@ -322,15 +345,21 @@ struct Site {
     }
     bool placed(const J &room) const {
         auto it = buildings.find(buildingOf(room));
-        return it != buildings.end() && it->second.placed;
+        return it != buildings.end() && world.tryGetConst<Building>(it->second)->placed;
     }
 
-    explicit Site(const J &p) : plan(p), prof(p) {
-        buildings["main"].id = "main";
-        buildings["main"].name = "Основной корпус";
+    explicit Site(const J &p) : Site(std::make_unique<Layout>(p), nullptr) {}
+    explicit Site(Layout &input) : Site(nullptr, &input) {}
+private:
+    Site(std::unique_ptr<Layout> storage, Layout *external)
+        : owned(std::move(storage)), layout(external ? *external : *owned), plan(layout.plan),
+          world(layout.world), buildings(layout.buildings), prof(world.add<Profiles>(layout.root, plan)),
+          report(world.add<SiteReport>(layout.root)) {
+        for (const auto &[id, e] : buildings) world.add<Building>(e).id = id;
+        world.get<Building>(buildings.at("main")).name = "Основной корпус";
         if (plan.has("buildings"))
             for (auto &b : plan["buildings"].items()) {
-                auto &bd = buildings[b.getStr("id")];
+                auto &bd = world.get<Building>(buildings.at(b.getStr("id")));
                 bd.id = b.getStr("id");
                 bd.name = b.getStr("name");
                 if (b.has("site")) {
@@ -342,11 +371,11 @@ struct Site {
             }
         any = any || plan.has("site");
         std::map<S, bool> seen;
-        for (auto &o : plan["items"].items()) {
+        for (auto &o : layout.objects()) {
             if (o.getStr("kind") != "room") continue;
             rooms.emplace(o.getStr("code"), &o);
             Box b(o);
-            auto &bd = buildings[b.building];
+            auto &bd = world.get<Building>(buildings.at(b.building));
             Rect r{b.x, b.y, int64_t(b.x) + b.w, int64_t(b.y) + b.d};
             if (!seen[b.building]) bd.local = r, bd.top = b.level;
             else {
@@ -356,9 +385,10 @@ struct Site {
             }
             seen[b.building] = true;
         }
-        for (auto &[id, bd] : buildings) {
+        for (auto &[id, e] : buildings) {
+            auto &bd = world.get<Building>(e);
             if (!seen[id]) continue;
-            for (auto &o : plan["items"].items()) {
+            for (auto &o : layout.objects()) {
                 if (o.getStr("kind") != "room") continue;
                 Box b(o);
                 if (b.building != id || b.level != bd.top) continue;
@@ -367,7 +397,7 @@ struct Site {
             }
             bd.footprint = bd.at.map(bd.local);
             bd.height = floor_elevation::base(floorAnchors(plan,id),bd.top+1,prof.levelHeight);
-            for (auto &o : plan["items"].items()) {
+            for (auto &o : layout.objects()) {
                 if (o.getStr("kind") != "room") continue;
                 Box b(o);
                 if (b.building == id) bd.parts.push_back(bd.at.quad(Rect{b.x, b.y, int64_t(b.x) + b.w, int64_t(b.y) + b.d}));
@@ -383,7 +413,7 @@ struct Site {
         checkConnections(s["connections"]);
         checkGatesAndDropoffs(s);
         auto list = J::array();
-        for (auto &[id, bd] : buildings) {
+        for (auto [id, bd] : structures()) {
             if (!seen[id] && id == "main" && !bd.placed) continue;
             auto e = put(J::object(), "id", str(id), "placed", flag(bd.placed), "top", n(bd.top), "heightCm", n(bd.height));
             if (bd.placed) e.set("footprint", bd.footprint.json());
@@ -391,9 +421,10 @@ struct Site {
         }
         summary.set("buildings", list);
     }
+public:
     void checkBuildings() {
         std::vector<const Building *> placedList;
-        for (auto &[id, bd] : buildings)
+        for (auto [id, bd] : structures())
             if (bd.placed && bd.footprint.x1 > bd.footprint.x0) {
                 // Both buildings carry the conflict, so each one points at it in the list.
                 for (auto other : placedList)
@@ -408,7 +439,7 @@ struct Site {
     }
     // Footprint of a building, unless it is the excluded host.
     template <class F> void obstacles(const S &except, F &&visit) const {
-        for (auto &[id, bd] : buildings)
+        for (auto [id, bd] : structures())
             if (bd.placed && id != except && bd.footprint.x1 > bd.footprint.x0) visit(bd);
     }
     void loadRoads(const J &r) {
@@ -420,7 +451,11 @@ struct Site {
             auto net = roads::parseRoadNetwork(r["network"], defs);
             auto geom = roads::buildRoadGeometry(net, defs, {}, Fixed::fromRatio(1, 2), Fixed::fromInt(1));
             for (auto &m : geom.issues) issue("roads", "Дороги: " + m, "road");
-            for (auto &node : net.nodes) nodes[node.id] = {node.p.x.toDouble() * 100, node.p.y.toDouble() * 100};
+            for (auto &node : net.nodes) {
+                auto entity = world.create();
+                world.add<Junction>(entity, Junction{node.p.x.toDouble() * 100, node.p.y.toDouble() * 100});
+                nodes[node.id] = entity;
+            }
             auto edges = J::array();
             for (size_t i = 0; i < net.edges.size(); ++i) {
                 const auto &e = net.edges[i];
@@ -449,7 +484,9 @@ struct Site {
                 edges.push(put(J::object(), "id", n(e.id), "type", str(e.type), "halfWidthCm", n(std::llround(road.half)),
                                "lengthCm", n(std::llround(road.length)), "forward", flag(road.forward), "backward",
                                flag(road.backward), "drivable", flag(road.drivable), "line", line));
-                roads.push_back(std::move(road));
+                auto entity = world.create();
+                world.add<Road>(entity, std::move(road));
+                roads.push_back(entity);
             }
             summary.set("roads", edges);
         } catch (const std::exception &e) {
@@ -472,7 +509,7 @@ struct Site {
             bool ok = true;
             if (roof) {
                 host = h.getStr("building");
-                const auto &bd = buildings[host];
+                const auto &bd = building(host);
                 if (!bd.placed) {
                     issue(id, "Разместите корпус площадки на территории", "site");
                     ok = false;
@@ -579,7 +616,7 @@ struct Site {
         summary.set("parking", out);
     }
     void checkRoads() {
-        for (auto &road : roads) {
+        for (auto &road : edges()) {
             const S id = "road:" + std::to_string(road.id);
             if (road.drivable && road.lane > 0 && road.lane < prof.vehicleWidth + 20)
                 issue(id, "Полоса уже профиля машины (параметр проекта)", "road");
@@ -630,7 +667,7 @@ struct Site {
             auto [d, node] = q.top();
             q.pop();
             if (d > best[node]) continue;
-            for (auto &r : roads) {
+            for (auto &r : edges()) {
                 const bool ab = reverse ? r.backward : r.forward, ba = reverse ? r.forward : r.backward;
                 int32_t next = 0;
                 if (r.a == node && ab) next = r.b;
@@ -647,7 +684,7 @@ struct Site {
         return g;
     }
     const Road *road(int32_t id) const {
-        for (auto &r : roads)
+        for (auto &r : edges())
             if (r.id == id) return &r;
         return nullptr;
     }
@@ -721,7 +758,7 @@ struct Site {
                 issue(p.getStr("id"), "Въезд парковки должен быть узлом дороги", "road");
                 continue;
             }
-            const auto [nx, ny] = it->second;
+            const auto [nx, ny] = *world.tryGetConst<Junction>(it->second);
             const double gx = std::clamp(nx, double(p.getInt("x")), double(p.getInt("x") + p.getInt("w")));
             const double gy = std::clamp(ny, double(p.getInt("y")), double(p.getInt("y") + p.getInt("d")));
             if (dist(nx, ny, gx, gy) > 1500) issue(p.getStr("id"), "Въезд дальше 15 м от парковки");
@@ -807,7 +844,7 @@ struct Router {
     Router(const J &p, const Site &s, const J &links, bool trolley, Allow allow = {}) : plan(p), site(s) {
         const int speed = trolley ? s.prof.trolley : s.prof.walk;
         std::map<S, const J *> byCode;
-        for (auto &o : plan["items"].items()) byCode.emplace(o.getStr("code"), &o);
+        for (auto &o : s.layout.objects()) byCode.emplace(o.getStr("code"), &o);
         auto centre = [&](const S &code) {
             Box b(*byCode.at(code));
             return std::make_pair(b.x + b.w / 2.0, b.y + b.d / 2.0);
@@ -907,8 +944,8 @@ inline const J *findCode(const J &list, const S &code) {
 }
 // Arrival scenario: helicopter or ambulance to a room. Every duration comes
 // from the project profiles and the validated site geometry.
-inline J arrival(const J &plan, const J &links, const S &source, const S &code, const S &to, bool trolley) {
-    Site s(plan);
+inline J arrival(const Site &s, const J &links, const S &source, const S &code, const S &to, bool trolley) {
+    const J &plan = s.plan;
     Router router(plan, s, links, trolley);
     const int speed = trolley ? s.prof.trolley : s.prof.walk;
     auto steps = J::array();
@@ -963,8 +1000,9 @@ inline J arrival(const J &plan, const J &links, const S &source, const S &code, 
 } // namespace site
 
 inline void siteShape(const J &plan, const std::set<S> &buildings) { site::shapeSite(plan, buildings); }
-inline void siteIssues(const J &plan, J &issues) {
-    site::Site s(plan);
-    for (auto &e : s.issues.items()) issues.push(e);
+inline std::unique_ptr<site::Site> siteIssues(Layout &layout, J &issues) {
+    auto s = std::make_unique<site::Site>(layout);
+    for (auto &e : s->issues.items()) issues.push(e);
+    return s;
 }
 } // namespace ward

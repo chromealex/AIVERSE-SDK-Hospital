@@ -1,5 +1,6 @@
 {
-  "format": 1,
+  "format": 5,
+  "engine": "5.0.0",
   "name": "Hospital SDK",
   "manifest": "game.json"
 }
