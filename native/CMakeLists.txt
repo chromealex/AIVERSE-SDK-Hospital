@@ -24,5 +24,5 @@ add_subdirectory("${AIVERSE_ROOT}" engine-build EXCLUDE_FROM_ALL)
 add_executable(hospital_lift_host_smoke lift_host_smoke.cpp)
 target_include_directories(hospital_lift_host_smoke PRIVATE "${AIVERSE_ROOT}")
 target_link_libraries(hospital_lift_host_smoke PRIVATE
-    AIVERSE::lib_building_style aiverse_engine aiverse_world
-    aiverse_models aiverse_zstd_dec aiverse_net_replica aiverse_pack)
+    AIVERSE::lib_building_style aiverse_world
+    aiverse_models aiverse_net_replica aiverse_pack)
