@@ -245,7 +245,7 @@ inline S occupant(const J &reg, const S &bed) {
 
 // admit | transfer | release in one transaction with the occupancy store. Leaving the room (an RTLS band move) never
 // reaches this function, so it never frees a bed; only an explicit release (discharge) or transfer does.
-inline void place(J &reg, J &occupancy, const J &plan, const Access &a, const J &args) {
+inline void place(J &reg, Occupancy &occupancy, const J &plan, const Access &a, const J &args) {
     const auto kind = label(args, "placement"), episodeId = label(args, "episodeId");
     check(kind == "admit" || kind == "transfer" || kind == "release", "Invalid placement");
     check(reg["episodes"].has(episodeId), "Unknown episode");
@@ -260,7 +260,7 @@ inline void place(J &reg, J &occupancy, const J &plan, const Access &a, const J 
         return it->second;
     };
     auto setBed = [&](const S &bed, const char *status) {
-        occupancy.member("states").set(bed, str(status));
+        occupancy.set(bed, status);
     };
     J entry = put(J::object(), "kind", str(kind), "episodeId", str(episodeId));
     if (!a.staffId.empty()) entry.set("staffId", str(a.staffId));
@@ -269,7 +269,7 @@ inline void place(J &reg, J &occupancy, const J &plan, const Access &a, const J 
         const auto bed = label(args, "bed"), dept = bedDept(bed);
         check(a.canWrite(dept) && a.canWrite(episode.getStr("departmentId")), "Access denied");
         check(dept.empty() || dept == episode.getStr("departmentId"), "Bed belongs to another department. Transfer instead.");
-        const auto status = occupancy["states"].getStr(bed, "unknown");
+        const auto status = occupancy.status(bed);
         check(status == "free" || status == "unknown", status == "closed" ? "Bed is closed" : "Bed is occupied");
         check(occupant(reg, bed).empty(), "Bed is occupied");
         episode.set("bed", str(bed));
@@ -282,7 +282,7 @@ inline void place(J &reg, J &occupancy, const J &plan, const Access &a, const J 
         check(occupant(reg, from) == episodeId && episode.getStr("bed") == from, "Transfer names another episode");
         const auto fromDept = bedDept(from), toDept = bedDept(to);
         check(a.canWrite(fromDept) && a.canWrite(toDept), "Access denied");
-        const auto status = occupancy["states"].getStr(to, "unknown");
+        const auto status = occupancy.status(to);
         check(status == "free" || status == "unknown", status == "closed" ? "Bed is closed" : "Bed is occupied");
         check(occupant(reg, to).empty(), "Bed is occupied");
         episode.set("bed", str(to));
@@ -305,7 +305,7 @@ inline void place(J &reg, J &occupancy, const J &plan, const Access &a, const J 
         put(entry, "bed", str(bed), "departments", one(str(dept)));
     }
     reg.set("revision", n(reg.getInt("revision") + 1));
-    occupancy.set("revision", n(occupancy.getInt("revision") + 1));
+    occupancy.bump();
     journal(reg, entry);
 }
 

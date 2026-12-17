@@ -1,5 +1,6 @@
 #pragma once
 #include "Plan.h"
+#include "HospitalRecords.h"
 
 namespace ward {
 // Status is keyed by immutable item ID, not room/bed display code.
@@ -32,6 +33,36 @@ inline bool bedStatus(const S &s) {
 inline J initialOccupancy() {
     return put(J::object(), "revision", n(0), "states", J::object());
 }
+// Only beds with a recorded status have a runtime row. Geometry and eligibility
+// belong to the immutable layout. The JSON boundary retains unknown metadata.
+struct BedStatus {};
+struct OccupancyLedger { J fields; };
+struct Occupancy {
+    Entity root;
+    J &data;
+    records::Table<BedStatus> beds;
+    Occupancy(World &world, J input)
+        : root(world.create()), data(world.add<OccupancyLedger>(root, OccupancyLedger{std::move(input)}).fields),
+          beds(world, root, data.member("states")) {}
+    S status(const S &id) const {
+        return beds.has(id) ? beds.at(id).str("unknown") : "unknown";
+    }
+    void set(const S &id, const S &status) {
+        check(bedStatus(status), "Invalid bed status");
+        beds.set(id, str(status));
+    }
+    int64_t revision() const { return data.getInt("revision"); }
+    void bump() {
+        const auto current = revision();
+        check(current >= 0 && current < INT64_MAX, "Invalid occupancy revision");
+        data.set("revision", n(current + 1));
+    }
+    J snapshot() const {
+        J out = data;
+        out.set("states", beds.save());
+        return out;
+    }
+};
 inline J occupancyView(const J &plan, int draftRevision, const J &store) {
     auto beds = J::object();
     int total=0, free=0, occupied=0, closed=0, unknown=0;
@@ -57,11 +88,10 @@ inline J occupancyView(const J &plan, int draftRevision, const J &store) {
 // Reconcile on draft replacement, atomically in the same DB transaction.
 // Known non-occupied statuses are discarded when a bed disappears or changes
 // room; occupied beds require explicit discharge before either operation.
-inline bool reconcileOccupancy(const J &oldPlan, const J &nextPlan, J &store) {
+inline bool reconcileOccupancy(const J &oldPlan, const J &nextPlan, Occupancy &store) {
     auto old=bedRooms(oldPlan), next=bedRooms(nextPlan);
-    auto states=J::object();
-    bool changed=false;
-    for (auto &[id,value] : store["states"].members()) {
+    std::vector<S> removed;
+    for (auto [id,value] : store.beds.rows()) {
         auto a=old.find(id), b=next.find(id);
         bool same=a!=old.end() && b!=next.end() && a->second && b->second &&
                   a->second->getStr("id")==b->second->getStr("id") &&
@@ -69,13 +99,12 @@ inline bool reconcileOccupancy(const J &oldPlan, const J &nextPlan, J &store) {
                   Box(*a->second).level==Box(*b->second).level;
         if (!same) {
             check(value.str()!="occupied", "Occupied bed cannot be removed or relocated: "+id);
-            changed=true;
-        } else states.set(id,value);
+            removed.push_back(id);
+        }
     }
-    if (changed) {
-        store.set("states",states);
-        store.set("revision",n(store.getInt("revision")+1));
-    }
-    return changed;
+    if (removed.empty()) return false;
+    store.bump();
+    for (const auto &id : removed) store.beds.erase(id);
+    return true;
 }
 } // namespace ward

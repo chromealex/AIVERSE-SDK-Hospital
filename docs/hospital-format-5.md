@@ -20,13 +20,20 @@ plan-item entities use generation-checked links. Road components retain
 the geometry produced by AIVERSE roads. Validation and route queries
 share the same floor graph and site report.
 
-Each work or device operation opens its own World from the transaction's
+Each work, occupancy or device operation opens its own World from the transaction's
 schema-1 input. A device dispatch that creates tasks uses that same World.
 Component rows own the extensible fields and external IDs. The indices
 hold entity handles only. Insertion order survives a round trip, including
 IDs such as T9 and T10. Revisions, command deduplication, journal caps,
 access checks and the SQLite commit boundary stay in place. Analytics
 consume serialized snapshots. No entity handle is persisted.
+
+The plan owns bed locations and ward membership. An occupancy row stores
+the live status of each bed with a recorded state. Missing rows mean unknown.
+Placement, transfer, cleaning and layout reconciliation use these same rows,
+which share the work World during a work command. A revision and the full set
+of statuses are committed in the existing SQLite transaction. Existing
+documents need no data migration. History and reporting read snapshots.
 
 The work clock advances on `work_step` only. A device timestamp is an
 observation. It cannot advance a shift. Supply `timeMs` when replaying

@@ -217,7 +217,7 @@ inline bool repeated(State &w, const J &args) {
     return false;
 }
 
-inline void command(State &w, const S &op, const J &args, const registry::Access &a, J &reg, J &occupancy, const J &plan) {
+inline void command(State &w, const S &op, const J &args, const registry::Access &a, J &reg, Occupancy &occupancy, const J &plan) {
     if (op == "work_sync") {
         const auto id = label(args, "clientId");
         auto &c = w.clients.ensure(id);
@@ -385,8 +385,8 @@ inline void command(State &w, const S &op, const J &args, const registry::Access
             put(t, "status", str("done"), "doneMs", n(now));
             // Cleaning done frees the bed for the next patient.
             if (t.getStr("kind") == "cleaning") {
-                occupancy.member("states").set(t.getStr("bed"), str("free"));
-                occupancy.set("revision", n(occupancy.getInt("revision") + 1));
+                occupancy.set(t.getStr("bed"), "free");
+                occupancy.bump();
             }
         }
         journal(w, put(J::object(), "kind", str(op == "work_start" ? "start" : "done"), "taskId", str(taskId)));
@@ -403,8 +403,8 @@ inline void command(State &w, const S &op, const J &args, const registry::Access
         check(openStatus(status) || status == "requested", "Task is closed");
         t.set("status", str("cancelled"));
         if (t.getStr("kind") == "cleaning") { // a cancelled cleaning returns the bed to service
-            occupancy.member("states").set(t.getStr("bed"), str("free"));
-            occupancy.set("revision", n(occupancy.getInt("revision") + 1));
+            occupancy.set(t.getStr("bed"), "free");
+            occupancy.bump();
         }
         journal(w, put(J::object(), "kind", str("cancel"), "taskId", str(taskId)));
     } else if (op == "work_transfer_confirm") {
@@ -415,7 +415,7 @@ inline void command(State &w, const S &op, const J &args, const registry::Access
         auto placement = put(J::object(), "placement", str("transfer"), "episodeId", t["episodeId"], "fromBed", str(from), "bed", str(to));
         registry::Access system{"coordinator", "", ""};
         registry::place(reg, occupancy, plan, system, placement);
-        occupancy.member("states").set(from, str("closed"));
+        occupancy.set(from, "closed");
         put(t, "status", str("done"), "doneMs", n(now), "confirmedBy", str(actor(a, args)));
         const auto cleaning = newTask(w, put(J::object(), "kind", str("cleaning"), "title", str("Cleaning"), "bed", str(from),
                                              "departmentId", str(t.getStr("departmentId")), "sourceTaskId", str(taskId),

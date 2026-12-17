@@ -98,6 +98,28 @@ static void transactions() {
     work::timers(restored);
     check(restored.snapshot() == saved, "Escalation repeated on restore");
 
+    auto stored = initialOccupancy();
+    stored.set("extension", str("preserve"));
+    stored.member("states").set("B1", str("free"));
+    stored.member("states").set("B2", str("occupied"));
+    Occupancy occupancy(world, stored);
+    check(occupancy.snapshot().dump(-1) == stored.dump(-1), "Bed state order or extension changed");
+    auto &bed = world.get<records::Row<BedStatus>>(occupancy.beds.entity("B1"));
+    check(bed.owner == occupancy.root, "Wrong occupancy owner");
+    bed.fields = str("closed");
+    check(occupancy.status("B1") == "closed", "Stale occupancy mirror");
+    const auto emptyPlan = J::parse(R"({"items":[]})");
+    const auto before = occupancy.snapshot();
+    bool refused = false;
+    try { reconcileOccupancy(emptyPlan, emptyPlan, occupancy); }
+    catch (const std::invalid_argument &) { refused = true; }
+    check(refused && before == occupancy.snapshot(), "Removing an occupied bed partially mutated state");
+    const auto handle = occupancy.beds.entity("B2");
+    occupancy.set("B2", "free");
+    check(reconcileOccupancy(emptyPlan, emptyPlan, occupancy) && !world.alive(handle) &&
+          occupancy.beds.size() == 0 && occupancy.revision() == 1, "Bed reconciliation failed");
+    check(w.clock.nowMs == 300000 && w.snapshot() == saved, "Bed reconciliation changed work");
+
     devices::State d(world, devices::empty());
     check(d.snapshot() == devices::empty(), "Empty device snapshot changed");
     d.devices.set("DEV1", put(J::object(), "identity", str("demo"), "status", str("active")));

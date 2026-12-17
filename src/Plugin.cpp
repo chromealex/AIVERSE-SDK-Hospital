@@ -156,19 +156,20 @@ J loadOccupancy(Db &db) {
     auto bytes=db.query("SELECT data FROM documents WHERE id='occupancy'");
     return bytes.empty()?initialOccupancy():J::parse(bytes);
 }
-void saveOccupancy(Db &db, const J &store) {
-    db.query("INSERT OR REPLACE INTO documents VALUES('occupancy',?)",{store.dump(-1)});
+void saveOccupancy(Db &db, const Occupancy &store) {
+    db.query("INSERT OR REPLACE INTO documents VALUES('occupancy',?)",{store.snapshot().dump(-1)});
 }
 J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
-    auto store=loadOccupancy(db);
+    World world;
+    Occupancy store(world,loadOccupancy(db));
     const auto &plan=draft["plan"];
     const int rev=int(draft.getInt("revision"));
     if (op=="occupancy_read") {
         if(args.has("sinceOccupancyRevision") && args.has("sinceDraftRevision") &&
-           integer(args,"sinceOccupancyRevision",0,1000000000)==store.getInt("revision") &&
+           integer(args,"sinceOccupancyRevision",0,1000000000)==store.revision() &&
            integer(args,"sinceDraftRevision",0,10000000)==rev)
-            return put(J::object(),"unchanged",flag(true),"revision",store["revision"],"draftRevision",n(rev));
-        return occupancyView(plan,rev,store);
+            return put(J::object(),"unchanged",flag(true),"revision",store.data["revision"],"draftRevision",n(rev));
+        return occupancyView(plan,rev,store.snapshot());
     }
     const auto id=label(args,"id"), status=label(args,"status"), command=label(args,"commandId");
     check(bedStatus(status),"Invalid bed status");
@@ -179,12 +180,12 @@ J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
     const auto prior=db.query("SELECT data FROM documents WHERE id=?",{key});
     if (!prior.empty()) {
         check(prior==canonical(body).dump(-1),"Occupancy command ID conflict");
-        auto result=occupancyView(plan,rev,store);
+        auto result=occupancyView(plan,rev,store.snapshot());
         result.set("duplicate",flag(true));
         return result;
     }
     check(rev>0 && draftExpected==rev,"Draft changed. Reopen the saved project.");
-    check(expected==store.getInt("revision"),"Occupancy changed. Refresh.");
+    check(expected==store.revision(),"Occupancy changed. Refresh.");
     auto beds=bedRooms(plan);
     auto bed=beds.find(id);
     check(bed!=beds.end() && bed->second,"Bed must be inside one ward");
@@ -202,13 +203,13 @@ J occupancyOperation(Db &db,const S &op,const J &args,const J &draft) {
         }
     }
     // Discharge explicitly to free before closing or marking unknown.
-    check(store["states"].getStr(id)!="occupied" || status=="occupied" || status=="free",
+    check(store.status(id)!="occupied" || status=="occupied" || status=="free",
           "Discharge occupied bed first");
-    store.member("states").set(id,str(status));
-    store.set("revision",n(expected+1));
+    store.set(id,status);
+    store.bump();
     saveOccupancy(db,store);
     db.query("INSERT INTO documents VALUES(?,?)",{key,canonical(body).dump(-1)});
-    return occupancyView(plan,rev,store);
+    return occupancyView(plan,rev,store.snapshot());
 }
 // Immutable layout snapshots use the existing transactional document store.
 S layoutKey(int revision) { return "layout:revision:" + std::to_string(revision); }
@@ -234,7 +235,8 @@ void archiveDraft(Db &db,const J &draft) {
 J writeDraft(Db &db,const J &old,const J &plan,const S &reason,int restoredFrom=0) {
     shape(plan);
     checkUnderlays(db,plan);
-    auto occupancy=loadOccupancy(db);
+    World world;
+    Occupancy occupancy(world,loadOccupancy(db));
     if (old.getInt("revision")>0 && reconcileOccupancy(old["plan"],plan,occupancy))
         saveOccupancy(db,occupancy);
     archiveDraft(db,old);
@@ -480,10 +482,11 @@ J registryOperation(Db &db,const S &op,const J &args,const J &draft) {
     J body=args;
     for(auto k:{"role","staffId","source"}) body.erase(k);
     body=canonical(body);
-    auto occupancy=loadOccupancy(db);
+    World world;
+    Occupancy occupancy(world,loadOccupancy(db));
     if(reg["commands"].has(command)) {
         check(reg["commands"][command]==body,"Command ID conflict");
-        auto result=occupancyView(plan,rev,occupancy);
+        auto result=occupancyView(plan,rev,occupancy.snapshot());
         registry::decorateOccupancy(result,plan,reg,who);
         result.set("duplicate",flag(true));
         return result;
@@ -496,7 +499,7 @@ J registryOperation(Db &db,const S &op,const J &args,const J &draft) {
     commands.set(command,body);
     saveRegistry(db,reg);
     saveOccupancy(db,occupancy);
-    auto result=occupancyView(plan,rev,occupancy);
+    auto result=occupancyView(plan,rev,occupancy.snapshot());
     registry::decorateOccupancy(result,plan,reg,who);
     return result;
 }
@@ -662,7 +665,7 @@ J workOperation(Db &db,const S &op,const J &args,const J &draft) {
         return work::board(w,who,reg,devBytes.empty()?devices::empty():J::parse(devBytes));
     }
     check(who.role!="observer","Read-only role");
-    auto occupancy=loadOccupancy(db);
+    Occupancy occupancy(world,loadOccupancy(db));
     const auto regBefore=reg.getInt("revision");
     const auto clockBefore=w.clock.nowMs;
     work::command(w,op,args,who,reg,occupancy,plan);
@@ -672,7 +675,7 @@ J workOperation(Db &db,const S &op,const J &args,const J &draft) {
         auto hb=db.query("SELECT data FROM documents WHERE id='history'");
         auto h=hb.empty()?history::empty():J::parse(hb);
         auto devBytes=db.query("SELECT data FROM documents WHERE id='devices'");
-        history::onStep(h,saved,occupancy,plan,devBytes.empty()?devices::empty():J::parse(devBytes),clockBefore,w.clock.nowMs);
+        history::onStep(h,saved,occupancy.snapshot(),plan,devBytes.empty()?devices::empty():J::parse(devBytes),clockBefore,w.clock.nowMs);
         db.query("INSERT OR REPLACE INTO documents VALUES('history',?)",{h.dump(-1)});
     }
     db.query("INSERT OR REPLACE INTO documents VALUES('work',?)",{saved.dump(-1)});

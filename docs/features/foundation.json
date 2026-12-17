@@ -6,6 +6,7 @@
   "project": 1,
   "projectFormat": 5,
   "ecsTest": "tests/ecs_e91.cpp",
+  "ecsCompatibility": "tests/ecs_e91_compat.py",
   "seed": 204,
   "entry": "hospital_foundation",
   "requires": {
